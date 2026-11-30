@@ -1,34 +1,40 @@
 """
 xtal.printing.mesh
 ==================
-Two closed bodies, color 1 and color 2, marched from one labelled
-grid so that they meet without overlapping and without a gap.
+Closed bodies, one per color, marched from one labelled grid so that
+they meet without overlapping and without a gap.
 
-**Why one grid.**  A slicer takes a two-color model as two parts and
-needs each part to be a closed solid and the two not to fight over the
-same plastic.  Meshing each color on its own -- or one remesh and a
+**Why one grid.**  A slicer takes a multi-color model as one part per
+color and needs each part to be a closed solid and no two to fight
+over the same plastic.  Meshing each color on its own -- or one remesh and a
 boolean, which is what Blender would offer -- gives two surfaces that
 were never told about each other: where they should meet they overlap
 by a fraction of a voxel or leave a crack, and that is the
 "non-manifold" or "overlapping volumes" complaint.  Here every grid
-point is *labelled* -- outside, color 1 or color 2 (the nearer
-body, :class:`~xtal.printing.field.Block.labels`) -- and each body is
-the boundary of its own label.  Where 1 meets 2 the same triangles
+point is *labelled* -- outside, or the color of the nearest body
+(:class:`~xtal.printing.field.Block.labels`) -- and each body is the
+boundary of its own label.  Where two colors meet the same triangles
 are written into both bodies, wound oppositely, so the interface is
 one surface with two names.
 
 **Multi-material marching tetrahedra.**  Each cube is the Kuhn six
 tetrahedra of :mod:`xtal.analysis.isosurface`.  A vertex goes on every
 tetrahedron edge whose ends differ: where the union field crosses zero
-if one end is outside, where ``f1 - f2`` does if the ends are the two
-colors.  A tetrahedron with two labels gets the ordinary marching
-triangles.  One with three -- only where the interface reaches the
-outside, a ring round every color boundary -- has two corners of one
-label and one each of the others; a vertex is added at the middle of
-each of its two three-label faces and at its own middle, and the three
-boundaries are the polygons through them (:func:`_three`).  A face
-point depends only on the face, so the two tetrahedra either side of
-it agree, and the bodies stay closed through the ring.
+if one end is outside, where ``f_a - f_b`` does if the ends are colors
+``a`` and ``b``.  A tetrahedron with two labels gets the ordinary
+marching triangles.  One with three -- a ring round every color
+boundary where it reaches the outside, or a line where three colors
+meet -- has two corners of one label and one each of the others; a
+vertex is added at the middle of each of its two three-label faces and
+at its own middle, and the three boundaries are the polygons through
+them (:func:`_three`).  One with four labels, all corners different,
+has four such faces, and its six boundaries are quads through them
+(:func:`_four`).  Balls and sticks at the usual sizes never make one,
+but space-filling balls do -- 276 tetrahedra on MOF-5 at a ball scale
+of 1.6 with a color per element -- and skipping them would leave a
+hole in up to four bodies.  A face point depends only on the face, so
+the two tetrahedra either side of it agree, whichever case each is,
+and the bodies stay closed through the ring.
 
 **Vertices are welded by what they are, never by where.**  An edge
 vertex is keyed by its edge (lower grid point and direction), a face
@@ -63,17 +69,20 @@ def _code(offset) -> np.ndarray:
 
 
 @dataclass(frozen=True)
-class TwoBodies:
-    """``vertices`` (V, 3) in Angstrom; ``bodies[0]`` and ``bodies[1]``
-    triangles ``(T, 3)`` into them, wound outward, for colors 1 and
-    2.  Interface vertices are shared by both bodies."""
+class Bodies:
+    """``vertices`` (V, 3) in Angstrom; ``bodies[c - 1]`` the triangles
+    ``(T, 3)`` of color ``c`` into them, wound outward.  Interface
+    vertices are shared by both bodies that meet there."""
 
     vertices: np.ndarray
     bodies: tuple
 
     def body(self, color: int) -> tuple[np.ndarray, np.ndarray]:
         """One body on its own: ``(vertices, triangles)`` with only the
-        vertices it uses."""
+        vertices it uses; empty for a color nothing was printed in,
+        including one past the last."""
+        if not 1 <= color <= len(self.bodies):
+            return np.zeros((0, 3)), np.zeros((0, 3), dtype=int)
         triangles = self.bodies[color - 1]
         if not len(triangles):
             return np.zeros((0, 3)), np.zeros((0, 3), dtype=int)
@@ -81,24 +90,27 @@ class TwoBodies:
         return self.vertices[used], inverse.reshape(-1, 3)
 
 
-def two_bodies(primitives, voxel: float, between=None) -> TwoBodies:
-    """The two bodies of ``primitives`` on a grid of ``voxel``.
-    ``between`` is called between blocks -- a cancellation's
-    ``check``, which raises to stop."""
+def bodies(primitives, voxel: float, colors: int = 0,
+           between=None) -> Bodies:
+    """A body per color of ``primitives`` on a grid of ``voxel``: at
+    least ``colors`` of them, an unused color's empty.  ``between`` is
+    called between blocks -- a cancellation's ``check``, which raises
+    to stop."""
+    colors = max(int(colors), int(primitives.color.max(initial=1)))
     grid = fields.Grid.around(primitives, voxel)
     keys, positions = [], []
-    bodies = ([], [])
-    for block in fields.blocks(primitives, grid):
+    out = tuple([] for _ in range(colors))
+    for block in fields.blocks(primitives, grid, colors):
         if between is not None:
             between()
-        _march_block(grid, block, keys, positions, bodies)
-    return _weld(keys, positions, bodies)
+        _march_block(grid, block, keys, positions, out)
+    return _weld(keys, positions, out)
 
 
-def _weld(keys, positions, bodies) -> TwoBodies:
+def _weld(keys, positions, bodies) -> Bodies:
     if not keys:
         empty = np.zeros((0, 3), dtype=int)
-        return TwoBodies(np.zeros((0, 3)), (empty, empty))
+        return Bodies(np.zeros((0, 3)), tuple(empty for _ in bodies))
     keys = np.concatenate(keys)
     positions = np.concatenate(positions)
     unique, first = np.unique(keys, return_index=True)
@@ -112,7 +124,7 @@ def _weld(keys, positions, bodies) -> TwoBodies:
         index = np.searchsorted(unique, tri_keys.ravel())
         assert np.array_equal(unique[index], tri_keys.ravel())
         out.append(index.reshape(-1, 3))
-    return TwoBodies(vertices, tuple(out))
+    return Bodies(vertices, tuple(out))
 
 
 def _march_block(grid, block, keys, positions, bodies) -> None:
@@ -121,7 +133,7 @@ def _march_block(grid, block, keys, positions, bodies) -> None:
     if np.any(cells < 1):
         return
     # Cells whose corners are not all one label.
-    lo = np.full(tuple(cells), 3, dtype=np.int8)
+    lo = np.full(tuple(cells), 127, dtype=np.int8)
     hi = np.full(tuple(cells), -1, dtype=np.int8)
     for c in CORNERS:
         view = labels[c[0]:c[0] + cells[0], c[1]:c[1] + cells[1],
@@ -140,7 +152,7 @@ def _march_block(grid, block, keys, positions, bodies) -> None:
     cell = grid.point_id(*(mixed + start).T)
     corners = _Corners(
         labels=labels[index].astype(np.int8),
-        union=block.union[index], gap=(block.f1 - block.f2)[index],
+        union=block.union[index], fields=block.fields, local=local,
         xyz=grid.origin + grid.voxel * ijk.astype(float),
         pid=grid.point_id(ijk[..., 0], ijk[..., 1], ijk[..., 2]),
         offsets=np.broadcast_to(offsets, (len(mixed), 6, 4, 3))
@@ -154,6 +166,9 @@ def _march_block(grid, block, keys, positions, bodies) -> None:
     three = np.flatnonzero(count == 3)
     if len(three):
         _three(corners.subset(three), out)
+    four = np.flatnonzero(count == 4)
+    if len(four):
+        _four(corners.subset(four), out)
     out.emit(keys, positions, bodies)
 
 
@@ -163,19 +178,28 @@ def _distinct(labels) -> np.ndarray:
 
 
 class _Corners:
-    """The four corners of ``n`` tetrahedra: their labels, both
-    fields, positions, grid point ids and offsets in their cube, and
-    an id for each tetrahedron."""
+    """The four corners of ``n`` tetrahedra: their labels, the union
+    field, positions, grid point ids and offsets in their cube, and an
+    id for each tetrahedron; ``fields`` is the whole block's, read at
+    ``local``, the corners' indices into it.
 
-    def __init__(self, labels, union, gap, xyz, pid, offsets, tetra):
-        self.labels, self.union, self.gap = labels, union, gap
+    The block's fields are looked up rather than copied per corner
+    because only an edge between two colors reads them -- a few per
+    cent of the edges -- and copying every color's value for every
+    corner made a two-color print 9 % slower on MFU-4l."""
+
+    def __init__(self, labels, union, fields, local, xyz, pid, offsets,
+                 tetra):
+        self.labels, self.union = labels, union
+        self.fields, self.local = fields, local
         self.xyz, self.pid, self.offsets = xyz, pid, offsets
         self.tetra = tetra
 
     def subset(self, rows) -> _Corners:
         return _Corners(self.labels[rows], self.union[rows],
-                        self.gap[rows], self.xyz[rows], self.pid[rows],
-                        self.offsets[rows], self.tetra[rows])
+                        self.fields, self.local[rows], self.xyz[rows],
+                        self.pid[rows], self.offsets[rows],
+                        self.tetra[rows])
 
     def __len__(self) -> int:
         return len(self.labels)
@@ -189,8 +213,22 @@ class _Corners:
         u, v = np.asarray(_EDGES).T          # u < v: u is the lower point
         lu, lv = self.labels[:, u], self.labels[:, v]
         across = (lu == 0) | (lv == 0)
-        fu = np.where(across, self.union[:, u], self.gap[:, u])
-        fv = np.where(across, self.union[:, v], self.gap[:, v])
+        fu, fv = self.union[:, u], self.union[:, v]
+        # Between colors a < b the interface is where f_a - f_b is
+        # zero -- the same difference, the same sign, from either end
+        # and from either tetrahedron that shares the edge.
+        rows, e = np.nonzero(~across & (lu != lv))
+        if len(rows):
+            low = np.minimum(lu, lv)[rows, e].astype(np.intp) - 1
+            high = np.maximum(lu, lv)[rows, e].astype(np.intp) - 1
+
+            def gap(corner):
+                i, j, k = self.local[rows, corner[e]].T
+                return (self.fields[low, i, j, k]
+                        - self.fields[high, i, j, k])
+
+            fu[rows, e] = gap(u)
+            fv[rows, e] = gap(v)
         with np.errstate(divide="ignore", invalid="ignore"):
             t = fu / (fu - fv)
         t = np.clip(np.nan_to_num(t, nan=0.5), CLAMP, 1 - CLAMP)
@@ -233,7 +271,9 @@ class _Triangles:
         normal = np.cross(ideal[:, 1] - ideal[:, 0],
                           ideal[:, 2] - ideal[:, 0])
         middle = ideal.mean(axis=1)
-        for label in (1, 2):
+        for label in np.unique(np.concatenate([top, bottom])):
+            if label == 0:
+                continue
             mine = (top == label) | (bottom == label)
             if not mine.any():
                 continue
@@ -304,30 +344,73 @@ def _three(c: _Corners, out: _Triangles) -> None:
         e = _EDGE_INDEX[a, b]
         return keys[rows, e], xyz[rows, e], ideal[rows, e]
 
-    def face(keep):
-        three = np.sort(np.stack([keep, R, S], axis=1), axis=1)
-        c0, c1, c2 = three.T
-        k = ((c.pid[rows, c0] * 8
-              + _code(c.offsets[rows, c1] - c.offsets[rows, c0])) * 8
-             + _code(c.offsets[rows, c2] - c.offsets[rows, c0]))
-        sides = [edge(c0, c1), edge(c0, c2), edge(c1, c2)]
-        return (k * 4 + _ON_FACE,
-                np.mean([s[1] for s in sides], axis=0),
-                np.mean([s[2] for s in sides], axis=0))
-
     e_pr, e_qr, e_ps, e_qs, e_rs = (edge(P, R), edge(Q, R), edge(P, S),
                                     edge(Q, S), edge(R, S))
     around = (e_pr, e_qr, e_ps, e_qs, e_rs)
     m = (c.tetra * 4 + _MIDDLE,
          np.mean([a[1] for a in around], axis=0),
          np.mean([a[2] for a in around], axis=0))
-    f_p, f_q = face(P), face(Q)
+    f_p = _face(c, rows, edge, P, R, S)
+    f_q = _face(c, rows, edge, Q, R, S)
     y, z = lab[rows, R], lab[rows, S]
     fans = ((x, y, (f_p, e_pr, e_qr, f_q)),
             (x, z, (f_p, e_ps, e_qs, f_q)),
             (y, z, (f_p, e_rs, f_q)))
     for a, b, ring in fans:
         for first, second in zip(ring[:-1], ring[1:], strict=True):
+            tri = (m, first, second)
+            out.add(*(np.stack([t[part] for t in tri], axis=1)
+                      for part in range(3)),
+                    lab, c.xyz, np.maximum(a, b), np.minimum(a, b))
+
+
+def _face(c: _Corners, rows, edge, a, b, d):
+    """The vertex of the three-label face through corners ``a``, ``b``
+    and ``d``: keyed by the face alone and placed at the middle of its
+    three edge vertices, so both tetrahedra sharing it -- of three
+    labels or four -- make the same one."""
+    three = np.sort(np.stack(np.broadcast_arrays(a, b, d), axis=1),
+                    axis=1)
+    c0, c1, c2 = three.T
+    k = ((c.pid[rows, c0] * 8
+          + _code(c.offsets[rows, c1] - c.offsets[rows, c0])) * 8
+         + _code(c.offsets[rows, c2] - c.offsets[rows, c0]))
+    sides = [edge(c0, c1), edge(c0, c2), edge(c1, c2)]
+    return (k * 4 + _ON_FACE,
+            np.mean([s[1] for s in sides], axis=0),
+            np.mean([s[2] for s in sides], axis=0))
+
+
+def _four(c: _Corners, out: _Triangles) -> None:
+    """Tetrahedra with four labels, every corner its own.
+
+    Every face carries three labels and gets its face vertex, F_k for
+    the face opposite corner k, and the tetrahedron its middle M.  The
+    boundary between the labels of corners i and j is the quad E_ij,
+    F_o, M, F_k (k and o the other two corners), fanned from M: two
+    triangles for each of the six pairs.
+    """
+    n = len(c)
+    rows = np.arange(n)
+    lab = c.labels
+    keys, xyz, ideal = c.edges()
+
+    def edge(a, b):
+        e = _EDGE_INDEX[a, b]
+        return keys[rows, e], xyz[rows, e], ideal[rows, e]
+
+    every = [edge(i, j) for i, j in _EDGES]
+    m = (c.tetra * 4 + _MIDDLE,
+         np.mean([a[1] for a in every], axis=0),
+         np.mean([a[2] for a in every], axis=0))
+    corner = [np.full(n, k) for k in range(4)]
+    faces = [_face(c, rows, edge, *(corner[j] for j in range(4) if j != k))
+             for k in range(4)]
+    for i, j in _EDGES:
+        k, o = (x for x in range(4) if x not in (i, j))
+        e = edge(i, j)
+        a, b = lab[rows, i], lab[rows, j]
+        for first, second in ((faces[o], e), (e, faces[k])):
             tri = (m, first, second)
             out.add(*(np.stack([t[part] for t in tri], axis=1)
                       for part in range(3)),

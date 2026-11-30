@@ -234,9 +234,10 @@ def export_two_color(job) -> JobResult:
     except ColorError as exc:
         return JobResult.failure(str(exc))
     bonds = str(job.param("bonds", "half"))
-    if bonds not in primitives.BONDS:
-        return JobResult.failure(f"bonds must be one of "
-                                 f"{', '.join(primitives.BONDS)}")
+    try:
+        primitives.bond_color(bonds)
+    except ValueError as exc:
+        return JobResult.failure(str(exc))
 
     cut = cellcut.cut_cell(job.structure,
                            bool(job.param("bonded_partners", False)))
@@ -264,7 +265,8 @@ def export_two_color(job) -> JobResult:
         job.say(sentence)
     job.say(f"cut one cell: {cut.n_atoms} atoms, {len(cut.bonds)} "
             f"bonds; {int((colors == 2).sum())} atoms in color 2")
-    bodies = mesh.two_bodies(prims, voxel, between=job.cancel.check)
+    bodies = mesh.bodies(prims, voxel, colors=2,
+                         between=job.cancel.check)
 
     scale = _scale(bodies.vertices, float(job.param("target_size", 0)))
     vertices = (bodies.vertices * scale).astype(np.float32)

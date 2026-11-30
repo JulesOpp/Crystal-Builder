@@ -1,9 +1,16 @@
 """
 xtal.printing.field
 ===================
-The balls and sticks as two signed-distance fields on one grid: ``f1``
-the distance to the nearest color-1 primitive, ``f2`` to the nearest
-color-2 one, negative inside.
+The balls and sticks as signed-distance fields on one grid, one per
+color: ``fields[c - 1]`` is the distance to the nearest color-``c``
+primitive, negative inside.
+
+**A field per color, not a field and a label.**  Where two colors
+meet, the interface goes where their two distances are equal, so each
+point needs the distance to every color and not only to the nearest
+primitive.  A block's fields are a few tens of kilobytes each, and
+measured on MFU-4l the pass took 5.9 s for six colors against 5.8 s
+for two: the distances are summed per primitive either way.
 
 **Sparse, a block at a time.**  A framework is mostly pore: MFU-4l's
 cut is 40 million grid points at 0.1 A and a few per cent of them are
@@ -71,29 +78,32 @@ class Grid:
 @dataclass
 class Block:
     """One block's points: ``start`` is the grid index of its first,
-    and ``f1``, ``f2`` are ``(BLOCK + 1,) * 3`` arrays (fewer at the far
-    edge of the grid)."""
+    and ``fields`` is ``(colors,) + (BLOCK + 1,) * 3`` (fewer points at
+    the far edge of the grid)."""
 
     start: tuple
-    f1: np.ndarray
-    f2: np.ndarray
+    fields: np.ndarray
 
     @property
     def union(self) -> np.ndarray:
-        return np.minimum(self.f1, self.f2)
+        return self.fields.min(axis=0)
 
     @property
     def labels(self) -> np.ndarray:
-        """0 outside, else the color of the nearer body: 1 wins a tie,
-        which matches the sign of ``f1 - f2`` the interface is placed
-        by."""
-        out = np.where(self.f1 <= self.f2, 1, 2).astype(np.int8)
+        """0 outside, else the color of the nearest body: the lower
+        color wins a tie, which matches the sign of ``f_a - f_b`` the
+        interface between ``a < b`` is placed by."""
+        out = (np.argmin(self.fields, axis=0) + 1).astype(np.int8)
         out[self.union >= 0] = 0
         return out
 
 
-def blocks(primitives: Primitives, grid: Grid):
-    """Every block some primitive reaches, with its fields."""
+def blocks(primitives: Primitives, grid: Grid, colors: int = 0):
+    """Every block some primitive reaches, with a field for each of
+    ``colors`` (at least the highest color of any primitive).  Every
+    block has the same number, so an unused color is a field at the
+    ceiling throughout."""
+    colors = max(int(colors), int(primitives.color.max(initial=1)))
     roof = ceiling(grid.voxel)
     lo, hi = primitives.bounds()
     first = np.ceil((lo - roof - grid.origin) / grid.voxel).astype(int)
@@ -114,14 +124,15 @@ def blocks(primitives: Primitives, grid: Grid):
 
     for key in sorted(touching):
         yield _block(primitives, grid, key, touching[key], first, last,
-                     roof)
+                     roof, colors)
 
 
-def _block(primitives, grid, key, members, first, last, roof) -> Block:
+def _block(primitives, grid, key, members, first, last, roof,
+           colors) -> Block:
     start = np.asarray(key) * BLOCK
     stop = np.minimum(start + BLOCK + 1, grid.shape)
     shape = tuple(stop - start)
-    f = {1: np.full(shape, roof), 2: np.full(shape, roof)}
+    f = np.full((colors,) + shape, roof)
     for p in members:
         lo = np.maximum(first[p], start)
         hi = np.minimum(last[p] + 1, stop)
@@ -134,9 +145,9 @@ def _block(primitives, grid, key, members, first, last, roof) -> Block:
         d = _distance(primitives, p, points)
         window = tuple(slice(lo[n] - start[n], hi[n] - start[n])
                        for n in range(3))
-        target = f[int(primitives.color[p])]
+        target = f[int(primitives.color[p]) - 1]
         np.minimum(target[window], d, out=target[window])
-    return Block(start=tuple(int(s) for s in start), f1=f[1], f2=f[2])
+    return Block(start=tuple(int(s) for s in start), fields=f)
 
 
 def _distance(primitives: Primitives, p: int, points) -> np.ndarray:
