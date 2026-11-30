@@ -1,4 +1,4 @@
-"""File > Export as STL in two colors or more: the run, headless, and
+"""File > Export as STL in several colors: the run, headless, and
 the one form the window opens for both exports."""
 
 import zipfile
@@ -383,10 +383,14 @@ def _blender(monkeypatch, found):
         found, "" if found else "Blender is not installed"))
 
 
-def test_the_one_form_shows_only_what_applies_to_one_color_or_two(
+def _choices(box):
+    return [box.itemText(i) for i in range(box.count())]
+
+
+def test_a_count_of_one_hides_the_colors_and_names_an_stl(
         window, qtbot, halite, monkeypatch):
-    """Remesh is Blender's alone, the bonds and colors two colors'
-    alone; the path follows the box between .stl and .3mf."""
+    """Remesh is Blender's alone, the bonds and colors several colors'
+    alone; the path follows the count between .stl and .3mf."""
     _blender(monkeypatch, True)
     _open(window, halite)
     dialog = _dialog(window, qtbot, colors=1)
@@ -394,25 +398,97 @@ def test_the_one_form_shows_only_what_applies_to_one_color_or_two(
     assert dialog.output.text().endswith(".stl")
     assert dialog.colors.isHidden() and hidden["bonds"].isHidden()
     assert not hidden["remesh"].isHidden()
+    assert not hidden["colors"].isHidden()
 
-    dialog.two_color.setChecked(True)
+    dialog.count.setValue(3)
     assert dialog.output.text().endswith(".3mf")
     assert not dialog.colors.isHidden()
     assert not hidden["bonds"].isHidden()
     assert hidden["remesh"].isHidden()
-    assert dialog.values()["colors"] == 2
+    assert dialog.values()["colors"] == 3
 
-    dialog.two_color.setChecked(False)
+    dialog.count.setValue(1)
     assert dialog.output.text().endswith(".stl")
     assert dialog.colors.isHidden()
     assert dialog.values()["colors"] == 1
 
 
-def test_without_blender_the_form_opens_and_runs_only_in_two_colors(
+def test_raising_the_count_offers_every_color_in_every_row(
+        window, qtbot, halite):
+    """A row offering fewer colors than the count is a color nobody
+    can choose; one offering more is one the run refuses."""
+    from xtal.core import atom_groups
+
+    document = _open(window, halite)
+    cell = p1.expand(halite)
+    document.atom_groups.append(atom_groups.make(
+        cell, halite.lattice, [0], "one atom"))
+    # Opened at 1, where the rows are hidden: raising the count must
+    # still find the metal in color 2.
+    dialog = _dialog(window, qtbot, colors=1)
+    dialog.count.setValue(4)
+    colors = [f"Color {k}" for k in range(1, 5)]
+    for row in range(dialog.elements.rowCount()):
+        assert _choices(dialog.elements.cellWidget(row, 1)) == colors
+    assert _choices(dialog.group_table.cellWidget(0, 1)) == [
+        "As its elements", *colors]
+    assert _choices(dialog.form.widgets["bonds"]) == [
+        "Half and half", *colors]
+    # Each row kept what it had: the metal in 2, the rest in 1.
+    values = dialog.values()
+    assert sorted(values["element_colors"].split()) == ["Cl=1", "Na=2"]
+
+    dialog.elements.cellWidget(_rows(dialog.elements).index("Cl"),
+                               1).setCurrentIndex(3)
+    dialog.form.widgets["bonds"].setCurrentIndex(4)
+    values = dialog.values()
+    assert "Cl=4" in values["element_colors"].split()
+    assert values["bonds"] == "4"
+
+
+def test_lowering_the_count_returns_a_row_above_it_to_its_default(
+        window, qtbot, halite):
+    """Lowered to 2, a row in color 4 goes back to what it started as
+    -- the metal to 2, the rest to 1 -- and so does a group and the
+    bonds; a row still inside the count keeps its choice."""
+    from xtal.core import atom_groups
+
+    document = _open(window, halite)
+    cell = p1.expand(halite)
+    document.atom_groups.append(atom_groups.make(
+        cell, halite.lattice, [0], "one atom"))
+    dialog = _dialog(window, qtbot, colors=4)
+    rows = _rows(dialog.elements)
+    sodium = dialog.elements.cellWidget(rows.index("Na"), 1)
+    chlorine = dialog.elements.cellWidget(rows.index("Cl"), 1)
+    group = dialog.group_table.cellWidget(0, 1)
+    bonds = dialog.form.widgets["bonds"]
+    sodium.setCurrentIndex(3)
+    chlorine.setCurrentIndex(1)
+    group.setCurrentIndex(4)
+    bonds.setCurrentIndex(bonds.findData("3"))
+
+    dialog.count.setValue(2)
+    assert sodium.currentText() == "Color 2"
+    assert chlorine.currentText() == "Color 2"
+    assert group.currentText() == "As its elements"
+    assert bonds.currentData() == "half"
+    values = dialog.values()
+    assert sorted(values["element_colors"].split()) == ["Cl=2", "Na=2"]
+    assert values["atom_colors"] == ""
+
+    # At 1 the rows are hidden and unread: through it, nothing is lost.
+    dialog.count.setValue(1)
+    dialog.count.setValue(2)
+    assert _choices(chlorine) == ["Color 1", "Color 2"]
+    assert chlorine.currentText() == "Color 2"
+
+
+def test_without_blender_the_form_opens_and_runs_only_in_colors(
         window, qtbot, halite, monkeypatch):
-    """The two-color export needs no Blender, so a missing Blender
-    must not keep the form shut -- only Run, until the box is ticked,
-    with the reason said."""
+    """The export in colors needs no Blender, so a missing Blender
+    must not keep the form shut -- only Run, until Colors is 2 or
+    more, with the reason and the way round it said."""
     from PySide6.QtWidgets import QDialogButtonBox
 
     _blender(monkeypatch, False)
@@ -422,7 +498,8 @@ def test_without_blender_the_form_opens_and_runs_only_in_two_colors(
     assert not run.isEnabled()
     assert not dialog.no_blender.isHidden()
     assert "Blender is not installed" in dialog.no_blender.text()
-    dialog.two_color.setChecked(True)
+    assert "Set Colors to 2 or more" in dialog.no_blender.text()
+    dialog.count.setValue(2)
     assert run.isEnabled()
     assert dialog.no_blender.isHidden()
 
@@ -456,8 +533,8 @@ def test_a_path_naming_an_stl_still_writes_a_3mf_in_two_colors(
     assert not (tmp_path / "out" / "model.stl").exists()
 
 
-def test_file_export_as_stl_runs_two_colors(window, qtbot, halite,
-                                            tmp_path, monkeypatch):
+def test_file_export_as_stl_runs_three_colors(window, qtbot, halite,
+                                              tmp_path, monkeypatch):
     from xtalapp.dialogs.stl_export import PrintExportDialog
 
     _open(window, halite)
@@ -467,8 +544,9 @@ def test_file_export_as_stl_runs_two_colors(window, qtbot, halite,
     def answer(module, action, parent=None, initial=None):
         seen["action"] = f"{module.name}.{action.name}"
         return action.coerce({"output": str(destination),
-                              "colors": 2,
+                              "colors": 3,
                               "element_colors": "Na=2",
+                              "atom_colors": "0=3",
                               "voxel_size": 0.2})
     monkeypatch.setattr(PrintExportDialog, "ask", staticmethod(answer))
 
@@ -477,5 +555,6 @@ def test_file_export_as_stl_runs_two_colors(window, qtbot, halite,
     window.actions_["export_stl"].trigger()
     qtbot.waitUntil(lambda: window.module_worker is None, timeout=30000)
     assert destination.is_file()
-    assert (tmp_path / "salt_color2.stl").is_file()
+    for color in (1, 2, 3):
+        assert (tmp_path / f"salt_color{color}.stl").is_file()
     assert seen["action"] == "print3d.export"
