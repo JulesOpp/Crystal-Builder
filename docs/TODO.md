@@ -636,6 +636,37 @@ and bonds, a type applied to a selection, typing over the hovered atom
   a larger cluster, fall to the distance-bounds tier, which can miss
   and then builds off its shapes with a note.
 
+## Files
+
+### A `.pdb` cannot be opened, only written
+
+Raised 2026-11-30.  *PDB* is registered for export alone
+(`xtal/io/__init__.py`, `write=pdb.write_periodic_pdb`), so File ▸
+Open has no filter for it and `FORMATS.by_extension(".pdb")` refuses
+-- a PDB from PyMOL, VMD, Mercury, a MD trajectory's frame or our own
+export cannot be brought back.  Most of the reader is already here:
+`cif_reader._from_macromolecular` reads mmCIF through
+`gemmi.read_structure`, which reads PDB too, and our own periodic
+export of MOF-5 comes back through it with its CRYST1 cell, `P 1`
+and all 424 atoms.  Size **S**: register `read=` on the `pdb` format
+over that path, a test that the export round-trips, `--selftest`
+unchanged (gemmi is already bundled).  Open before starting:
+
+- **CONECT.**  Our export writes the bond graph as CONECT, and a PDB
+  written by a person or a program says the same thing -- explicit
+  connectivity, unlike a CIF's `_geom_bond` distance table.  Read as
+  stated bonds (and so the graph opens as it was written, which
+  *Bonds are recalculated only when the user presses Recalculate
+  Bonds* allows) or ignored like a foreign `_geom_bond` loop?  A bond
+  through a cell face is never in our file.
+- **No CRYST1**, or the 1 A cube many programs write for a molecule:
+  refused, as the CIF reader refuses a cell it does not have, or
+  opened as a molecule in a box with a note.
+- **Altlocs** are disorder: occupancy per site, and a group per
+  altloc the way a SHELX PART makes one?
+- Chains, residues and `ANISOU` are dropped as the mmCIF path drops
+  them; the atom name and residue number stay the label.
+
 ## Symmetry
 
 ### Merge duplicates cannot see a site duplicated by its own group
