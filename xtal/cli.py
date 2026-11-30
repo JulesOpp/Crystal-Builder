@@ -620,7 +620,8 @@ def cmd_run(args) -> int:
         raise ValueError(f"{args.action} needs a structure to run "
                          f"against: give it a file")
     structure = _load(args.file) if args.file else None
-    params = action.coerce(_parsed_params(args.param, action.params))
+    params = action.coerce(_parsed_params(args.param, action.params,
+                                          action.upgraded))
 
     folder = workspace = None
     if args.workspace:
@@ -691,7 +692,7 @@ def _echo(text: str) -> None:
     print(text, flush=True)
 
 
-def _parsed_params(pairs, params=None) -> dict:
+def _parsed_params(pairs, params=None, upgrade=None) -> dict:
     """``-p steps=3`` into ``{"steps": "3"}``.
 
     Left as strings: the parameter itself knows what type it is, and
@@ -701,7 +702,9 @@ def _parsed_params(pairs, params=None) -> dict:
     refused.  ``coerce`` drops unknown names, which is right for a
     saved session and wrong here: a dialog cannot misspell a name and
     a person typing ``-p step=5`` can, and the run then succeeded
-    having measured something else.
+    having measured something else.  ``upgrade`` (an action's
+    :meth:`~xtal.modules.registry.Action.upgraded`) renames an old
+    parameter first, so a line from an older log still runs.
     """
     out = {}
     for pair in pairs or ():
@@ -710,6 +713,8 @@ def _parsed_params(pairs, params=None) -> dict:
             raise ValueError(
                 f"--param wants name=value, not {pair!r}")
         out[key.strip()] = value
+    if upgrade is not None:
+        out = upgrade(out)
     if params is not None:
         known = [p.name for p in params]
         unknown = [key for key in out if key not in known]

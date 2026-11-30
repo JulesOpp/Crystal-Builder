@@ -23,6 +23,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -36,7 +37,12 @@ from PySide6.QtWidgets import (
 
 from xtal.core import elements as el
 from xtal.core import p1
-from xtal.modules.print3d import ColorError, parse_colors, with_suffix
+from xtal.modules.print3d import (
+    ColorError,
+    parse_colors,
+    upgrade,
+    with_suffix,
+)
 from xtalapp.dialogs.answered import answered
 from xtalapp.dialogs.module_form import ModuleDialog
 from xtalapp.widgets.tone import WARNING, set_tone
@@ -116,8 +122,17 @@ class PrintExportDialog(StlExportDialog):
         from xtal.modules import blender
 
         self.blender = blender.available()
+        initial = upgrade(initial or {})
         super().__init__(module, action, parent, initial)
-        self.two_color = self.form.widgets["two_color"]
+        # Two colors at most until the form has a count of its own:
+        # the run's ``colors`` is written from this box.
+        self.two_color = QCheckBox(self)
+        self.two_color.setChecked(int(initial.get("colors", 1)) > 1)
+        count = self.form.widgets["colors"]
+        row, _role = self.form.layout().getWidgetPosition(count)
+        self._show_row("colors", False)
+        self.form.layout().insertRow(row, "Two-color printing",
+                                     self.two_color)
         for name in ("element_colors", "atom_colors"):
             self._show_row(name, False)
 
@@ -189,7 +204,7 @@ class PrintExportDialog(StlExportDialog):
         self.output.filter = self.FILTERS[two]
         text = self.output.text().strip()
         if text:
-            self.output.setText(str(with_suffix(text, two)))
+            self.output.setText(str(with_suffix(text, 2 if two else 1)))
         self._refresh()
         self.adjustSize()
 
@@ -225,6 +240,7 @@ class PrintExportDialog(StlExportDialog):
 
     def values(self) -> dict:
         values = super().values()
+        values["colors"] = 2 if self.two_color.isChecked() else 1
         values["element_colors"] = " ".join(
             f"{self.elements.item(row, 0).text()}="
             f"{self.color_of(self.elements, row) + 1}"

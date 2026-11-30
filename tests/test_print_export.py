@@ -1,5 +1,5 @@
-"""File > Export as STL with Two-color printing ticked: the run,
-headless, and the one form the window opens for both exports."""
+"""File > Export as STL in two colors or more: the run, headless, and
+the one form the window opens for both exports."""
 
 import zipfile
 
@@ -36,7 +36,7 @@ def _run(structure, tmp_path, **params):
     folder.mkdir(parents=True, exist_ok=True)
     _module, action = MODULES.find("print3d.export")
     values = action.coerce({"output": str(tmp_path / "out" / "model"),
-                            "two_color": True, "voxel_size": 0.2,
+                            "colors": 2, "voxel_size": 0.2,
                             **params})
     job = Job(structure=structure, params=values, folder=_Folder(folder))
     return action.run(job), job
@@ -91,9 +91,9 @@ def test_an_atom_group_choice_overrides_its_elements_color(halite):
 
 def test_a_badly_written_color_is_refused_before_anything_is_built(
         tmp_path, halite):
-    result, _job = _run(halite, tmp_path, element_colors="Na=3")
+    result, _job = _run(halite, tmp_path, element_colors="Na=two")
     assert not result.ok
-    assert "NAME=1 or NAME=2" in result.message
+    assert "NAME=1 to NAME=2" in result.message
     result, _job = _run(halite, tmp_path, element_colors="Qq=2")
     assert not result.ok
     assert not (tmp_path / "out").exists()
@@ -107,6 +107,20 @@ def test_a_structure_too_big_for_the_budget_is_meshed_coarser_and_says_so(
     said = "\n".join(job.folder.log().lines)
     assert "coarser than the 0.050 A asked" in said
     assert "0.050 A" not in result.message
+
+
+def test_bonds_in_a_color_of_their_own_still_fit_the_budget(tmp_path,
+                                                           halite):
+    """Every stick end inside a ball of another color is an interface
+    written twice: estimated at one color's rate, such a print came
+    out at twice the budget asked for."""
+    result, _job = _run(halite, tmp_path, colors=3, element_colors="Na=2",
+                        bonds="3", voxel_size=0.05, max_tris=40000)
+    assert result.ok, result.message
+    written = sum(len(read_stl(tmp_path / "out" /
+                               f"model_color{c}.stl")[1])
+                  for c in (1, 2, 3))
+    assert 20000 < written <= 40000
 
 
 def test_a_model_over_the_hard_limit_is_refused_with_a_voxel_that_fits(
@@ -130,6 +144,126 @@ def test_one_color_throughout_writes_one_part_and_says_so(tmp_path,
     assert result.ok, result.message
     assert "nothing is color 2" in result.message
     assert not (tmp_path / "out" / "model_color2.stl").exists()
+
+
+def _extruders(path):
+    """Each part's extruder, as Bambu Studio's and PrusaSlicer's side
+    files say it, in the order the model lists the parts."""
+    import xml.etree.ElementTree as ET
+
+    from xtal.io.threemf import BAMBU_CONFIG, MODEL_PATH, PRUSA_CONFIG
+
+    ns = {"m": "http://schemas.microsoft.com/3dmanufacturing/core/"
+               "2015/02"}
+    with zipfile.ZipFile(path) as archive:
+        model = ET.fromstring(archive.read(MODEL_PATH))
+        bambu = ET.fromstring(archive.read(BAMBU_CONFIG))
+        prusa = ET.fromstring(archive.read(PRUSA_CONFIG))
+    (item,) = model.findall("m:build/m:item", ns)
+    objects = {o.get("id"): o for o in model.iterfind(
+        "m:resources/m:object", ns)}
+    refs = [c.get("objectid") for c in objects[item.get(
+        "objectid")].iterfind("m:components/m:component", ns)]
+    (config,) = bambu.findall("object")
+    by_part = {q.get("id"): q.find("metadata[@key='extruder']").get(
+        "value") for q in config.findall("part")}
+    by_object = {o.get("id"): o.find(
+        "volume/metadata[@key='extruder']").get("value")
+        for o in prusa.findall("object")}
+    return ([int(by_part[r]) for r in refs],
+            [int(by_object[r]) for r in refs])
+
+
+def test_three_colors_write_a_three_part_3mf_and_three_stls(tmp_path,
+                                                             halite):
+    """If this breaks, a third filament is asked for in the form and
+    the slicer is never told which part it prints."""
+    chlorine = p1.expand(halite).elements.index("Cl")
+    result, _job = _run(halite, tmp_path, colors=3,
+                        element_colors="Na=2",
+                        atom_colors=f"{chlorine}=3")
+    assert result.ok, result.message
+    assert "3 parts" in result.message
+    out = tmp_path / "out"
+    assert sorted(p.name for p in out.iterdir()) == [
+        "model.3mf", "model_color1.stl", "model_color2.stl",
+        "model_color3.stl"]
+    assert _extruders(out / "model.3mf") == ([1, 2, 3], [1, 2, 3])
+    for color in (1, 2, 3):
+        report = check.report(*read_stl(out / f"model_color{color}.stl"))
+        assert report.ok, report.says()
+
+
+def test_an_old_two_color_true_still_runs_two_colors(tmp_path, halite):
+    """A remembered form, an old log line and an old command line say
+    ``two_color``; dropped, they would print one color through
+    Blender, or be refused as an unknown name."""
+    from xtal import cli
+
+    _module, action = MODULES.find("print3d.export")
+    assert action.coerce({"two_color": True})["colors"] == 2
+    assert action.coerce({"two_color": "false"})["colors"] == 1
+    assert action.coerce({"two_color": True, "colors": 4})["colors"] == 4
+    typed = cli._parsed_params(["two_color=true"], action.params,
+                               action.upgraded)
+    assert typed == {"colors": 2}
+
+    folder = tmp_path / "run"
+    folder.mkdir()
+    job = Job(structure=halite, params={
+        "output": str(tmp_path / "out" / "model.stl"), "two_color": True,
+        "element_colors": "Na=2", "voxel_size": 0.2},
+        folder=_Folder(folder))
+    result = print3d.export(job)
+    assert result.ok, result.message
+    assert (tmp_path / "out" / "model.3mf").is_file()
+    assert (tmp_path / "out" / "model_color2.stl").is_file()
+
+
+def test_a_color_above_the_count_is_refused_by_name(tmp_path, halite):
+    """A color the count leaves out is a filament the slicer was never
+    told about: refused, saying which and how many there are."""
+    result, _job = _run(halite, tmp_path, colors=2,
+                        element_colors="Na=3")
+    assert not result.ok
+    assert "'Na=3'" in result.message
+    assert "there are 2 colors" in result.message
+    result, _job = _run(halite, tmp_path, colors=2, bonds="3")
+    assert not result.ok
+    assert "bonds in color 3" in result.message
+    assert "there are 2 colors" in result.message
+    assert not (tmp_path / "out").exists()
+
+
+def test_bonds_in_their_own_color_print_as_a_separate_part(tmp_path,
+                                                           halite):
+    """Atoms in color 1 and every bond in color 2: the sticks between
+    the balls are a body of their own, closed, meeting the balls."""
+    result, _job = _run(halite, tmp_path, colors=2, bonds="2")
+    assert result.ok, result.message
+    assert "nothing is color" not in result.message
+    out = tmp_path / "out"
+    assert _extruders(out / "model.3mf") == ([1, 2], [1, 2])
+    balls = read_stl(out / "model_color1.stl")
+    sticks = read_stl(out / "model_color2.stl")
+    for body in (balls, sticks):
+        report = check.report(*body)
+        assert report.ok, report.says()
+    shared = {tuple(v) for v in balls[0]} & {tuple(v) for v in sticks[0]}
+    assert len(shared) > 100
+
+
+def test_more_than_sixteen_colors_is_refused(tmp_path, halite):
+    """Clamped to sixteen, a seventeenth color's atoms would be
+    printed in a filament nobody asked for."""
+    result, _job = _run(halite, tmp_path, colors=print3d.MAX_COLORS + 1)
+    assert not result.ok
+    assert f"1 to {print3d.MAX_COLORS}" in result.message
+    assert not (tmp_path / "out").exists()
+    result, _job = _run(halite, tmp_path, colors=print3d.MAX_COLORS,
+                        bonds=str(print3d.MAX_COLORS))
+    assert result.ok, result.message
+    assert "nothing is color 2, 3," in result.message
 
 
 def test_markers_are_left_out_of_the_print(tmp_path, halite):
@@ -184,11 +318,11 @@ def _open(window, structure):
     return document
 
 
-def _dialog(window, qtbot, initial=None, two_color=True):
+def _dialog(window, qtbot, initial=None, colors=2):
     from xtalapp.dialogs import module_dialog
 
     module, action = MODULES.find("print3d.export")
-    initial = {"two_color": two_color, **(initial or {})}
+    initial = {"colors": colors, **(initial or {})}
     dialog = module_dialog(action.dialog)(module, action, window, initial)
     qtbot.addWidget(dialog)
     return dialog
@@ -255,7 +389,7 @@ def test_the_one_form_shows_only_what_applies_to_one_color_or_two(
     alone; the path follows the box between .stl and .3mf."""
     _blender(monkeypatch, True)
     _open(window, halite)
-    dialog = _dialog(window, qtbot, two_color=False)
+    dialog = _dialog(window, qtbot, colors=1)
     hidden = dialog.form.widgets
     assert dialog.output.text().endswith(".stl")
     assert dialog.colors.isHidden() and hidden["bonds"].isHidden()
@@ -266,11 +400,12 @@ def test_the_one_form_shows_only_what_applies_to_one_color_or_two(
     assert not dialog.colors.isHidden()
     assert not hidden["bonds"].isHidden()
     assert hidden["remesh"].isHidden()
-    assert dialog.values()["two_color"] is True
+    assert dialog.values()["colors"] == 2
 
     dialog.two_color.setChecked(False)
     assert dialog.output.text().endswith(".stl")
     assert dialog.colors.isHidden()
+    assert dialog.values()["colors"] == 1
 
 
 def test_without_blender_the_form_opens_and_runs_only_in_two_colors(
@@ -282,7 +417,7 @@ def test_without_blender_the_form_opens_and_runs_only_in_two_colors(
 
     _blender(monkeypatch, False)
     _open(window, halite)
-    dialog = _dialog(window, qtbot, two_color=False)
+    dialog = _dialog(window, qtbot, colors=1)
     run = dialog.buttons.button(QDialogButtonBox.Ok)
     assert not run.isEnabled()
     assert not dialog.no_blender.isHidden()
@@ -295,20 +430,21 @@ def test_without_blender_the_form_opens_and_runs_only_in_two_colors(
 def test_one_color_without_blender_is_refused_saying_two_need_none(
         tmp_path, halite, monkeypatch):
     _blender(monkeypatch, False)
-    result, _job = _run(halite, tmp_path, two_color=False)
+    result, _job = _run(halite, tmp_path, colors=1)
     assert not result.ok
     assert "Blender is not installed" in result.message
-    assert "Two-color printing needs no Blender" in result.message
+    assert "Two colors or more need no Blender" in result.message
     assert not (tmp_path / "out").exists()
 
 
 def test_the_path_takes_the_suffix_of_what_is_made(tmp_path):
     from pathlib import Path
 
-    assert print3d.with_suffix("a/m.stl", True) == Path("a/m.3mf")
-    assert print3d.with_suffix("a/m.3mf", False) == Path("a/m.stl")
-    assert print3d.with_suffix("a/m.STL", False) == Path("a/m.STL")
-    assert print3d.with_suffix("a/m.v2", True) == Path("a/m.v2.3mf")
+    assert print3d.with_suffix("a/m.stl", 2) == Path("a/m.3mf")
+    assert print3d.with_suffix("a/m.stl", 5) == Path("a/m.3mf")
+    assert print3d.with_suffix("a/m.3mf", 1) == Path("a/m.stl")
+    assert print3d.with_suffix("a/m.STL", 1) == Path("a/m.STL")
+    assert print3d.with_suffix("a/m.v2", 2) == Path("a/m.v2.3mf")
 
 
 def test_a_path_naming_an_stl_still_writes_a_3mf_in_two_colors(
@@ -331,7 +467,7 @@ def test_file_export_as_stl_runs_two_colors(window, qtbot, halite,
     def answer(module, action, parent=None, initial=None):
         seen["action"] = f"{module.name}.{action.name}"
         return action.coerce({"output": str(destination),
-                              "two_color": True,
+                              "colors": 2,
                               "element_colors": "Na=2",
                               "voxel_size": 0.2})
     monkeypatch.setattr(PrintExportDialog, "ask", staticmethod(answer))
