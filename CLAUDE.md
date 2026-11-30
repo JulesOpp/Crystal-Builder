@@ -495,15 +495,18 @@ stress case).
   machine with it, which is why the field is summed in blocks, a
   Newton step is capped at 0.5 Å, and a remesh past four times the
   triangles its area needs stops with `MeshError`.
-- **A two-color print is two bodies marched from one labelled grid,
-  and nothing is decimated.**  `xtal/printing/mesh.py` labels every
-  grid point outside, color 1 or color 2 (the nearer body) and
-  writes the 1|2 interface into *both* bodies on the same vertices,
-  welded by what they are (edge, face, tetrahedron) and never by a
-  tolerance -- two meshes made apart, or a boolean, overlap or gap
-  where they meet and a slicer refuses them. Winding is read off the
-  idealised tetrahedron (edge vertices at their middles), because a
-  clamped vertex makes slivers whose normals point anywhere.  The
+- **A print in colors is a body per color marched from one labelled
+  grid, and nothing is decimated.**  `xtal/printing/mesh.py` labels
+  every grid point outside or the color of the nearest body (a field
+  per color, the lowest color winning a tie) and writes each a|b
+  interface into *both* bodies on the same vertices, welded by what
+  they are (edge, face, tetrahedron) and never by a tolerance -- two
+  meshes made apart, or a boolean, overlap or gap where they meet
+  and a slicer refuses them. A tetrahedron of four labels is real (a
+  space-filling ball scale makes them) and has its own march. Winding
+  is read off the idealised tetrahedron (edge vertices at their
+  middles), because a clamped vertex makes slivers whose normals
+  point anywhere.  The
   triangle budget coarsens the voxel (`print3d.voxel_for`); a body is
   checked closed (`check.report`) after float32 rounding and is a
   failure, never a file, if it is not.

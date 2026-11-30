@@ -84,8 +84,8 @@ in general is {doc}`/quickstart/installation`.
    bonds <cmd-recompute_bonds>` if the structure has none.
 2. Choose {ref}`Export as STL… <cmd-export_stl>` from the *File*
    menu -- its only place, because that is where an export is
-   looked for -- and leave *Two-color printing* unticked for one
-   color ({ref}`below <two-colors>` for two).  The dialog ({numref}`fig-utilities-stl-export-dialog`)
+   looked for -- and leave *Colors* at 1 for one color
+   ({ref}`below <several-colors>` for more).  The dialog ({numref}`fig-utilities-stl-export-dialog`)
    suggests `<structure>.stl` in the directory you last used.
 3. Set the mesh up.  Every setting, its range and its default is in
    the {ref}`reference <mod-blender-export-stl>`; what each is for:
@@ -148,14 +148,16 @@ blender.export-stl` on the command line.
 
 Blender is not installed on the machine this manual was written on.
 The menu entry is still there -- it is enabled whenever a structure is
-open and idle -- and the dialog still opens, because *Two-color
-printing* needs no Blender.  Unticked, it says under the form
+open and idle -- and the dialog still opens, because a print in
+several colors needs no Blender.  At one color it says under the
+form
 
 ```text
 Blender is not installed, or not on PATH (XTAL_BLENDER is not set).  It is at https://www.blender.org/
 ```
 
-and keeps *Run* off until the box is ticked.  The same sentence is
+and that setting *Colors* to 2 or more needs no Blender, and keeps
+*Run* off until it is.  The same sentence is
 what `xtal modules` prints beside `blender`, and what *Preferences ▸
 Engines* says under the empty field.  Once Blender is installed and
 found, the one-color run proceeds as above.
@@ -166,38 +168,42 @@ found, the one-color run proceeds as above.
 % listing (structure.pdb, structure.stl, the log), and check the
 % add-on sentence Blender prints when Atomic Blender is missing.
 
-(two-colors)=
-## Two colors
+(several-colors)=
+## In several colors
 
-```{index} single: 3D printing; two colors
+```{index} single: 3D printing; several colors
 ```
 
-Tick *Two-color printing* at the top of the same dialog and the cell
-is made as **two bodies**, one per filament, by the application
-itself: no Blender is needed, and on a machine without it this is
-the one way the dialog runs.  *Remesh into one solid* goes, since two
-colors are always welded, and *Bonds* and a *Colors* box come in.
-Each element is color 1 or color 2 (metals start in color 2), an atom
-group can override its atoms' element, and bonds are all color 1, all
-color 2, or half and half -- each half its atom's color, changing
-halfway between the two balls' surfaces.
+Set *Colors* at the top of the same dialog to 2 or more -- up to 16,
+one a filament -- and the cell is made as **a body per color** by the
+application itself: no Blender is needed, and on a machine without it
+this is the one way the dialog runs.  *Remesh into one solid* goes,
+since the colors are always welded, and *Bonds* and a *Colors* box
+come in.  Each element can be any of the colors (metals start in
+color 2, everything else in color 1, whatever the count), an atom
+group can override its atoms' element, and bonds are all one color or
+half and half -- each half its atom's color, changing halfway between
+the two balls' surfaces.  Every row offers exactly the colors there
+are; lower the count and a row that was above it goes back to where
+it started.
 
-It writes a `.3mf` -- the path's suffix follows the box -- that Bambu
-Studio and Orca Slicer open as one object of two parts, each already
-on its own filament, and an STL of each color beside it
-(`name_color1.stl`, `name_color2.stl`) for any slicer that does not
-read 3MF: load both together and answer that they are one object
-with several parts.  Bambu Studio says the file is not from Bambu
+It writes a `.3mf` -- the path's suffix follows the count -- that
+Bambu Studio, Orca Slicer and PrusaSlicer open as one object of a
+part per color, each already on its own filament, and an STL of each
+color beside it (`name_color1.stl`, `name_color2.stl`, ...) for any
+slicer that does not read 3MF: load them together and answer that
+they are one object with several parts.  A color nothing was given is
+said, and no part is written for it.  Bambu Studio says the file is not from Bambu
 Lab and loads its geometry only; that is every 3MF it did not write,
 and the filaments are assigned all the same.
 
-Both colors are marched on one grid, so the two bodies meet on the
-very same vertices: no overlap and no gap for the slicer to resolve.
+Every color is marched on one grid, so the bodies meet on the very
+same vertices: no overlap and no gap for the slicer to resolve.
 Every body is checked closed and consistently wound before anything
 is written, and a body that is not is a failure rather than a file.
 The triangle budget is met by coarsening the grid (the run says when
 it does), never by decimating, which would move the interface in one
-body and not the other.
+body and not its neighbour.
 
 ## Limitations
 

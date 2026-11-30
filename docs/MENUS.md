@@ -295,17 +295,21 @@ Registry keys are unchanged; only labels and order moved.
 * **Modules ▸ Energy scan** gains *Quasi-harmonic free energy...*
   after *Bulk modulus...*, in the same scan dialog.
 
-## 8. Two-color printing (2026-11-21)
+## 8. Multi-color printing (2026-11-21)
 
-* **File ▸ Export as STL...** is one form for one color and two:
+* **File ▸ Export as STL...** is one form for one color and several:
   `print3d.export`, `listed=False` like the Blender entries.  A
-  *Two-color printing* box chooses: unticked it runs Blender's
-  `blender.export-stl` unchanged (still there for `xtal run`), ticked
-  our own two-body 3MF, which needs no Blender.  Its form is
-  `PrintExportDialog`: the generated fields, *Remesh* shown only
-  unticked, *Bonds* and a table of the elements present and one of the
-  atom groups, each with a color, only ticked; the path's suffix
-  follows the box.  Without Blender the form still opens, says so, and
-  keeps Run off until the box is ticked.  There was briefly a separate
-  *Export for Two-Colour Printing...* entry; it was folded in before
-  it shipped, and the feature is spelled *color*.
+  *Colors* spin box at the top, 1 to 16, chooses: at 1 it runs
+  Blender's `blender.export-stl` unchanged (still there for `xtal
+  run`), at 2 or more our own 3MF of a body per color, which needs no
+  Blender.  Its form is `PrintExportDialog`: the generated fields,
+  *Remesh* shown only at 1, *Bonds* and a table of the elements
+  present and one of the atom groups, each with a color, only at 2 or
+  more; the path's suffix follows the count.  Every row and the
+  *Bonds* box offer exactly *Color 1* to *Color N*; lowering the count
+  sends a row above it back to its default (metals 2, the rest 1).
+  Without Blender the form still opens, says so, and keeps Run off
+  until Colors is 2 or more.  It began as a *Two-color printing* tick
+  box, and there was briefly a separate *Export for Two-Colour
+  Printing...* entry; both were replaced before they shipped, and the
+  feature is spelled *color*.
