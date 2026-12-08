@@ -140,10 +140,27 @@ class DrawOptions:
     #: not name takes the palette's.
     element_colors: Mapping[str, tuple] | None = field(
         default=None, hash=False)
+    #: A single bond tilted out of the page as a wedge or a hashed
+    #: wedge, by the Skeletal style's own rule
+    #: (:func:`xtal.view.sketch.wedge_ends`).  ``None`` is the style's
+    #: choice: on in Skeletal, as the window draws it, off in ACS.
+    wedges: bool | None = None
+    #: The cell's edges, as lines behind the drawing.
+    cell: bool = True
+    #: Hydrogens written into their neighbour's label, as the Skeletal
+    #: style folds them.  Off, each is an atom of its own with its
+    #: bond, and the label no longer counts it.
+    fold_hydrogens: bool = True
 
     @property
     def fades(self) -> bool:
         return self.depth_cue is not None or self.style is SKELETAL
+
+    @property
+    def draws_wedges(self) -> bool:
+        if self.wedges is None:
+            return self.style is SKELETAL
+        return bool(self.wedges)
 
     def color_of(self, element: str) -> tuple[int, int, int]:
         if self.element_colors and element in self.element_colors:
@@ -272,6 +289,9 @@ def _document(model, projection, structure, *, bond_length,
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
         minlength=len(view.atoms))
     on_p1 = np.asarray(model.atom_index, int)[view.atoms]
+    # The orders the screen drew, before Kekule turns an aromatic bond
+    # single: a wedge is decided on these, as the window decides it.
+    drawn_orders = [order for _a, _b, order in view.bonds]
     view.bonds = _kekule(view.bonds, cut={
         k for k in range(len(view.atoms))
         if written[k] < folding.degree[on_p1[k]]})
@@ -284,13 +304,29 @@ def _document(model, projection, structure, *, bond_length,
                                  0.5 * (world[first] + world[second]))
     scale = bond_length / angstrom           # points per Angstrom
 
+    # What each atom is called on the page: the window's folding, or
+    # with the hydrogens drawn, none -- and the hydrogens then join
+    # the drawing after the scale is set, so an X-H does not shorten
+    # the median bond the page is measured by.
+    shown = folding
+    if not options.fold_hydrogens:
+        shown = sketch.fold(elements, ends, fold_hydrogens=False)
+        world, on_p1, extra = _hydrogens_drawn(
+            structure, graph, folding, world, on_p1, hidden)
+        view.bonds = view.bonds + extra
+        drawn_orders += [1.0] * len(extra)
+        view.folded = 0
+
+    cell_starts, cell_ends = ((model.cell_starts, model.cell_ends)
+                              if options.cell
+                              else (np.zeros((0, 3)), np.zeros((0, 3))))
     page_xy, xyz = _place(world, projection, scale)
-    cell_a = _page_points(model.cell_starts, projection, scale,
+    cell_a = _page_points(cell_starts, projection, scale,
                           world, page_xy)
-    cell_b = _page_points(model.cell_ends, projection, scale,
+    cell_b = _page_points(cell_ends, projection, scale,
                           world, page_xy)
-    cell_z = (_depths(model.cell_starts, projection, scale, world),
-              _depths(model.cell_ends, projection, scale, world))
+    cell_z = (_depths(cell_starts, projection, scale, world),
+              _depths(cell_ends, projection, scale, world))
 
     everything = [page_xy, cell_a, cell_b]
     points = np.vstack([p for p in everything if len(p)] or
@@ -300,12 +336,14 @@ def _document(model, projection, structure, *, bond_length,
     xyz[:, :2] += shift
     width, height = points.max(axis=0) - points.min(axis=0) + 2 * MARGIN
 
-    p1_atoms = np.asarray(model.atom_index, int)[view.atoms]
-    fragments = _components(len(view.atoms), view.bonds)
+    p1_atoms = on_p1
+    fragments = _components(len(p1_atoms), view.bonds)
     degree = np.bincount(
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
-        minlength=len(view.atoms))
+        minlength=len(p1_atoms))
     charges, partial = _charges(structure, p1_atoms)
+    begins, display = _wedges(options, world, p1_atoms, view.bonds,
+                              drawn_orders, elements, shown, projection)
 
     # How far towards the paper each thing is faded: an atom at its
     # own position, a bond and a cell line at its middle, because
@@ -317,8 +355,8 @@ def _document(model, projection, structure, *, bond_length,
         [0.5 * (world[a] + world[b]) for a, b, _o in view.bonds]
         ).reshape(-1, 3))
     cell_fade = paint.fade(0.5 * (
-        np.asarray(model.cell_starts, float).reshape(-1, 3)
-        + np.asarray(model.cell_ends, float).reshape(-1, 3)))
+        np.asarray(cell_starts, float).reshape(-1, 3)
+        + np.asarray(cell_ends, float).reshape(-1, 3)))
     bond_index = {(a, b): k for k, (a, b, _o) in enumerate(view.bonds)}
 
     out = _Writer()
@@ -357,24 +395,27 @@ def _document(model, projection, structure, *, bond_length,
             atom = int(p1_atoms[k])
             symbol = elements[atom]
             out.line(_node(ids[k], page_xy[k], xyz[k], symbol,
-                           _text(folding, elements, atom,
+                           _text(shown, elements, atom,
                                  int(degree[k])),
-                           int(folding.hydrogens[atom]),
+                           int(shown.hydrogens[atom]),
                            charges[k], style.label_size,
                            paint.attribute(paint.label_color(symbol),
                                            atom_fade[k])))
         for a, b, order in bonds:
-            fade = bond_fade[bond_index[(a, b)]]
-            out.line(f'<b id="{out.next_id()}" B="{ids[a]}" '
-                     f'E="{ids[b]}" Order="{_order(order)}"'
-                     f'{paint.attribute(_INK, fade)}/>')
+            k = bond_index[(a, b)]
+            # A wedge's B is its narrow end, the bond's centre.
+            begin, end = (a, b) if begins[k] else (b, a)
+            out.line(f'<b id="{out.next_id()}" B="{ids[begin]}" '
+                     f'E="{ids[end]}" Order="{_order(order)}"'
+                     f'{display[k]}'
+                     f'{paint.attribute(_INK, bond_fade[k])}/>')
         out.line('</fragment>')
     out.line('</page>')
     out.line('</CDXML>')
     out.fill(table_at, paint.table())
 
     summary = Summary(
-        atoms=len(view.atoms), bonds=len(view.bonds),
+        atoms=len(p1_atoms), bonds=len(view.bonds),
         fragments=len(fragments), cell_lines=len(cell_a),
         folded_hydrogens=view.folded, dropped_bonds=view.dropped,
         markers=view.markers,
@@ -438,6 +479,77 @@ class _Paint:
                 + [f'<color r="{_num(r / 255)}" g="{_num(g / 255)}" '
                    f'b="{_num(b / 255)}"/>' for r, g, b in self.colors]
                 + ['</colortable>'])
+
+
+#: CDXML's ``Display`` for a wedge towards the viewer and a hashed one
+#: away, each with ``B`` at its narrow end.
+_DISPLAY = {1: ' Display="WedgeBegin"', -1: ' Display="WedgedHashBegin"'}
+
+
+def _wedges(options, world, p1_atoms, bonds, orders, elements, shown,
+            projection) -> tuple[np.ndarray, list]:
+    """Per bond, whether its first node is where it is written from,
+    and its ``Display``: the window's own wedges
+    (:func:`xtal.view.sketch.wedge_ends`), grown from the end
+    :func:`xtal.view.sketch.centres` picks.
+
+    The line of sight is the camera's direction, as the fade's is;
+    the screen reads it at each half under perspective, where a bond
+    within a hair of the tilt may then be drawn otherwise.
+    """
+    n = len(bonds)
+    begins = np.ones(n, bool)
+    display = [""] * n
+    if not options.draws_wedges or not n:
+        return begins, display
+    a = np.array([x for x, _y, _o in bonds], int)
+    b = np.array([y for _x, y, _o in bonds], int)
+    from_a = sketch.centres(elements, shown.degree,
+                            np.column_stack([p1_atoms[a], p1_atoms[b]]))
+    sight = np.tile(-_frame(projection)[2], (n, 1))
+    kind = sketch.wedge_ends(world[b] - world[a], from_a, sight, orders)
+    for k in np.flatnonzero(kind):
+        begins[k] = bool(from_a[k])
+        display[k] = _DISPLAY[int(kind[k])]
+    return begins, display
+
+
+def _hydrogens_drawn(structure, graph, folding, world, on_p1, hidden):
+    """``(world, on_p1, bonds)`` with every folded hydrogen of a
+    written atom added as an atom of its own, bonded to it.
+
+    A hydrogen folded into a label is not in the scene at all, so it
+    is put where the bond the graph states puts it: the parent's drawn
+    position plus the bond, which follows the parent into whichever
+    image of it the view drew.  One a Show Only Selected set hides
+    stays out, as it is out of the picture.
+    """
+    from xtal.core import p1
+    cell = p1.expand(structure)
+    frac, lattice = cell.frac, cell.lattice
+    hidden = (np.asarray(hidden, bool)
+              if hidden is not None and len(hidden) == len(frac)
+              else np.zeros(len(frac), bool))
+    riding: dict = {}
+    for bond in graph.bonds:
+        run = (lattice.to_cart(frac[bond.j] + np.asarray(bond.image))
+               - lattice.to_cart(frac[bond.i]))
+        for h, heavy, sign in ((bond.j, bond.i, 1.0),
+                               (bond.i, bond.j, -1.0)):
+            if (folding.hidden[h] and not folding.hidden[heavy]
+                    and not hidden[h]):
+                riding.setdefault(int(heavy), []).append(
+                    (int(h), sign * run))
+    points, atoms, bonds = [world], [on_p1], []
+    node = len(on_p1)
+    for k, atom in enumerate(on_p1):
+        for h, run in riding.get(int(atom), ()):
+            points.append((world[k] + run)[None])
+            atoms.append(np.array([h], int))
+            bonds.append((k, node, 1.0))
+            node += 1
+    return (np.vstack(points).reshape(-1, 3),
+            np.concatenate(atoms).astype(int), bonds)
 
 
 def structure_elements(structure) -> tuple:

@@ -616,3 +616,167 @@ def test_the_colour_table_stays_short_on_mfu4l():
     assert len(colours) <= 2 + cdxml.DEPTH_LEVELS * (1 + len(elements))
     greys = [c for c in colours.values() if _is_ink(c)]
     assert len(greys) <= cdxml.DEPTH_LEVELS + 1     # and the white
+
+
+# -- Wedges, the cell and hydrogens ----------------------------------
+
+def a_tilted_bromide():
+    """CCl3Br with its C-Br tilted most of the way out of the page and
+    the three C-Cl lying within 20 degrees of it."""
+    tet = 1.77
+    chlorines = [(tet * 0.943 * np.cos(t), tet * 0.943 * np.sin(t),
+                  -tet / 3) for t in np.radians([30, 150, 270])]
+    return a_box(["C", "Br", "Cl", "Cl", "Cl"],
+                 [(0, 0, 0), (0.5, 0.0, 1.87)] + chlorines)
+
+
+def _written(structure, options, direction=(0, 0, -1), up=(0, 1, 0),
+             style="skeletal", **settings):
+    _model, _p, root = _camera_view(structure, direction, options,
+                                    style=style, **settings)
+    return root
+
+
+def _displayed(root):
+    """``[(Display, element of B, element of E)]`` for every wedge."""
+    element = {n.get("id"): n.get("Element") or "6" for n in nodes(root)}
+    return [(b.get("Display"), element[b.get("B")], element[b.get("E")])
+            for b in bonds(root) if b.get("Display")]
+
+
+def test_a_bond_tilted_towards_the_viewer_is_a_wedge_from_its_centre_end():
+    """The C-Br comes at the viewer: a solid wedge, narrow at the
+    carbon, as the window draws it.  Seen from behind it goes away,
+    hashed, still from the carbon -- and the C-Cl, tilted less than
+    30 degrees, stay lines either way."""
+    skeletal = cdxml.DrawOptions(cdxml.SKELETAL)
+    front = _displayed(_written(a_tilted_bromide(), skeletal))
+    assert front == [("WedgeBegin", "6", "35")]
+    back = _displayed(_written(a_tilted_bromide(), skeletal,
+                               direction=(0, 0, 1)))
+    assert back == [("WedgedHashBegin", "6", "35")]
+
+
+def test_acs_writes_no_wedges_unless_asked():
+    """ACS is the file as it always was, lines only; the option turns
+    the Skeletal rule on for it, and off for Skeletal."""
+    bromide = a_tilted_bromide()
+    assert _displayed(_written(bromide, cdxml.DrawOptions())) == []
+    assert _displayed(_written(
+        bromide, cdxml.DrawOptions(wedges=True))) == [
+            ("WedgeBegin", "6", "35")]
+    assert _displayed(_written(
+        bromide, cdxml.DrawOptions(cdxml.SKELETAL, wedges=False))) == []
+
+
+def test_wedges_are_where_the_skeletal_style_draws_them(mof5):
+    """MOF-5 from a tilted camera: every bond the window wedges is
+    wedged on the page, the same way round and the same kind, and no
+    other it draws.  Two rules would draw two pictures.  A bond the
+    window draws no ink for -- a short Zn-O hidden under both labels
+    -- is still wedged on the page by the same rule, where ChemDraw
+    lays its labels out afresh."""
+    from scipy.spatial import cKDTree
+
+    from xtal.view import sketch
+    direction, up = (0.45, 0.3, -1.0), (0, 1, 0)
+    model, _p, root = _camera_view(
+        mof5, direction, cdxml.DrawOptions(cdxml.SKELETAL),
+        style="skeletal")
+    positions = np.asarray(model.positions, float)
+    tree = cKDTree(positions)
+
+    drawn = sketch.sketch_model(model, direction, up)
+    starts = np.asarray(model.bond_starts, float)
+    mids = np.asarray(model.bond_ends, float)
+    centre_first = np.asarray(model.bond_from_centre, bool)
+    screen, inked = set(), set()
+    for halves, kind in ((drawn.wedge_half, "WedgeBegin"),
+                         (drawn.hash_half, "WedgedHashBegin"),
+                         (drawn.line_half, None)):
+        for h in set(np.asarray(halves).tolist()):
+            gap, far = tree.query(2 * mids[h] - starts[h])
+            if gap > 1e-3:
+                continue                    # a stub, off the page
+            near = tree.query(starts[h])[1]
+            centre, other = ((near, far) if centre_first[h]
+                             else (far, near))
+            inked.add(frozenset((int(near), int(far))))
+            if kind:
+                screen.add((kind, int(centre), int(other)))
+    assert len({k for k, _c, _o in screen}) == 2
+
+    # Each node back to its atom: xyz is the camera frame, scaled.
+    d, right, upward = sketch.camera_axes(direction, up)
+    frame = np.column_stack([positions @ right, -(positions @ upward),
+                             -(positions @ d)])
+    written = nodes(root)
+    xyz = np.array([n.get("xyz").split() for n in written], float)
+    scale = np.std(xyz[:, 0]) / np.std(frame[:, 0])
+    offset = xyz.mean(axis=0) - scale * frame.mean(axis=0)
+    gap, atom = cKDTree(scale * frame + offset).query(xyz)
+    assert gap.max() < 1e-2
+    atom_of = {n.get("id"): int(a) for n, a in zip(written, atom,
+                                                    strict=True)}
+    page = {(b.get("Display"), atom_of[b.get("B")], atom_of[b.get("E")])
+            for b in bonds(root) if b.get("Display")}
+    assert {w for w in page if frozenset(w[1:]) in inked} == screen
+
+
+def _formula(root):
+    """What ChemDraw counts: each node's element and its hydrogens,
+    stated, or for an unlabelled carbon what its valence leaves."""
+    from collections import Counter
+    order = {"1": 1, "1.5": 1.5, "2": 2, "3": 3}
+    valence = Counter()
+    for b in bonds(root):
+        for end in (b.get("B"), b.get("E")):
+            valence[end] += order[b.get("Order")]
+    count = Counter()
+    for n in nodes(root):
+        z = n.get("Element") or "6"
+        count[z] += 1
+        if n.get("NumHydrogens") is not None:
+            count["1"] += int(n.get("NumHydrogens"))
+        elif z == "6":
+            count["1"] += int(4 - valence[n.get("id")])
+    return count
+
+
+@pytest.mark.parametrize("style", ["ball_stick", "skeletal"])
+def test_drawing_the_hydrogens_keeps_the_formula(style):
+    """Methylamine with its hydrogens drawn is still CH5N: five H
+    nodes, each bonded, and the nitrogen no longer counting its two in
+    a label -- or ChemDraw would count them twice."""
+    folded = _written(methylamine(), cdxml.DrawOptions(), (1, 0.3, -1),
+                      style=style)
+    drawn = _written(methylamine(),
+                     cdxml.DrawOptions(fold_hydrogens=False),
+                     (1, 0.3, -1), style=style)
+    assert _formula(folded) == _formula(drawn) == {"6": 1, "7": 1,
+                                                   "1": 5}
+    hydrogens = [n for n in nodes(drawn) if n.get("Element") == "1"]
+    assert len(hydrogens) == 5
+    assert all(label(n) == "H" for n in hydrogens)
+    assert len(bonds(drawn)) == 6
+    nitrogen = next(n for n in nodes(drawn) if n.get("Element") == "7")
+    assert label(nitrogen) == "N"
+    assert nitrogen.get("NumHydrogens") == "0"
+    # Each hydrogen sits a bond's length from its atom on the page.
+    lengths = np.linalg.norm(np.subtract(*_bond_ends(drawn)), axis=1)
+    assert lengths.min() > 5.0
+
+
+def test_without_the_cell_no_graphic_is_written(mof5):
+    """The cell box is an option: off, no line is written and the page
+    is the molecules' own size."""
+    model, projection, root = _camera_view(mof5, (0, 0, -1),
+                                           cdxml.DrawOptions())
+    assert len(root.findall(".//graphic")) == 12
+    options = cdxml.DrawOptions(cell=False)
+    bare = ET.fromstring(_body(cdxml.cdxml_string(
+        model, projection, mof5, options=options)))
+    assert bare.findall(".//graphic") == []
+    assert len(nodes(bare)) == len(nodes(root))
+    assert cdxml.summarise(model, projection, mof5,
+                           options=options).cell_lines == 0

@@ -112,7 +112,8 @@ class Folding:
     text: tuple
 
 
-def fold(elements, ends, explicit_carbon: bool = False) -> Folding:
+def fold(elements, ends, explicit_carbon: bool = False, *,
+         fold_hydrogens: bool = True) -> Folding:
     """Fold hydrogens into labels and decide every atom's text.
 
     ``elements`` is one symbol per P1 atom and ``ends`` the graph's
@@ -121,6 +122,8 @@ def fold(elements, ends, explicit_carbon: bool = False) -> Folding:
     to a non-metal that is neither a hydrogen nor a marker: a hydride
     on a metal or a bridging hydrogen is chemistry a label cannot
     say, and a marker is not an atom that can carry one.
+    ``fold_hydrogens=False`` folds none, for a drawing that shows every
+    hydrogen as an atom.
     """
     elements = [str(s) for s in elements]
     n = len(elements)
@@ -135,7 +138,8 @@ def fold(elements, ends, explicit_carbon: bool = False) -> Folding:
     hydrogens = np.zeros(n, int)
     for i, j in ends:
         for h, heavy in ((i, j), (j, i)):
-            if (h != heavy and hydrogen[h] and full[h] == 1
+            if (fold_hydrogens and h != heavy and hydrogen[h]
+                    and full[h] == 1
                     and carrier[heavy]):
                 hidden[h] = True
                 hydrogens[heavy] += 1
