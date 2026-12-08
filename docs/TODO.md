@@ -30,7 +30,6 @@ the view through the live camera as CDXML.  The full plan is
 
 | Phase | Deliverable | Size |
 |---|---|---|
-| 3 | The doors: CDXML in Export Image, File > Export to ChemDraft... (with the camera as `_xtal_view_*`), `xtal render --out x.cdxml`, the agent's `render` | M |
 | 4 | Send to ChemDraft: greyed until ChemDraft opens a `.cif` (`CHEMDRAFT_READS_CIF`) -- **blocked on their 5C** | S |
 
 Phase 1 (the ChemDraft CIF, `xtal/io/exchange.py`, spec in
@@ -39,7 +38,9 @@ Phase 1 (the ChemDraft CIF, `xtal/io/exchange.py`, spec in
 `sketch`, `builder` and `Projection` are in `xtal/view`, with
 `projection_from` for a camera the CLI describes.  So has Phase 2:
 `xtal/io/cdxml.py` writes the view as CDXML (`write`, `cdxml_string`,
-`summarise`), which Phase 3 wires to the doors.  Every CDXML phase is
+`summarise`).  So has Phase 3, the doors: CDXML in Export Image,
+File > Export to ChemDraft... with the camera as `_xtal_view_*`,
+`xtal render FILE x.cdxml` and the agent's `render`.  Every CDXML phase is
 opened by hand in ChemDraw.  An issue on jgassens/ChemDraft asks them
 to read the `_xtal_cell_*` section and to accept a `.cif` opened with
 the app.

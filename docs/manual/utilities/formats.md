@@ -581,6 +581,33 @@ program edited one and not the other, a warning says so and the
 section is ignored. The tags are specified in
 `docs/formats/chemdraft-exchange.md` in the source.
 
+*File ▸ Export to ChemDraft…* writes the same file in one step,
+beside the structure in its workspace entry as `NAME.chemdraft.cif`,
+and adds which way the structure was being looked at: the camera's
+direction, its up and whether it was orthographic, as the
+`_xtal_view_*` tags, so ChemDraft opens the crystal turned the way it
+was on screen. The status bar says what was left out.
+
+## ChemDraw (CDXML)
+
+```{index} single: ChemDraw; CDXML
+```
+
+ChemDraw is two-dimensional, so it is sent the *view* rather than the
+crystal. *Export Image…* with **ChemDraw (CDXML)** writes the atoms
+and bonds on screen as ChemDraw chemistry, placed as the camera has
+them: turn the structure until the molecule reads well, then export.
+Each drawn atom is one ChemDraw atom, with its hydrogens folded into
+its label; a bond is written only when both its ends are drawn, and
+aromatic rings come out as alternating single and double bonds,
+because ChemDraw does not read a bond order of 1.5. The cell is drawn
+as lines behind. What is not chemistry -- pores, planes, the net,
+markers -- is left out, and the status bar counts it.
+
+The command line and an assistant take the same picture:
+`xtal render FILE out.cdxml --view c` writes it with no OpenGL,
+looking along the named direction as the PNG render does.
+
 ## Worked example: a round trip through two formats
 
 ```{index} single: xtal convert; round trip

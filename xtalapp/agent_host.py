@@ -440,15 +440,17 @@ class WindowSession(Session):
                size: tuple[int, int] = (800, 600),
                style: str | None = None, highlight: Sequence[int] = (),
                show_cell: bool | None = None) -> VerbResult:
-        """The tab's viewport, drawn to a PNG: the person's view, in
+        """The tab's viewport, drawn to a PNG -- or written as CDXML
+        for ChemDraw, through the same camera: the person's view, in
         the tab's style and size.  ``view`` other than ``"diagonal"``
         -- an axis, ``[u, v, w]`` or ``{"hkl": [h, k, l]}`` -- turns
         the camera for the picture and back after it."""
-        from xtal.agent.render import as_view
+        from xtal.agent.render import SUFFIXES, as_view
 
         path = Path(path)
-        if path.suffix.lower() != ".png":
-            raise ValueError(f"render writes a .png, not {path.name}")
+        if path.suffix.lower() not in SUFFIXES:
+            raise ValueError(f"render writes a .png or a .cdxml, not "
+                             f"{path.name}")
         view = as_view(view)
         args = {"path": str(path), "view": view}
         viewport = self.window.tabs.widget(
@@ -467,9 +469,14 @@ class WindowSession(Session):
         n = self.n_atoms
         # The size, style and highlight asked for are the tab's own
         # here; said in the answer rather than left to be guessed.
-        answer = VerbResult("render", True, f"wrote {path}",
-                            atoms_before=n, atoms_after=n,
-                            data={**args, "honoured": ["path", "view"]})
+        data = {**args, "honoured": ["path", "view"]}
+        said = f"wrote {path}"
+        summary = getattr(viewport, "last_summary", None)
+        if path.suffix.lower() == ".cdxml" and summary is not None:
+            said += f": {summary.text}"
+            data["summary"] = summary.text
+        answer = VerbResult("render", True, said,
+                            atoms_before=n, atoms_after=n, data=data)
         self._record("render", {"path": str(path), "view": view},
                      answer)
         return answer

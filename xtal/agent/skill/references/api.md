@@ -95,6 +95,13 @@ drawn too, except the projection: a headless render is always
 orthographic, so a straight channel looks straight. Comes back
 `ok=False` with `RENDER_UNAVAILABLE` where there is no OpenGL.
 
+A `path` ending `.cdxml` writes the same view for ChemDraw instead:
+the atoms and bonds on screen as chemistry, placed as the camera has
+them, hydrogens folded into their labels. It needs no OpenGL and no
+subprocess, and `data["summary"]` says what it held and what it left
+out (bonds leaving the view, markers, pores). There is no picture to
+look at; render a `.png` for that.
+
 ### `view()`
 
 How the structure is drawn: `data["view"]` is every view setting, the

@@ -15,6 +15,7 @@ import pytest
 
 from tests.conftest import needs_offscreen_gl
 from xtal.agent.render import render
+from xtal.view.projection import direction_for
 
 # The module and not the function the package exports under its name.
 render_module = importlib.import_module("xtal.agent.render")
@@ -133,14 +134,43 @@ def test_the_snapshot_looks_onto_a_plane_as_it_looks_down_an_axis(
         halite, quartz):
     """Same end of the line as its own view "a": (100) of a cubic cell
     is that view, and in quartz it is a*, not a."""
-    snapshot = pytest.importorskip("xtalapp.viewport.snapshot")
-
     def unit(v):
         return v / np.linalg.norm(v)
 
-    plane = snapshot._direction(halite.lattice, {"hkl": [1, 0, 0]})
-    axis = snapshot._direction(halite.lattice, "a")
+    plane = direction_for(halite.lattice, {"hkl": [1, 0, 0]})
+    axis = direction_for(halite.lattice, "a")
     assert unit(plane) == pytest.approx(unit(axis))
     a_star = quartz.lattice.reciprocal().matrix[0]
-    assert unit(snapshot._direction(quartz.lattice, {"hkl": [1, 0, 0]})) \
+    assert unit(direction_for(quartz.lattice, {"hkl": [1, 0, 0]})) \
         == pytest.approx(-unit(a_star))
+
+
+def test_a_cdxml_render_projects_along_the_direction_the_png_is_taken(
+        dry_ice, tmp_path):
+    """The CDXML an agent asks for is the view its PNG would show: the
+    same scene, seen along :func:`direction_for` -- a fixed axis here
+    would hand ChemDraw some other side of the molecule than the one
+    the agent looked at."""
+    from xtal.agent.render import settings_for
+    from xtal.io import cdxml
+    from xtal.view.builder import build_scene
+    from xtal.view.projection import projection_along
+
+    out = tmp_path / "co2.cdxml"
+    answer = render(dry_ice, out, view="a", size=(400, 300))
+    assert answer.ok, answer
+    assert "atoms" in answer.data["summary"]
+
+    settings = settings_for(None, {})
+    model = build_scene(dry_ice, settings,
+                        view_direction=direction_for(dry_ice.lattice,
+                                                     "a"))
+    along_a = projection_along(model, dry_ice.lattice, "a", (400, 300))
+    assert out.read_text() == cdxml.cdxml_string(model, along_a, dry_ice)
+    along_c = projection_along(model, dry_ice.lattice, "c", (400, 300))
+    assert out.read_text() != cdxml.cdxml_string(model, along_c, dry_ice)
+
+
+def test_render_refuses_a_suffix_it_does_not_write(rutile, tmp_path):
+    with pytest.raises(ValueError, match="cdxml"):
+        render(rutile, tmp_path / "x.svg")

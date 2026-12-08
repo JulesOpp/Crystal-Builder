@@ -525,6 +525,9 @@ class MainWindow(ShellRefresh, SymmetryActions, EditActions,
     def export_net(self) -> None:
         self.document_set.export_net()
 
+    def export_chemdraft(self) -> None:
+        self.document_set.export_chemdraft()
+
     def send_to_topcryst(self) -> None:
         self.document_set.send_to_topcryst()
 

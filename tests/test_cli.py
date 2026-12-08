@@ -474,3 +474,26 @@ def test_render_reads_a_parenthesised_view_as_a_plane(
                      "--view", view]) == 0
     assert views == [{"hkl": [1, 1, 0]}, {"hkl": [1, -1, 2]},
                      [1.0, 1.0, 0.0], "c"]
+
+
+def test_render_writes_cdxml_without_a_subprocess(
+        tmp_path, dry_ice, monkeypatch, capsys):
+    """``xtal render FILE x.cdxml`` is the view as ChemDraw chemistry,
+    and needs no GL: were it sent to the snapshot subprocess like a
+    PNG, a machine with no OpenGL -- every CI runner -- could not
+    write one."""
+    import importlib
+
+    render_module = importlib.import_module("xtal.agent.render")
+
+    def never(*args, **kwargs):
+        raise AssertionError("a CDXML render started a subprocess")
+
+    monkeypatch.setattr(render_module.subprocess, "run", never)
+    source = tmp_path / "dry_ice.cif"
+    write_cif(dry_ice, source)
+    out = tmp_path / "dry_ice.cdxml"
+    assert main(["render", str(source), str(out), "--view", "c"]) == 0
+    text = out.read_text()
+    assert text.startswith("<?xml") and "<CDXML" in text
+    assert "atoms" in capsys.readouterr().out

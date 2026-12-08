@@ -163,3 +163,49 @@ def projection_from(direction, view_up, parallel: bool, size,
         clip[3, 2] = -1.0
     return Projection(matrix=clip @ view, right=right,
                       size=(width, height), direction=d)
+
+
+def direction_for(lattice, view) -> np.ndarray:
+    """The cartesian direction the camera looks along for a named view.
+
+    ``view`` is what :func:`xtal.agent.render.as_view` hands back:
+    ``"diagonal"`` (the viewport's opening view), ``"a"``, ``"b"`` or
+    ``"c"``, ``{"hkl": [h, k, l]}`` or a lattice direction ``[u, v,
+    w]``.  Looking *down* an axis means standing on its far end, so
+    the direction is the axis reversed.  The PNG render and the CDXML
+    one both read it here, so the two pictures of one request are
+    taken from the same side.
+    """
+    matrix = np.asarray(lattice.matrix, dtype=float)
+    if isinstance(view, str):
+        if view == "diagonal":
+            return np.array([1.0, 1.0, 0.6])
+        return -matrix["abc".index(view)]
+    if isinstance(view, dict):
+        return -np.asarray(lattice.plane_normal(view["hkl"]), float)
+    return -np.asarray(lattice.to_cart(np.asarray(view, float)), float)
+
+
+def up_for(direction) -> np.ndarray:
+    """The screen's up when nothing says otherwise: z, or y when the
+    camera looks nearly along z -- what the viewport's
+    ``look_along`` chooses, so a described camera matches it."""
+    d = np.asarray(direction, dtype=float).reshape(3)
+    d = d / np.linalg.norm(d)
+    trial = np.array([0.0, 0.0, 1.0])
+    if abs(np.dot(trial, d)) > 0.9:
+        trial = np.array([0.0, 1.0, 0.0])
+    return np.cross(d, np.cross(trial, d))
+
+
+def projection_along(model, lattice, view, size,
+                     parallel: bool = True) -> Projection:
+    """The :class:`Projection` a headless render of ``model`` uses:
+    looking along ``view`` (see :func:`direction_for`), framed on what
+    the model draws.  Orthographic by default, as the PNG render is.
+    """
+    direction = direction_for(lattice, view)
+    lo, hi = model.bounds()
+    bounds = np.column_stack([lo, hi]).reshape(-1)
+    return projection_from(direction, up_for(direction), parallel, size,
+                           bounds)

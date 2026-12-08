@@ -35,6 +35,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
+
 from xtal.core import elements as el
 from xtal.core.structure import TOPOLOGY, Structure
 from xtal.io import atomic
@@ -68,6 +70,46 @@ class View:
     direction: tuple[float, float, float]
     up: tuple[float, float, float]
     parallel: bool = True
+
+
+def view_of(lattice, direction, up, parallel: bool = True) -> View:
+    """A camera in the structure's own cartesian frame, as the
+    :class:`View` a file written now carries.
+
+    The file's frame is the one its ``_cell_*`` rebuild (a along x),
+    and a structure need not be held in it -- a transformed or
+    rotated cell keeps its matrix -- so both vectors go through
+    fractional coordinates into the standard orientation.  Left in the
+    structure's frame, ChemDraft would look at it from wherever that
+    rotation pointed.  A pure rotation, so lengths are unchanged.
+    """
+    to_file = (np.asarray(lattice.inverse, float)
+               @ np.asarray(lattice.standard_orientation().matrix, float))
+
+    def moved(vector):
+        v = np.asarray(vector, float).reshape(3) @ to_file
+        # Rounded off the frame change's last bits, and +0.0, so an
+        # axis is written as one and not as "-0.000000".
+        return tuple(round(float(x), 12) + 0.0
+                     for x in v / np.linalg.norm(v))
+
+    return View(direction=moved(direction), up=moved(up),
+                parallel=bool(parallel))
+
+
+def left_out(structure: Structure) -> str:
+    """What the file will not carry, in the status bar's words --
+    the markers and the drawn net (:func:`chemistry_of`) -- or ``""``.
+    Counted, not copied, so asking costs nothing on a large cell."""
+    markers = sum(1 for site in structure.sites
+                  if el.is_dummy(site.element))
+    edges = sum(1 for b in structure.bonds if b.kind == TOPOLOGY)
+    said = []
+    if markers:
+        said.append(f"{markers} marker{'s' if markers != 1 else ''}")
+    if edges:
+        said.append(f"{edges} net edge{'s' if edges != 1 else ''}")
+    return " and ".join(said)
 
 
 @dataclass(frozen=True)

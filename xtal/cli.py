@@ -107,7 +107,8 @@ def cmd_inspect(args) -> int:
 
 
 def cmd_render(args) -> int:
-    """A PNG of the structure, drawn as the viewport draws it."""
+    """A PNG of the structure, drawn as the viewport draws it, or the
+    same view as CDXML."""
     from xtal.agent.render import render
 
     view = args.view.strip()
@@ -787,9 +788,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_inspect)
 
     p = sub.add_parser("render", help="draw the structure to a PNG, as "
-                                      "the viewport would")
+                                      "the viewport would, or to "
+                                      "ChemDraw's CDXML")
     p.add_argument("file")
-    p.add_argument("output", help="the .png to write")
+    p.add_argument("output", help="the .png to write, or a .cdxml "
+                                  "(written without OpenGL)")
     p.add_argument("--view", default="diagonal",
                    help="diagonal, a, b, c, a lattice direction "
                         "u,v,w, or a plane \"(h,k,l)\" seen along "

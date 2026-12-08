@@ -169,6 +169,12 @@ def build_actions(window):
         tip="The net drawn on this structure as a .cgd file, for "
             "Systre to name -- a second opinion on the Net panel that "
             "does not come from the code that gave the first")
+    add("export_chemdraft", "Export to Chem&Draft...",
+        window.export_chemdraft,
+        tip="The structure as ChemDraft reads it -- every atom and "
+            "bond of the cell written out -- turned the way it is on "
+            "screen, beside it in the workspace.  Markers and the net "
+            "are left out")
     add("export_stl", "Export as S&TL...", window.export_stl,
         tip="One unit cell with its bonds, as a mesh a 3D printer can "
             "take.  Blender does the meshing, so it has to be "
@@ -719,7 +725,8 @@ def build_menus(window):
     build_sample_menu(window)
     window.actions_.fill_menu(file_menu, [
         None, "save", "save_as",
-        None, "export", "export_net", "export_image", "export_stl",
+        None, "export", "export_net", "export_image",
+        "export_chemdraft", "export_stl",
         "render_blender",
         None, "new_workspace", "open_workspace",
         None, "close_tab", "close_all_tabs"])

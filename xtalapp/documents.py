@@ -750,7 +750,66 @@ class DocumentSet:
             return
         written = Path(written)
         self.window.settings.last_directory = str(written.parent)
-        self.window.show_message(f"wrote {written.name}")
+        said = f"wrote {written.name}"
+        summary = getattr(viewport, "last_summary", None)
+        if written.suffix.lower() == ".cdxml" and summary is not None:
+            said += f": {summary.text}"
+        self.window.show_message(said)
+
+    def export_chemdraft(self) -> None:
+        """The structure as ChemDraft reads it, seen as it is on screen.
+
+        :func:`xtal.io.exchange.write_for_chemdraft` -- the CIF with
+        every atom and bond of the cell drawn out -- with the window's
+        camera as its ``_xtal_view_*`` tags, so ChemDraft opens the
+        crystal turned the way it was being looked at.  It goes
+        beside the structure in its workspace entry, named for the
+        file, without asking where: like Save File, it is somewhere to
+        find it again.  Only a document with no entry is asked.
+        """
+        document = self.current_document()
+        if document is None:
+            return
+        target = self._chemdraft_target(document)
+        if target is None:
+            return
+        from xtal.io import exchange
+        view = None
+        viewport = self.current_viewport()
+        # The stub viewport most widget tests inject has no camera.
+        if viewport is not None and hasattr(viewport, "camera_state"):
+            direction, up, parallel = viewport.camera_state()
+            view = exchange.view_of(document.structure.lattice,
+                                    direction, up, parallel)
+        try:
+            written = exchange.write_for_chemdraft(document.structure,
+                                                   target, view=view)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self.window, "Could not export",
+                                str(exc))
+            return
+        said = f"wrote {written.name} for ChemDraft"
+        left_out = exchange.left_out(document.structure)
+        if left_out:
+            said += f"; left out {left_out}"
+        self.window.show_message(said)
+        self.window.refresh_workspace()
+
+    def _chemdraft_target(self, document) -> Path | None:
+        stem = (document.path.stem if document.path is not None
+                else str(document.structure.meta.get("title")
+                         or "structure"))
+        name = f"{stem}.chemdraft.cif"
+        if document.entry is not None:
+            return document.entry.path / name
+        chosen, _ = QFileDialog.getSaveFileName(
+            self.window, "Export to ChemDraft",
+            str(Path(self.window.settings.last_directory) / name),
+            "ChemDraft CIF (*.cif)")
+        if not chosen:
+            return None
+        self.window.settings.last_directory = str(Path(chosen).parent)
+        return Path(chosen)
 
     def export_net(self) -> None:
         """The drawn net as ``.cgd``, for Systre to name.

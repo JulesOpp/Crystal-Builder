@@ -281,7 +281,9 @@ class Session:
                style: str | None = None, highlight: Sequence[int] = (),
                show_cell: bool | None = None) -> VerbResult:
         """A PNG of the current structure, drawn with the view
-        ``set_view`` gave it -- see :func:`xtal.agent.render.render`.
+        ``set_view`` gave it -- see :func:`xtal.agent.render.render`;
+        a ``path`` ending ``.cdxml`` writes that view for ChemDraw
+        instead, with no OpenGL, and says what it left out.
         ``view`` is ``"diagonal"``, ``"a"``, ``"b"``, ``"c"``, a
         lattice direction ``[u, v, w]``, or a plane ``{"hkl": [h, k,
         l]}`` seen face on, along its normal.  ``style`` and

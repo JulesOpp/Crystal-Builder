@@ -249,3 +249,22 @@ def test_a_real_mof_build_written_with_o_carries_its_linkers_bonds(
     back = read_cif(out)
     assert back.perceived is not None
     assert len(bonding.graph(back).bonds) > len(back.bonds)
+
+
+def test_a_view_is_written_in_the_files_cell_frame_not_the_structures(
+        rutile):
+    """A structure held rotated -- a transformed cell keeps its matrix
+    -- is rebuilt a-along-x by whoever reads ``_cell_*``, so a camera
+    looking down the structure's c must arrive looking down the
+    file's c, or ChemDraft opens it from the side."""
+    from xtal.core.lattice import Lattice
+    from xtal.io.exchange import view_of
+
+    turn = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    turned = Lattice(np.asarray(rutile.lattice.matrix) @ turn)
+    a, b, c = np.asarray(turned.matrix)
+    view = view_of(turned, -c, b, parallel=False)
+    file_c = np.asarray(turned.standard_orientation().matrix)[2]
+    assert np.allclose(view.direction, -file_c / np.linalg.norm(file_c))
+    assert np.allclose(view.up, (0.0, 1.0, 0.0), atol=1e-9)
+    assert view.parallel is False

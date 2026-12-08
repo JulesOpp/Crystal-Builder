@@ -46,7 +46,8 @@ Every rule below is here because one of those happened.
 10. Only then `energy`, `optimize` or `run`; `inspect` after a
     relaxation too.
 11. `render` and look when the task is geometric; numbers first,
-    pixels second.
+    pixels second. A `.cdxml` path writes the view for ChemDraw
+    instead of a picture.
 12. `save`, and give the person the path.
 
 ## Never
