@@ -2512,7 +2512,7 @@ def projection_for(renderer, size):
     by projecting a point one radius to the side of it, and the matrix
     alone does not say which way that is.
     """
-    from xtalapp.viewport.svg_export import Projection
+    from xtal.view.projection import Projection
 
     camera = renderer.GetActiveCamera()
     width, height = int(size[0]), int(size[1])
