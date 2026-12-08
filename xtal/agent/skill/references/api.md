@@ -80,7 +80,7 @@ means. Which site rows the answer carries is chosen when it is read:
 default: the sites a diagnostic names), `"all"` or `"none"`, as does
 `xtal inspect --sites`.
 
-### `render(path, view, size, style, highlight, show_cell)`
+### `render(path, view, size, style, highlight, show_cell, draw_style, depth_cue, color_by_element, wedges, cell, explicit_hydrogens)`
 
 A PNG, drawn as the viewport draws it, in a subprocess. `view` is
 `"diagonal"`, `"a"`, `"b"`, `"c"`, a lattice direction `[u, v, w]`,
@@ -101,6 +101,20 @@ them, hydrogens folded into their labels. It needs no OpenGL and no
 subprocess, and `data["summary"]` says what it held and what it left
 out (bonds leaving the view, markers, pores). There is no picture to
 look at; render a `.png` for that.
+
+A `.cdxml` is drawn as File ▸ Export to Draw ▸ Export to ChemDraw…'s
+dialog draws it, and the rest of the keywords are that dialog's:
+`draw_style` `"acs"` (ACS Document 1996, the default) or `"skeletal"`
+(the Skeletal style's proportions, its back greyed); `depth_cue` true
+(the view's own fade) or `[start, end, strength]`, three fractions,
+greying the back of the drawing towards white; `color_by_element`
+(heteroatom labels in the view's element colours); `wedges` (single
+bonds out of the page as wedges and hashes; left out, on in Skeletal
+and off in ACS); `cell` false to leave the cell's edges off the page;
+`explicit_hydrogens` to draw each hydrogen as an atom rather than in
+its neighbour's label. `data["drawing"]` says what was chosen; asked
+for none, the file is the one it always was, never the person's last
+choice in the dialog. Asked of a `.png` they are refused.
 
 ### `view()`
 

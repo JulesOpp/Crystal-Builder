@@ -661,7 +661,15 @@ draw in ACS with the cell and folded hydrogens.
 
 The command line and an assistant take the same picture:
 `xtal render FILE out.cdxml --view c` writes it with no OpenGL,
-looking along the named direction as the PNG render does.
+looking along the named direction as the PNG render does. It takes
+the dialog's options as flags -- `--draw-style skeletal`,
+`--depth-cue` (the view's fade) or `--depth-cue=0.3,1,0.7` (start,
+end and amount, as fractions), `--color-by-element`, `--wedges` or
+`--no-wedges`, `--no-cell` and `--explicit-hydrogens` -- and an
+assistant's `render` the same as keywords. With none of them it
+draws in ACS with the cell and folded hydrogens, never in the last
+choice made in the dialog, so a script's file does not change when
+somebody exports by hand. A PNG refuses them.
 
 ## Worked example: a round trip through two formats
 

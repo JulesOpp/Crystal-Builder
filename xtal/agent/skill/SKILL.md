@@ -311,6 +311,8 @@ you first call becomes yours.
   before deciding anything.
 - `render` returns the picture of the tab's own viewport, in the
   person's style, turned along `view` for the shot and back after.
+  A `.cdxml` there takes the drawing keywords too (`draw_style`,
+  `depth_cue` ...), through the person's camera.
 
 ## The shell, for a quick look
 
@@ -322,6 +324,7 @@ xtal inspect file.cif --json        # the same Inspection
 xtal render file.cif out.png --view c
 xtal render file.cif out.png --view "(1,1,0)"   # onto the plane
 xtal render file.cif out.cdxml --view c    # the view for ChemDraw
+xtal render file.cif out.cdxml --draw-style skeletal --depth-cue   # as the dialog
 xtal prepare in.cif out.cif         # prepare, file to file
 xtal optimize file.cif --json -o relaxed.cif
 xtal run zeopp.volume-grid file.cif --json
