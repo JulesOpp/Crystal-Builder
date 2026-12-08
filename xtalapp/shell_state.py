@@ -413,7 +413,7 @@ class ShellRefresh:
         has_document = document is not None
         self.actions_.set_enabled(
             ["save", "save_as", "export", "export_image",
-             "export_chemdraft", "topcryst",
+             "export_chemdraft", "export_chemdraw", "topcryst",
              "clear_overlays", "show_all",
              "close_tab", "close_all_tabs", "reset_view", "view_a",
              "view_b", "view_c", "view_hkl"],

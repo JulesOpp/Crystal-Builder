@@ -536,6 +536,9 @@ class MainWindow(ShellRefresh, SymmetryActions, EditActions,
     def export_chemdraft(self) -> None:
         self.document_set.export_chemdraft()
 
+    def export_chemdraw(self) -> None:
+        self.document_set.export_chemdraw()
+
     def send_chemdraft(self) -> None:
         chemdraft.send(self, "cdxml")
 

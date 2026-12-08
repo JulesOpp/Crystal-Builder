@@ -450,7 +450,7 @@ Raised while using the application; no phase yet.
 
 ### Set ChemDraft's CIF version gate (2026-12-08)
 
-File > Send .cif to ChemDraft is greyed until
+File > Export to Draw > Send .cif to ChemDraft is greyed until
 `xtal.chemdraft.READS_CIF` names the ChemDraft release that opens
 Crystal Builder's CIF.  It is `None` because ChemDraft 1.2.4 opens
 only `.chemdraft`, `.cdxml` and `.cdx`.  Set it when Jeremiah names

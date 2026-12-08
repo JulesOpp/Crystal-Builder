@@ -790,17 +790,48 @@ class DocumentSet:
         self.window.show_message(said)
         self.window.refresh_workspace()
 
-    def _chemdraft_target(self, document) -> Path | None:
+    def export_chemdraw(self) -> None:
+        """The view as ChemDraw chemistry, beside the structure.
+
+        The CDXML Export Image writes, through the live camera, filed
+        the way Export to ChemDraft files its CIF: into the entry,
+        named for the file, without asking where.
+        """
+        document = self.current_document()
+        viewport = self.current_viewport()
+        if document is None or viewport is None \
+                or not hasattr(viewport, "save_cdxml"):
+            return
+        target = self._chemdraft_target(
+            document, ".cdxml", "Export to ChemDraw", "CDXML (*.cdxml)")
+        if target is None:
+            return
+        try:
+            written = Path(viewport.save_cdxml(target))
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self.window, "Could not export",
+                                str(exc))
+            return
+        said = f"wrote {written.name} for ChemDraw"
+        summary = getattr(viewport, "last_summary", None)
+        if summary is not None:
+            said += f": {summary.text}"
+        self.window.show_message(said)
+        self.window.refresh_workspace()
+
+    def _chemdraft_target(self, document, suffix=".chemdraft.cif",
+                          title="Export to ChemDraft",
+                          kinds="ChemDraft CIF (*.cif)") -> Path | None:
         stem = (document.path.stem if document.path is not None
                 else str(document.structure.meta.get("title")
                          or "structure"))
-        name = f"{stem}.chemdraft.cif"
+        name = f"{stem}{suffix}"
         if document.entry is not None:
             return document.entry.path / name
         chosen, _ = QFileDialog.getSaveFileName(
-            self.window, "Export to ChemDraft",
+            self.window, title,
             str(Path(self.window.settings.last_directory) / name),
-            "ChemDraft CIF (*.cif)")
+            kinds)
         if not chosen:
             return None
         self.window.settings.last_directory = str(Path(chosen).parent)

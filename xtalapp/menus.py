@@ -175,6 +175,11 @@ def build_actions(window):
             "bond of the cell written out -- turned the way it is on "
             "screen, beside it in the workspace.  Markers and the net "
             "are left out")
+    add("export_chemdraw", "Export to ChemDra&w...",
+        window.export_chemdraw,
+        tip="The view as ChemDraw chemistry (CDXML) -- drawn as it "
+            "is on screen, hydrogens folded into their atoms' labels "
+            "-- beside the structure in the workspace")
     add("send_chemdraft", "Send to C&hemDraft", window.send_chemdraft,
         tip="Open the view in ChemDraft, as the CDXML Export Image "
             "writes -- drawn as it is on screen -- saved in the "
@@ -734,10 +739,16 @@ def build_menus(window):
     build_sample_menu(window)
     window.actions_.fill_menu(file_menu, [
         None, "save", "save_as",
-        None, "export", "export_net", "export_image",
-        "export_chemdraft", "send_chemdraft",
-        "send_chemdraft_cif", "export_stl",
-        "render_blender",
+        None, "export", "export_net", "export_image"])
+    # ChemDraft and ChemDraw are one intent -- the structure into a
+    # drawing program -- and four entries of it made the exports a
+    # list to read through.
+    window.draw_menu = submenu(file_menu, "Export to &Draw")
+    window.actions_.fill_menu(window.draw_menu, [
+        "export_chemdraft", "export_chemdraw",
+        None, "send_chemdraft", "send_chemdraft_cif"])
+    window.actions_.fill_menu(file_menu, [
+        "export_stl", "render_blender",
         None, "new_workspace", "open_workspace",
         None, "close_tab", "close_all_tabs"])
     file_menu.addSeparator()

@@ -118,9 +118,10 @@ TOOLS = (
          "under Get Extensions.",
          (Reference("blender.org", "https://www.blender.org"),)),
     Tool(chemdraft.SETTING, "ChemDraft", "file",
-         "File > Send to ChemDraft hands it the view as CDXML.  Found "
-         "in Applications (or under Programs on Windows); name it "
-         "here for one built from source -- the binary will do.",
+         "File > Export to Draw > Send to ChemDraft hands it the "
+         "view as CDXML.  Found in Applications (or under Programs "
+         "on Windows); name it here for one built from source -- "
+         "the binary will do.",
          (github("jgassens/ChemDraft"),)),
     Tool("tools/waveplot", "waveplot", "file",
          "DFTB+'s orbital plotter, for Modules > DFTB+ > Orbital.  It "

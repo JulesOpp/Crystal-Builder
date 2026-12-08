@@ -581,7 +581,8 @@ program edited one and not the other, a warning says so and the
 section is ignored. The tags are specified in
 `docs/formats/chemdraft-exchange.md` in the source.
 
-*File ▸ Export to ChemDraft…* writes the same file in one step,
+*File ▸ Export to Draw ▸ Export to ChemDraft…* writes the same
+file in one step,
 beside the structure in its workspace entry as `NAME.chemdraft.cif`,
 and adds which way the structure was being looked at: the camera's
 direction, its up and whether it was orthographic, as the
@@ -593,7 +594,8 @@ was on screen. The status bar says what was left out.
 ```{index} single: ChemDraft; Send to
 ```
 
-Two entries under *File* write a file and open it in ChemDraft in
+Two entries under *File ▸ Export to Draw* write a file and open it
+in ChemDraft in
 one step. Each file goes into a `chemdraft` folder in the structure's
 workspace entry, so ChemDraft's *Send back* has a real place to
 return to.
@@ -627,6 +629,9 @@ aromatic rings come out as alternating single and double bonds,
 because ChemDraw does not read a bond order of 1.5. The cell is drawn
 as lines behind. What is not chemistry -- pores, planes, the net,
 markers -- is left out, and the status bar counts it.
+*File ▸ Export to Draw ▸ Export to ChemDraw…* writes the same file
+without asking where, beside the structure in its workspace entry as
+`NAME.cdxml`.
 
 The command line and an assistant take the same picture:
 `xtal render FILE out.cdxml --view c` writes it with no OpenGL,

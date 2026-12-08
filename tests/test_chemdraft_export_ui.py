@@ -237,3 +237,37 @@ def test_the_cif_send_opens_the_chemdraft_cif_with_the_camera(
     assert installed.opened == [(installed.app, target)]
     assert "_xtal_cell_" in target.read_text()
     assert "_xtal_view_" in target.read_text()
+
+
+# -- File > Export to Draw ---------------------------------------------
+
+def test_the_chemdraft_and_chemdraw_entries_are_one_export_to_draw_submenu(
+        window):
+    """Four entries of one intent were a list to read through in File;
+    they are one submenu, and nothing of it is left in File itself."""
+    keys = {"export_chemdraft", "export_chemdraw", "send_chemdraft",
+            "send_chemdraft_cif"}
+    assert window.draw_menu.title() == "Export to &Draw"
+    inside = {a for a in window.draw_menu.actions() if not a.isSeparator()}
+    assert inside == {window.actions_[k] for k in keys}
+    file_menu = window.draw_menu.parent()
+    assert window.draw_menu.menuAction() in file_menu.actions()
+    assert not inside & set(file_menu.actions())
+
+
+def test_export_to_chemdraw_writes_the_view_beside_the_entry(
+        drawing, rutile, tmp_path):
+    """Filed as Export to ChemDraft files its CIF -- into the entry,
+    named for the file, never asked where -- and the status bar says
+    what the drawing holds."""
+    document = _open(drawing, rutile, tmp_path)
+    assert drawing.actions_["export_chemdraw"].isEnabled()
+    drawing.actions_["export_chemdraw"].trigger()
+    written = document.entry.path / "structure.cdxml"
+    assert written.read_text() == "<CDXML/>"
+    message = drawing.statusBar().currentMessage()
+    assert "structure.cdxml" in message and "12 atoms drawn" in message
+
+
+def test_export_to_chemdraw_is_greyed_with_nothing_open(window):
+    assert not window.actions_["export_chemdraw"].isEnabled()
