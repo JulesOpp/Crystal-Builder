@@ -111,7 +111,8 @@ def _write_cdxml(window, document, target) -> str | None:
     if viewport is None or not hasattr(viewport, "save_cdxml"):
         window.show_message("there is no view to send")
         return None
-    viewport.save_cdxml(target)
+    viewport.save_cdxml(target,
+                        options=drawing_options(window, document))
     summary = getattr(viewport, "last_summary", None)
     return f": {summary.text}" if summary is not None else ""
 
@@ -122,6 +123,24 @@ def _write_cif(window, document, target) -> str:
                                  view=view_of(window, document))
     left_out = exchange.left_out(document.structure)
     return f"; left out {left_out}" if left_out else ""
+
+
+def drawing_options(window, document, chosen=None):
+    """How a CDXML of ``document`` is drawn: ``chosen``, or the last
+    choice made in Export to ChemDraw's dialog, in the colours of the
+    document's own view.
+
+    The colours are ``ViewSettings.color_for``'s, so an element
+    coloured by hand is written in its colour; they are added here and
+    never kept with the choice.
+    """
+    from dataclasses import replace
+    if chosen is None:
+        chosen = window.settings.chemdraw_options
+    elements = {site.element for site in document.structure.sites}
+    colors = {e: tuple(int(v) for v in document.view.color_for(e))
+              for e in elements}
+    return replace(chosen, element_colors=colors)
 
 
 def view_of(window, document):

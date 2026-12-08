@@ -629,9 +629,35 @@ aromatic rings come out as alternating single and double bonds,
 because ChemDraw does not read a bond order of 1.5. The cell is drawn
 as lines behind. What is not chemistry -- pores, planes, the net,
 markers -- is left out, and the status bar counts it.
-*File ▸ Export to Draw ▸ Export to ChemDraw…* writes the same file
-without asking where, beside the structure in its workspace entry as
-`NAME.cdxml`.
+*File ▸ Export to Draw ▸ Export to ChemDraw…* asks how to draw it,
+then writes it beside the structure in its workspace entry. The
+dialog has:
+
+- **Style**: *ACS Document 1996*, ChemDraw's journal style, or
+  *Skeletal*, the window's Skeletal style brought to ChemDraw's page.
+- **Depth cue**: fades the back of the drawing towards white, in 16
+  greys, from *Fade starts at* to *Fully faded at* by *Amount*. It
+  opens at the view's own depth cue. With it off, an ACS drawing is
+  black throughout, while a Skeletal one is still greyed at the back,
+  as the window draws it.
+- **Colour labels by element**: heteroatom labels in their element
+  colours, including any colour set by hand. Bonds and carbons stay
+  black.
+- **Wedges**: a bond tilted well out of the page is drawn as a wedge
+  towards you or a hashed wedge going back. Choosing a style sets it
+  to that style's default (on for Skeletal, off for ACS) unless you
+  have clicked it yourself.
+- **Cell box**: the cell's edges, as lines behind the drawing.
+- **Hydrogens in labels**: `NH2`, `OH`. Off, each hydrogen is an atom
+  with its own bond.
+- **File name**: `NAME.cdxml` to start with. The file always goes
+  into the entry; only a structure with no workspace entry is asked
+  where to save.
+
+The status bar says what was written and what was left out.
+*Send to ChemDraft* and *Export Image…*'s CDXML draw the same way as
+the last export, without asking; until the dialog has been used, they
+draw in ACS with the cell and folded hydrogens.
 
 The command line and an assistant take the same picture:
 `xtal render FILE out.cdxml --view c` writes it with no OpenGL,

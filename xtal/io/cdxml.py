@@ -168,6 +168,54 @@ class DrawOptions:
         return tuple(int(v) for v in el.color(element))
 
 
+def options_to_dict(options: DrawOptions) -> dict:
+    """``options`` as plain data, to be kept as a last choice.
+
+    The element colours are left out: they are the view's at the
+    moment of drawing (``ViewSettings.color_for``), and a colour kept
+    from last week's view would be one nobody chose for this one.
+    """
+    return {"style": options.style.name,
+            "depth_cue": (None if options.depth_cue is None
+                          else [float(v) for v in options.depth_cue]),
+            "color_by_element": bool(options.color_by_element),
+            "wedges": (None if options.wedges is None
+                       else bool(options.wedges)),
+            "cell": bool(options.cell),
+            "fold_hydrogens": bool(options.fold_hydrogens)}
+
+
+def options_from_dict(data) -> DrawOptions:
+    """:func:`options_to_dict`'s data as :class:`DrawOptions`,
+    leniently.
+
+    What was kept may come from a later version, or be edited by
+    hand: a style or key this one does not know, or a value of the
+    wrong kind, is the default for that field and never a refusal --
+    an export that will not open over a preference is worse than one
+    in the default style.
+    """
+    if not isinstance(data, Mapping):
+        return DrawOptions()
+    chosen = {}
+    style = STYLES.get(data.get("style"))
+    if style is not None:
+        chosen["style"] = style
+    cue = data.get("depth_cue")
+    try:
+        if cue is not None:
+            start, end, strength = (float(v) for v in cue)
+            chosen["depth_cue"] = (start, end, strength)
+    except (TypeError, ValueError):
+        pass
+    for key in ("color_by_element", "cell", "fold_hydrogens"):
+        if isinstance(data.get(key), bool):
+            chosen[key] = data[key]
+    if isinstance(data.get("wedges"), bool):
+        chosen["wedges"] = data["wedges"]
+    return DrawOptions(**chosen)
+
+
 @dataclass(frozen=True)
 class Summary:
     """What a CDXML view holds, and what it left out."""
@@ -910,4 +958,5 @@ def _label(p, text, symbol, size=LABEL_SIZE, color="") -> str:
 
 __all__ = ["ACS", "ACS_BOND_LENGTH", "DEPTH_LEVELS", "SKELETAL", "STYLES",
            "DrawOptions", "DrawStyle", "Summary", "cdxml_string",
-           "summarise", "write"]
+           "options_from_dict", "options_to_dict", "summarise",
+           "write"]

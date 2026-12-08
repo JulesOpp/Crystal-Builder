@@ -869,7 +869,7 @@ class ViewportWidget(QWidget):
         return write_svg(self.model, projection, path, names=names,
                          transparent=transparent)
 
-    def save_cdxml(self, path):
+    def save_cdxml(self, path, options=None):
         """Write the view as ChemDraw chemistry, through the live camera.
 
         The camera is read exactly as :meth:`save_vector` reads it, so
@@ -877,7 +877,9 @@ class ViewportWidget(QWidget):
         -- turned, zoomed and in the perspective the user set.  What
         CDXML cannot hold (a bond leaving the view, a marker, a pore)
         is counted by :mod:`xtal.io.cdxml` and kept as
-        :attr:`last_summary`, for the status bar to say.
+        :attr:`last_summary`, for the status bar to say.  ``options``
+        is how it is drawn (``cdxml.DrawOptions``); ``None`` is the
+        file as it always was.
         """
         from xtal.io import cdxml
 
@@ -889,7 +891,7 @@ class ViewportWidget(QWidget):
         hidden = self.document.hidden_mask()
         self.last_summary = cdxml.write(
             self.model, projection, self.document.structure, path,
-            hidden=hidden)
+            hidden=hidden, options=options)
         return Path(path)
 
     def camera_state(self) -> tuple[np.ndarray, np.ndarray, bool]:

@@ -31,13 +31,15 @@ use the last choice.  The full plan, with its measurements, is
 and Phase 2 (the depth cue and colour by element, `DrawOptions`'
 `depth_cue`, `color_by_element` and `element_colors`) shipped on
 2026-12-08, and so did Phase 3 (`wedges` by the Skeletal style's rule,
-`sketch.wedge_ends`; `cell`; `fold_hydrogens`).  Each phase's sample
+`sketch.wedge_ends`; `cell`; `fold_hydrogens`), and Phase 4 (the
+dialog, `ChemDrawExportDialog`, its choice kept as
+`AppSettings.chemdraw_options` for Send and Export Image).  Each
+phase's sample
 file is opened in ChemDraw by hand: ChemDraw 21 has ignored CDXML it
 claims to read before.
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **Phase 4 — The dialog** | `ChemDrawExportDialog`, `AppSettings.chemdraw_options`, Send and Export Image using it | `xtalapp/dialogs/chemdraw_export.py`, `xtalapp/documents.py`, `xtalapp/chemdraft.py` | M |
 | **Phase 5 — Headless** | The same options on `xtal render x.cdxml` and the agent's `render`, the skill with them | `xtal/cli.py`, `xtal/agent/render.py`, `xtal/agent/skill/` | S |
 
 ## Owed since 1.0, still open after 1.1
