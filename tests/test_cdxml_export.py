@@ -11,6 +11,7 @@ marker or a net edge passed off as chemistry.
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -376,3 +377,72 @@ def test_chemdraft_reads_the_cdxml(which, tmp_path, request):
     assert read["graphics"] == summary.cell_lines
     lost = [w for w in read["warnings"] if w[0] not in _NOTICES]
     assert lost == []
+
+
+# -- Styles ----------------------------------------------------------
+
+def _header(text):
+    return next(line for line in text.splitlines()
+                if line.startswith("<CDXML "))
+
+
+def _drawn(structure, options=None):
+    model = build_scene(structure, ViewSettings(),
+                        view_direction=(0, 0, -1))
+    lo, hi = model.bounds()
+    projection = projection_from((0, 0, -1), (0, 1, 0), True, (800, 800),
+                                 (lo[0], hi[0], lo[1], hi[1],
+                                  lo[2], hi[2]))
+    return cdxml.cdxml_string(model, projection, structure,
+                              options=options)
+
+
+def test_the_default_options_write_todays_file_byte_for_byte(dry_ice):
+    """Send to ChemDraft and Export Image write the default; a style
+    that crept into it would restyle every file already being sent.
+    The header is the one written before there was a choice."""
+    plain = _drawn(dry_ice)
+    assert plain == _drawn(dry_ice, cdxml.DrawOptions(cdxml.ACS))
+    header = _header(plain)
+    assert 'BondLength="14.4" LabelFont="3" LabelSize="10" ' \
+        'LabelFace="96">' in header
+    for name in ("LineWidth", "BoldWidth", "HashSpacing",
+                 "MarginWidth", "BondSpacing"):
+        assert name not in header
+    assert 'size="10"' in plain
+
+
+def test_the_skeletal_style_sets_smaller_labels_with_the_same_margin_to_letter_ratio(  # noqa: E501
+        dry_ice):
+    """The app's Skeletal labels are a cap of 0.35 bond: 7 pt at
+    ChemDraw's bond, against ACS's 10.  The space round them reads
+    wider because the letters shrank, not because the margin grew --
+    margin over size is ACS's own (ChemDraw's default 1.6 over 10)."""
+    style = cdxml.SKELETAL
+    assert style.bond_length == cdxml.ACS.bond_length
+    assert style.label_size == 7.0
+    assert abs(style.margin_width / style.label_size - 1.6 / 10) < 0.01
+    text = _drawn(dry_ice, cdxml.DrawOptions(style))
+    header = _header(text)
+    assert 'LabelSize="7"' in header
+    assert 'MarginWidth="1.15"' in header
+    assert 'BondSpacing="16"' in header
+    assert 'size="7"' in text and 'size="10"' not in text
+
+
+#: ChemDraw's document-style attributes, as ChemDraft's ``cdx-compat``
+#: tag table names them (``cdxTags.ts``, 0x0804-0x081C), transcribed.
+_DOCUMENT_ATTRIBUTES = {"BondLength", "BondSpacing", "BoldWidth",
+                        "LineWidth", "MarginWidth", "HashSpacing",
+                        "LabelFont", "LabelSize", "LabelFace",
+                        "CreationProgram", "BoundingBox"}
+
+
+@pytest.mark.parametrize("name", sorted(cdxml.STYLES))
+def test_every_style_writes_attributes_chemdraw_reads(dry_ice, name):
+    """An attribute ChemDraw does not know is dropped without a word,
+    and the drawing opens in its defaults instead of the style."""
+    header = _header(_drawn(dry_ice,
+                            cdxml.DrawOptions(cdxml.STYLES[name])))
+    written = set(re.findall(r'(\w+)="', header))
+    assert written <= _DOCUMENT_ATTRIBUTES

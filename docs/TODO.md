@@ -18,6 +18,26 @@ something runnable and a green suite, the rule
 
 # Scheduled
 
+## A dialog for Export to ChemDraw
+
+Planned 2026-12-08: *File > Export to Draw > Export to ChemDraw...*
+asks how to draw -- a style (ACS 1996 or Skeletal), a depth cue faded
+to white by the window's own arithmetic (`sketch.fade`), heteroatom
+labels in their element colours, wedges, the cell box, hydrogens in
+labels or as atoms -- and Send to ChemDraft and Export Image's CDXML
+use the last choice.  The full plan, with its measurements, is
+`~/.claude/plans/chemdraw-export-dialog.md`.  Phase 1 (`DrawStyle`,
+`DrawOptions`, the ACS and Skeletal styles in `xtal/io/cdxml.py`)
+shipped on 2026-12-08.  Each phase's sample file is opened in ChemDraw
+by hand: ChemDraw 21 has ignored CDXML it claims to read before.
+
+| Phase | Delivers | Main files | Size |
+|---|---|---|---|
+| **Phase 2 — Depth cue and colour** | Greys from `sketch.fade` (16 levels, towards white), labels by `ViewSettings.color_for`, `color=` on `n`, `b` and the cell | `xtal/io/cdxml.py` | M |
+| **Phase 3 — Wedges, cell, hydrogens** | `Display="WedgeBegin"/"WedgedHashBegin"` by the Skeletal style's rule (factored out of `sketch.sketch_bonds` first), `cell=False`, hydrogens as atoms | `xtal/io/cdxml.py`, `xtal/view/sketch.py` | M |
+| **Phase 4 — The dialog** | `ChemDrawExportDialog`, `AppSettings.chemdraw_options`, Send and Export Image using it | `xtalapp/dialogs/chemdraw_export.py`, `xtalapp/documents.py`, `xtalapp/chemdraft.py` | M |
+| **Phase 5 — Headless** | The same options on `xtal render x.cdxml` and the agent's `render`, the skill with them | `xtal/cli.py`, `xtal/agent/render.py`, `xtal/agent/skill/` | S |
+
 ## Owed since 1.0, still open after 1.1
 
 - **CI on Ubuntu 26.04.** `ubuntu-latest` became 26.04 on 2026-10-19,

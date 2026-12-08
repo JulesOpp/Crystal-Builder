@@ -49,6 +49,79 @@ _FONT_ID = 3
 
 
 @dataclass(frozen=True)
+class DrawStyle:
+    """The proportions a drawing is set in, as ChemDraw's document
+    settings.
+
+    Written as attributes of ``<CDXML>``, which is where ChemDraw
+    keeps a document's style: the drawing opens in these settings,
+    and choosing another style in ChemDraw afterwards still restyles
+    it.  A width left ``None`` is not written, and ChemDraw uses its
+    own default for it.  ``bond_spacing`` is a percentage of the bond
+    length; every other length is in points.
+    """
+
+    name: str
+    label: str
+    bond_length: float
+    label_size: float
+    margin_width: float | None = None
+    line_width: float | None = None
+    bond_spacing: float | None = None
+    hash_spacing: float | None = None
+    bold_width: float | None = None
+
+    def attributes(self) -> list[str]:
+        """The width attributes this style sets, in the DTD's names."""
+        named = (("LineWidth", self.line_width),
+                 ("BoldWidth", self.bold_width),
+                 ("HashSpacing", self.hash_spacing),
+                 ("MarginWidth", self.margin_width),
+                 ("BondSpacing", self.bond_spacing))
+        return [f'{name}="{_num(value)}"' for name, value in named
+                if value is not None]
+
+
+def _skeletal() -> DrawStyle:
+    """The Skeletal style's proportions on ChemDraw's page.
+
+    :mod:`xtal.view.sketch` sizes everything as a fraction of the
+    median bond, so at ChemDraw's bond the same fractions give the
+    same picture: a label whose *cap* is ``LABEL_HEIGHT`` of a bond is
+    a 7 pt font, against ACS's 10, and the clear space round it is
+    ``LABEL_PAD``.  The screen's line weight is in pixels, whatever
+    the zoom, so it has no page equivalent and ChemDraw's own is kept.
+    """
+    bond = ACS_BOND_LENGTH
+    return DrawStyle(
+        name="skeletal", label="Skeletal", bond_length=bond,
+        label_size=round(sketch.LABEL_HEIGHT * bond
+                         / sketch.CAP_HEIGHT, 1),
+        margin_width=round(sketch.LABEL_PAD * bond, 2),
+        line_width=0.6,
+        bond_spacing=round(100 * sketch.LINE_SEPARATION),
+        hash_spacing=round(sketch.HASH_SPACING * bond, 1),
+        bold_width=round(sketch.WEDGE_WIDTH * bond, 1))
+
+
+#: ChemDraw's ACS Document 1996, which is what every file was written
+#: in before there was a choice -- and is still written byte for byte.
+ACS = DrawStyle(name="acs", label="ACS Document 1996",
+                bond_length=ACS_BOND_LENGTH, label_size=LABEL_SIZE)
+#: The Skeletal style, brought to the page (:func:`_skeletal`).
+SKELETAL = _skeletal()
+STYLES = {style.name: style for style in (ACS, SKELETAL)}
+
+
+@dataclass(frozen=True)
+class DrawOptions:
+    """How the view is drawn on ChemDraw's page.  The defaults are the
+    file this module has always written."""
+
+    style: DrawStyle = ACS
+
+
+@dataclass(frozen=True)
 class Summary:
     """What a CDXML view holds, and what it left out."""
 
@@ -96,8 +169,8 @@ class Summary:
 
 
 def write(model, projection, structure, path, *,
-          bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
-          hidden=None) -> Summary:
+          bond_length: float | None = None, bond_rules=None,
+          hidden=None, options: DrawOptions | None = None) -> Summary:
     """Write the view as CDXML to ``path``; returns what it held.
 
     ``model`` is the :class:`~xtal.view.scene.SceneModel` on screen,
@@ -106,30 +179,34 @@ def write(model, projection, structure, path, *,
     the chemistry: the stored graph, its bond orders and the sites'
     charges.  ``bond_rules`` must be the rules the scene was built
     with, or the bonds will not be found.  ``hidden`` is only counted.
+    ``options`` chooses the style; ``bond_length``, given, overrides
+    the style's bond and nothing else.
     """
     text, summary = _document(model, projection, structure,
                               bond_length=bond_length,
-                              bond_rules=bond_rules, hidden=hidden)
+                              bond_rules=bond_rules, hidden=hidden,
+                              options=options)
     atomic.write_text(path, text, encoding="utf-8")
     return summary
 
 
 def cdxml_string(model, projection, structure, *,
-                 bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
-                 hidden=None) -> str:
+                 bond_length: float | None = None, bond_rules=None,
+                 hidden=None, options: DrawOptions | None = None) -> str:
     """The CDXML :func:`write` would write, as text."""
     return _document(model, projection, structure,
                      bond_length=bond_length, bond_rules=bond_rules,
-                     hidden=hidden)[0]
+                     hidden=hidden, options=options)[0]
 
 
 def summarise(model, projection, structure, *,
-              bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
-              hidden=None) -> Summary:
+              bond_length: float | None = None, bond_rules=None,
+              hidden=None, options: DrawOptions | None = None
+              ) -> Summary:
     """What :func:`write` would hold and leave out, without writing."""
     return _document(model, projection, structure,
                      bond_length=bond_length, bond_rules=bond_rules,
-                     hidden=hidden)[1]
+                     hidden=hidden, options=options)[1]
 
 
 # ----------------------------------------------------------------------
@@ -148,7 +225,10 @@ class _View:
 
 
 def _document(model, projection, structure, *, bond_length,
-              bond_rules, hidden) -> tuple[str, Summary]:
+              bond_rules, hidden, options) -> tuple[str, Summary]:
+    style = (options or DrawOptions()).style
+    if bond_length is None:
+        bond_length = style.bond_length
     elements = structure_elements(structure)
     graph = bonding.graph(structure, bond_rules)
     ends = (np.array([(b.i, b.j) for b in graph.bonds], int)
@@ -203,7 +283,9 @@ def _document(model, projection, structure, *, bond_length,
     out.line(f'<CDXML CreationProgram="Crystal Builder" '
              f'BoundingBox="{_box(0, 0, width, height)}" '
              f'BondLength="{_num(bond_length)}" '
-             f'LabelFont="{_FONT_ID}" LabelSize="{_num(LABEL_SIZE)}" '
+             + "".join(f"{a} " for a in style.attributes())
+             + f'LabelFont="{_FONT_ID}" '
+             f'LabelSize="{_num(style.label_size)}" '
              f'LabelFace="{_FORMULA_FACE}">')
     out.line('<colortable>')
     out.line('<color r="1" g="1" b="1"/>')
@@ -233,7 +315,7 @@ def _document(model, projection, structure, *, bond_length,
                            _text(folding, elements, atom,
                                  int(degree[k])),
                            int(folding.hydrogens[atom]),
-                           charges[k]))
+                           charges[k], style.label_size))
         for a, b, order in bonds:
             out.line(f'<b id="{out.next_id()}" B="{ids[a]}" '
                      f'E="{ids[b]}" Order="{_order(order)}"/>')
@@ -563,7 +645,8 @@ def _order(order: float) -> str:
     return str(halves // 2) if halves % 2 == 0 else f"{halves / 2:g}"
 
 
-def _node(node_id, p, xyz, symbol, text, n_h, charge) -> str:
+def _node(node_id, p, xyz, symbol, text, n_h, charge,
+          size=LABEL_SIZE) -> str:
     attrs = [f'id="{node_id}"', f'p="{_num(p[0])} {_num(p[1])}"',
              f'xyz="{_num(xyz[0])} {_num(xyz[1])} {_num(xyz[2])}"']
     if symbol != "C":
@@ -576,13 +659,13 @@ def _node(node_id, p, xyz, symbol, text, n_h, charge) -> str:
     # the one the graph says and not one it guesses from valence.
     if symbol != "H":
         attrs.append(f'NumHydrogens="{n_h}"')
-    return (f'<n {" ".join(attrs)}>{_label(p, text, symbol)}</n>')
+    return (f'<n {" ".join(attrs)}>{_label(p, text, symbol, size)}</n>')
 
 
-def _label(p, text, symbol) -> str:
+def _label(p, text, symbol, size=LABEL_SIZE) -> str:
     """The label's text, set as ChemDraw sets one: the element's own
     letters over the atom, the hydrogens trailing off to one side."""
-    height = sketch.CAP_HEIGHT * LABEL_SIZE
+    height = sketch.CAP_HEIGHT * size
     own = sketch.text_width(symbol, height)
     total = sketch.text_width(text, height)
     if text.startswith(symbol):
@@ -594,9 +677,9 @@ def _label(p, text, symbol) -> str:
     corner = (p[0] - left, p[1] + height / 2)
     return (f'<t p="{_num(corner[0])} {_num(corner[1])}" '
             f'LabelJustification="{justify}">'
-            f'<s font="{_FONT_ID}" size="{_num(LABEL_SIZE)}" '
+            f'<s font="{_FONT_ID}" size="{_num(size)}" '
             f'face="{_FORMULA_FACE}">{escape(text)}</s></t>')
 
 
-__all__ = ["ACS_BOND_LENGTH", "Summary", "cdxml_string", "summarise",
-           "write"]
+__all__ = ["ACS", "ACS_BOND_LENGTH", "SKELETAL", "STYLES", "DrawOptions",
+           "DrawStyle", "Summary", "cdxml_string", "summarise", "write"]
