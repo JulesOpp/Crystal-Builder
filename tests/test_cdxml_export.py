@@ -264,9 +264,37 @@ def test_xyz_is_the_atoms_cartesian_position_at_the_page_scale():
                        np.sort(depth - depth.mean()) * scale, atol=1e-2)
 
 
-def test_aromatic_bonds_are_order_one_point_five():
+def test_an_aromatic_ring_is_written_kekule_with_three_doubles():
+    """ChemDraw reads Order="1.5" as a single bond, though its own
+    schema lists it, so benzene arrived as cyclohexane.  The ring is
+    written single, double, single round, each carbon in one double."""
     _model, _projection, root, _summary = view(benzene())
-    assert [b.get("Order") for b in bonds(root)] == ["1.5"] * 6
+    orders = [b.get("Order") for b in bonds(root)]
+    assert sorted(orders) == ["1", "1", "1", "2", "2", "2"]
+    in_double = [e for b in bonds(root) if b.get("Order") == "2"
+                 for e in (b.get("B"), b.get("E"))]
+    assert sorted(in_double) == sorted(n.get("id") for n in nodes(root))
+
+
+def test_every_aromatic_carbon_of_mof5_has_one_double_bond(mof5):
+    """The linkers' rings and carboxylates, Kekule: no atom in two
+    doubles, every carbon with its bonds drawn in exactly one, and one
+    C=O per carboxylate."""
+    _model, _projection, root, _summary = view(mof5, boundary="bonded")
+    assert all(b.get("Order") in ("1", "2") for b in bonds(root))
+    doubles = {}
+    degree = {}
+    for b in bonds(root):
+        for e in (b.get("B"), b.get("E")):
+            degree[e] = degree.get(e, 0) + 1
+            if b.get("Order") == "2":
+                doubles[e] = doubles.get(e, 0) + 1
+    assert max(doubles.values()) == 1
+    carbons = [n.get("id") for n in nodes(root)
+               if n.get("Element") is None and degree.get(n.get("id"),
+                                                          0) >= 3]
+    assert carbons
+    assert all(doubles.get(c) == 1 for c in carbons)
 
 
 def test_a_view_is_written_through_the_atomic_writer(tmp_path):
@@ -287,11 +315,10 @@ def test_a_view_is_written_through_the_atomic_writer(tmp_path):
 
 # ----------------------------------------------------------------------
 
-#: What ChemDraft says of *every* CDXML it did not write itself, and
-#: of every Order="1.5" it keeps as aromatic: notices, not losses.
+#: What ChemDraft says of *every* CDXML it did not write itself:
+#: notices, not losses.
 _NOTICES = {"cdxml.external_subset_imported",
-            "cdxml.structure_string_not_derived",
-            "cdxml.aromatic_bond_import_approximation"}
+            "cdxml.structure_string_not_derived"}
 
 _READER = """
 import { readFileSync } from "node:fs";

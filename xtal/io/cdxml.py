@@ -157,6 +157,13 @@ def _document(model, projection, structure, *, bond_length,
     view = _chemistry(model, graph, elements, folding,
                       bonding.orders(structure, bond_rules)
                       if graph.bonds else np.zeros(0))
+    written = np.bincount(
+        np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
+        minlength=len(view.atoms))
+    on_p1 = np.asarray(model.atom_index, int)[view.atoms]
+    view.bonds = _kekule(view.bonds, cut={
+        k for k in range(len(view.atoms))
+        if written[k] < folding.degree[on_p1[k]]})
 
     positions = np.asarray(model.positions, float).reshape(-1, 3)
     world = positions[view.atoms]
@@ -311,6 +318,63 @@ def _chemistry(model, graph, elements, folding, orders) -> _View:
                  markers=int(marker.sum()),
                  folded=int(sum(int(folding.hydrogens[atom_index[i]])
                                 for i in atoms)))
+
+
+def _kekule(bonds, cut=frozenset()) -> list:
+    """The aromatic bonds as alternating single and double ones.
+
+    ChemDraw reads ``Order="1.5"`` and draws a single bond, though the
+    value is in its own schema, so a ring arrives as cyclohexane.  Each
+    aromatic bond is written single or double instead: as many doubles
+    as the aromatic bonds hold with no atom in two of them (a matching,
+    grown by augmenting paths), which is benzene's three and one per
+    carboxylate.  Which of the two equivalent patterns a ring gets is
+    arbitrary, and nothing else about the bonds changes.
+
+    A ring the view cuts has an odd number of atoms drawn, and one is
+    left without a double.  The atoms in ``cut`` -- bonds of theirs
+    left the view -- are paired last, so that one is at the cut and
+    not the ring's carbon nearest the middle of the picture.
+    """
+    aromatic = {k for k, (_a, _b, order) in enumerate(bonds)
+                if abs(order - bonding.AROMATIC_ORDER) < 1e-6}
+    if not aromatic:
+        return bonds
+    near: dict = {}
+    for k in sorted(aromatic):
+        a, b, _order = bonds[k]
+        near.setdefault(a, []).append((b, k))
+        near.setdefault(b, []).append((a, k))
+    mate: dict = {}                 # atom -> (partner, bond)
+
+    def augment(atom, seen) -> bool:
+        # An alternating path from a free atom to another free one,
+        # flipped.  Simple paths only, so the result is a matching
+        # even where an odd ring makes the search less than complete.
+        for other, k in near[atom]:
+            if other in seen:
+                continue
+            seen.add(other)
+            if other not in mate:
+                mate[atom], mate[other] = (other, k), (atom, k)
+                return True
+            beyond = mate[other][0]
+            if beyond in seen:
+                continue
+            seen.add(beyond)
+            if augment(beyond, seen):
+                mate[other] = (atom, k)
+                mate[atom] = (other, k)
+                return True
+        return False
+
+    for atom in sorted(near, key=lambda a: (a in cut, a)):
+        if atom not in mate:
+            augment(atom, {atom})
+    doubles = {k for _other, k in mate.values()}
+    return [(a, b, (2.0 if k in doubles else 1.0)
+             if k in aromatic else order)
+            for k, (a, b, order) in enumerate(bonds)]
 
 
 def _owners(positions, starts) -> np.ndarray:
