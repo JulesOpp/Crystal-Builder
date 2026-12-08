@@ -92,3 +92,74 @@ class Projection:
         middles = 0.5 * (starts + ends)
         return 2.0 * self.radii_at(
             middles, np.full(len(middles), float(radius)))
+
+
+#: The camera's vertical view angle in degrees under perspective --
+#: VTK's default, so a picture made here frames as the window does.
+VIEW_ANGLE = 30.0
+
+
+def projection_from(direction, view_up, parallel: bool, size,
+                    bounds) -> Projection:
+    """A :class:`Projection` for a camera that is only described.
+
+    The CLI has no render window to ask, so this builds the matrix VTK
+    would: a camera looking along ``direction`` with ``view_up`` up,
+    aimed at the middle of ``bounds`` -- ``(xmin, xmax, ymin, ymax,
+    zmin, zmax)``, VTK's order -- and backed off until the sphere
+    round them fits, as ``ResetCamera`` places it.  ``parallel`` is
+    an orthographic camera whose half-height is that sphere's radius;
+    otherwise the view angle is :data:`VIEW_ANGLE`.  The near and far
+    planes are the sphere's, so every point inside ``bounds`` has a
+    depth between -1 and +1.  ``size`` is the picture's ``(width,
+    height)`` in pixels.
+
+    ``right`` is ``direction x view_up``, as
+    :func:`xtalapp.viewport.vtk_scene.projection_for` takes it, and
+    ``view_up`` need not be square to ``direction``.
+    """
+    d = np.asarray(direction, float).reshape(3)
+    d = d / np.linalg.norm(d)
+    up = np.asarray(view_up, float).reshape(3)
+    up = up - (up @ d) * d
+    norm = np.linalg.norm(up)
+    if norm < 1e-12:
+        raise ValueError("view_up is parallel to the view direction")
+    up = up / norm
+    right = np.cross(d, up)
+
+    lo = np.asarray(bounds, float).reshape(3, 2)[:, 0]
+    hi = np.asarray(bounds, float).reshape(3, 2)[:, 1]
+    centre = 0.5 * (lo + hi)
+    # One atom has no extent and still has to be drawn somewhere.
+    radius = max(0.5 * float(np.linalg.norm(hi - lo)), 1e-3)
+    half_angle = np.radians(VIEW_ANGLE) / 2
+    distance = radius / np.sin(half_angle)
+    eye = centre - d * distance
+
+    view = np.eye(4)
+    view[0, :3], view[1, :3], view[2, :3] = right, up, -d
+    view[:3, 3] = -view[:3, :3] @ eye
+
+    width, height = int(size[0]), int(size[1])
+    aspect = width / max(height, 1)
+    # A margin on the sphere's own planes, so a point on its surface
+    # is not clipped by rounding.
+    near = max(distance - 1.01 * radius, 1e-3 * distance)
+    far = distance + 1.01 * radius
+    clip = np.zeros((4, 4))
+    if parallel:
+        clip[0, 0] = 1.0 / (radius * aspect)
+        clip[1, 1] = 1.0 / radius
+        clip[2, 2] = -2.0 / (far - near)
+        clip[2, 3] = -(far + near) / (far - near)
+        clip[3, 3] = 1.0
+    else:
+        focal = 1.0 / np.tan(half_angle)
+        clip[0, 0] = focal / aspect
+        clip[1, 1] = focal
+        clip[2, 2] = -(far + near) / (far - near)
+        clip[2, 3] = -2.0 * far * near / (far - near)
+        clip[3, 2] = -1.0
+    return Projection(matrix=clip @ view, right=right,
+                      size=(width, height), direction=d)
