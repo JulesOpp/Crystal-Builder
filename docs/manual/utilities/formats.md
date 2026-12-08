@@ -1,8 +1,8 @@
 # File formats
 
 Crystal Builder reads and writes eight structure formats, the LAMMPS
-data file among them, and writes a ninth, a periodic PDB for
-viewers. Each one keeps a different part of
+data file among them, and writes two more: a periodic PDB for
+viewers, and a CIF for ChemDraft. Each one keeps a different part of
 what a structure is.  After this page
 you know which format to reach for, what a round trip through it
 loses, why a CIF written here carries its bonds, and what a project
@@ -20,7 +20,9 @@ each is read, written or both:
 $ xtal formats
 name   read  write  extensions
 cif    yes   yes    .cif .mcif
+chemdraft  -    yes    .cif
 xtalproj yes   yes    .xtalproj
+shelx  yes    -     .res .ins
 poscar yes   yes    .poscar .vasp
 pmg-json yes   yes    .json
 cssr   yes   yes    .cssr
@@ -558,6 +560,26 @@ its mass, which this writer and most others put there, or else the
 element of that mass.  `atom_style` `full`, `charge`, `molecular` and
 `atomic` are read, named after *Atoms* or told apart by the number of
 columns.
+
+## CIF for ChemDraft
+
+```{index} single: ChemDraft; CIF for
+```
+
+*Export…* with **CIF for ChemDraft** (or `xtal convert FILE out.cif
+--format chemdraft`) writes an ordinary CIF and, after it, the unit
+cell drawn out: every atom of the cell once, and every bond once with
+the lattice translation it crosses and its order. ChemDraft draws the
+crystal from that section without applying any symmetry, and keeps
+the whole file, so sending it back to Crystal Builder reopens the
+structure it was, bonds and all. Markers and net edges are left out,
+as in every export.
+
+The file is still a CIF, and *Open…* reads it as one. If the cell
+section no longer matches the structure above it, because another
+program edited one and not the other, a warning says so and the
+section is ignored. The tags are specified in
+`docs/formats/chemdraft-exchange.md` in the source.
 
 ## Worked example: a round trip through two formats
 

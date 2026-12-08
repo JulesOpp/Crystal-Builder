@@ -15,7 +15,7 @@ pattern -- see :mod:`xtal.io.xy` for why registering it would put a
 file in the Open dialog that nothing downstream could accept.
 """
 
-from xtal.io import lammps, pdb, pmg, poscar, shelx
+from xtal.io import exchange, lammps, pdb, pmg, poscar, shelx
 from xtal.io.cif_reader import read_cif, read_cif_all, read_cif_string
 from xtal.io.cif_writer import cif_string, write_cif
 from xtal.io.cssr import (
@@ -58,6 +58,19 @@ FORMATS.register(Format(
     read_all=read_cif_all,
     write=write_cif,
     keeps=frozenset({"symmetry", "occupancy", "adp", "charges"}),
+))
+
+FORMATS.register(Format(
+    name="chemdraft",
+    description="CIF for ChemDraft",
+    extensions=(".cif",),
+    # Registered after "cif", so every .cif still opens as one: this
+    # is a CIF, read back by read_cif, and only written by name.
+    write=exchange.write_for_chemdraft,
+    keeps=frozenset({"symmetry", "occupancy", "bonds", "charges"}),
+    # The cell section is the graph itself, and the symmetric part
+    # keeps the suppressions -- see xtal.io.exchange.
+    settles_bonds=True,
 ))
 
 FORMATS.register(Format(

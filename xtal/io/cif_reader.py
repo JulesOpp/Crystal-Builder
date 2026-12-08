@@ -282,6 +282,12 @@ def _from_small_structure(small, block, path: Path) -> Structure:
             f"so that bonds can name their atoms")
     read_bonds(block, structure)
     read_perception(block, structure)
+    from xtal.io import exchange
+    disagreement = exchange.check(block, structure)
+    if disagreement:
+        structure.meta.setdefault("warnings", []).append(
+            f"{disagreement}; it was ignored, and the structure is "
+            f"what the file's sites and symmetry say")
     return structure
 
 

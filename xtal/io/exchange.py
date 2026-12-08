@@ -1,0 +1,292 @@
+"""
+xtal.io.exchange
+================
+The CIF written for ChemDraft: the structure, and the cell drawn out.
+
+ChemDraft places a crystal on its page as one object it can turn in
+3D (its ``crystal3d``), and keeps the CIF it was made from so that
+*Send back to Crystal Builder* hands back exactly what it was given.
+So the file has two readers with different needs, and it is two
+things in one block:
+
+* **the ordinary CIF** this application writes and reads -- the
+  asymmetric unit, the operations, ``_geom_bond`` and the stored
+  perceived graph (``write_cif(perception=True)``) -- which is what
+  comes back whole;
+* **the cell, drawn out** (``_xtal_cell_*``): every atom of the unit
+  cell once and every bond of the graph once, with the lattice
+  translation it crosses and its order.  ChemDraft draws from this
+  section alone and never applies an operation.  Expanding orbits is
+  where a site written a rounding place off a mirror is generated
+  twice (``p1.SPECIAL_POSITION_TOL``), and a second program repeating
+  that expansion would repeat the bugs it took this one a year to
+  find.
+
+What is written is the chemistry, as for any export: no marker and no
+net edge.  A suppression stays in the symmetric part, because that
+part is read back here and a suppressed bond is the record that it
+was deleted -- dropped, the next Recalculate would draw it again.
+The format is specified, tag by tag, in
+``docs/formats/chemdraft-exchange.md``; a tag is added, never renamed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from xtal.core import elements as el
+from xtal.core.structure import TOPOLOGY, Structure
+from xtal.io import atomic
+
+#: Bumped only when a tag's meaning changes; a new tag is not a new
+#: version, and a reader ignores tags it does not know.
+VERSION = 1
+
+VERSION_TAG = "_xtal_exchange_version"
+ATOM_TAGS = ("_xtal_cell_atom_id", "_xtal_cell_atom_type_symbol",
+             "_xtal_cell_atom_fract_x", "_xtal_cell_atom_fract_y",
+             "_xtal_cell_atom_fract_z", "_xtal_cell_atom_site_label",
+             "_xtal_cell_atom_charge")
+BOND_TAGS = ("_xtal_cell_bond_atom_1", "_xtal_cell_bond_atom_2",
+             "_xtal_cell_bond_image", "_xtal_cell_bond_order",
+             "_xtal_cell_bond_kind")
+VIEW_TAGS = ("_xtal_view_direction", "_xtal_view_up",
+             "_xtal_view_projection")
+
+
+@dataclass(frozen=True)
+class View:
+    """Which way the structure was being looked at.
+
+    ``direction`` points from the camera into the scene and ``up`` is
+    the screen's up, both cartesian in the file's own cell setting
+    (a along x, b in the xy plane), so a reader that builds the cell
+    from ``_cell_*`` the standard way can use them as they are.
+    """
+
+    direction: tuple[float, float, float]
+    up: tuple[float, float, float]
+    parallel: bool = True
+
+
+@dataclass(frozen=True)
+class CellAtom:
+    id: int
+    element: str
+    frac: tuple[float, float, float]
+    site_label: str
+    charge: float | None
+
+
+@dataclass(frozen=True)
+class CellBond:
+    atom_1: int
+    atom_2: int
+    image: tuple[int, int, int]
+    order: float
+    kind: str                       # "explicit" | "perceived"
+
+
+def chemistry_of(structure: Structure) -> tuple[Structure, int, int]:
+    """``(copy, markers, edges)``: ``structure`` without its markers
+    and net edges, keeping its suppressions and its stored graph.
+
+    :func:`xtal.io.export.for_export` drops the suppressions too,
+    which is right for a file nobody reads back; this one is.  And
+    removing the markers renumbers the cell, so the stored perception
+    is carried through the removal, as Delete carries it, rather than
+    left to be perceived again at whatever geometry the file has.
+    """
+    from xtal.core import bonding, p1
+
+    markers = [i for i, site in enumerate(structure.sites)
+               if el.is_dummy(site.element)]
+    edges = sum(1 for b in structure.bonds if b.kind == TOPOLOGY)
+    clean = structure.copy()
+    if edges:
+        clean.bonds = [b for b in clean.bonds if b.kind != TOPOLOGY]
+    if markers:
+        before = p1.expand(clean)
+        clean.remove_sites(markers)
+        bonding.hold_through_removal(clean, before, markers)
+    return clean, len(markers), edges
+
+
+def exchange_string(structure: Structure, title: str | None = None,
+                    view: View | None = None) -> str:
+    """The whole file, as text."""
+    from xtal.io.cif_writer import cif_string
+
+    clean, _, _ = chemistry_of(structure)
+    # The section first: it asks for the graph, which a structure
+    # nobody has drawn yet has only once asked, and the symmetric
+    # part's perception loop writes only a graph that is stored.
+    atoms, bonds = cell_section(clean)
+    text = cif_string(clean, title=title, perception=True)
+    return text + "\n".join(_section_lines(atoms, bonds, view)) + "\n"
+
+
+def write_for_chemdraft(structure: Structure, path,
+                        view: View | None = None, **_) -> Path:
+    """Write the ChemDraft CIF; registered as the ``chemdraft`` format.
+
+    Handed the structure as it is (``Format.settles_bonds``), since it
+    reads the graph itself and drops the markers itself.
+    """
+    path = Path(path)
+    atomic.write_text(path, exchange_string(structure, title=path.stem,
+                                            view=view),
+                      encoding="utf-8")
+    return path
+
+
+def cell_section(structure: Structure
+                 ) -> tuple[list[CellAtom], list[CellBond]]:
+    """Every atom of the cell and every bond of the graph, once each.
+
+    Against the coordinates *as printed*, six decimals, for the reason
+    :func:`xtal.io.cif_writer._perception_loop` gives: an atom a
+    rounding place inside a face is outside it once read back, and a
+    bond's image read against the other wrap joins the wrong copy.
+    """
+    from xtal.core import bonding, p1
+
+    cell = p1.expand(structure)
+    graph = bonding.graph(structure)
+    orders = bonding.orders(structure)
+    printed = structure.copy()
+    for site in printed.sites:
+        site.frac = [float(f"{v:.6f}") for v in site.frac]
+    read_back = p1.expand(printed)
+    if read_back.elements != cell.elements:
+        raise ValueError(                       # pragma: no cover
+            "the cell expands differently once its coordinates are "
+            "rounded to six places")
+    rebased = bonding.rebase(graph.bonds, cell.tau, read_back.tau)
+
+    labelled = structure.copy()
+    labelled.ensure_labels()
+    labelled.ensure_unique_labels()
+    atoms = []
+    for k in range(read_back.n_atoms):
+        site = labelled.sites[int(read_back.site_idx[k])]
+        atoms.append(CellAtom(
+            k + 1, read_back.elements[k],
+            tuple(float(v) for v in read_back.frac[k]),
+            site.label, site.charge))
+    bonds = [CellBond(b.i + 1, b.j + 1,
+                      tuple(int(t) for t in b.image),
+                      float(order),
+                      "explicit" if b.explicit else "perceived")
+             for b, order in zip(rebased, orders, strict=True)]
+    return atoms, bonds
+
+
+def _section_lines(atoms, bonds, view) -> list[str]:
+    lines = ["", "# The unit cell drawn out, for ChemDraft: every atom",
+             "# once and every bond once.  The symmetric part above is",
+             "# what Crystal Builder reads back.",
+             "", f"{VERSION_TAG} {VERSION}"]
+    if view is not None:
+        direction = " ".join(f"{v:.6f}" for v in view.direction)
+        up = " ".join(f"{v:.6f}" for v in view.up)
+        lines += [f"{VIEW_TAGS[0]} '{direction}'",
+                  f"{VIEW_TAGS[1]} '{up}'",
+                  f"{VIEW_TAGS[2]} "
+                  f"{'parallel' if view.parallel else 'perspective'}"]
+    lines += ["", "loop_", *ATOM_TAGS]
+    for atom in atoms:
+        x, y, z = atom.frac
+        charge = "?" if atom.charge is None else f"{atom.charge: .5f}"
+        lines.append(f"{atom.id:6d} {atom.element:<3s} "
+                     f"{x: .6f} {y: .6f} {z: .6f} "
+                     f"{_label(atom.site_label):<8s} {charge}")
+    if bonds:
+        lines += ["", "loop_", *BOND_TAGS]
+        for bond in bonds:
+            image = ",".join(str(t) for t in bond.image)
+            lines.append(f"{bond.atom_1:6d} {bond.atom_2:6d} "
+                         f"{image:<10s} {bond.order:5.3f} {bond.kind}")
+    return lines
+
+
+def _label(text: str) -> str:
+    from xtal.io.cif_writer import _quote
+    return _quote(text)
+
+
+def read_cell_section(block) -> tuple[list[CellAtom], list[CellBond]]:
+    """The ``_xtal_cell_*`` section of a gemmi block, or ``([], [])``.
+
+    The reference reading of the section, quoted by the spec; this
+    application reads the symmetric part and uses this only to check
+    the two agree (:func:`check`).
+    """
+    import gemmi
+
+    def column(tag):
+        values = block.find_values(tag)
+        return [gemmi.cif.as_string(v) for v in values] if values else []
+
+    ids = column(ATOM_TAGS[0])
+    if not ids:
+        return [], []
+    symbols, xs, ys, zs, labels, charges = (column(t)
+                                            for t in ATOM_TAGS[1:])
+    atoms = [CellAtom(int(ids[n]), symbols[n],
+                      (float(xs[n]), float(ys[n]), float(zs[n])),
+                      labels[n],
+                      None if charges[n] in ("", "?", ".")
+                      else float(charges[n]))
+             for n in range(len(ids))]
+    ones = column(BOND_TAGS[0])
+    twos, images, orders, kinds = (column(t) for t in BOND_TAGS[1:])
+    bonds = [CellBond(int(ones[n]), int(twos[n]),
+                      tuple(int(v) for v in images[n].split(",")),
+                      float(orders[n]), kinds[n])
+             for n in range(len(ones))]
+    return atoms, bonds
+
+
+def check(block, structure: Structure) -> str:
+    """Why the cell section disagrees with the structure read from
+    the same block, or ``""`` when it agrees or is absent.
+
+    The symmetric part is the truth: a hand-edited section, or one
+    written by another program that changed the atoms and not the
+    section, is reported and ignored, never used.  Bonds are compared
+    only where the graph was read from the file -- asking for a graph
+    that is not stored would perceive one, which opening a file never
+    does.
+    """
+    from xtal.core import bonding, p1
+
+    try:
+        atoms, bonds = read_cell_section(block)
+    except (ValueError, IndexError):
+        return "its ChemDraft section could not be read"
+    if not atoms:
+        return ""
+    cell = p1.expand(structure)
+    if len(atoms) != cell.n_atoms or any(
+            a.element != e for a, e in zip(atoms, cell.elements,
+                                           strict=True)):
+        return (f"its ChemDraft section lists {len(atoms)} atoms where "
+                f"the structure has {cell.n_atoms}")
+    if structure.perceived is None:
+        return ""
+    have = {_key(b.i, b.j, b.image)
+            for b in bonding.graph(structure).bonds}
+    said = {_key(b.atom_1 - 1, b.atom_2 - 1, b.image) for b in bonds}
+    if have != said:
+        return (f"its ChemDraft section lists {len(said)} bonds where "
+                f"the structure has {len(have)}")
+    return ""
+
+
+def _key(i, j, image):
+    image = tuple(int(t) for t in image)
+    flipped = tuple(-t for t in image)
+    return min((i, j, image), (j, i, flipped))
+

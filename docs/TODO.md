@@ -18,6 +18,30 @@ something runnable and a green suite, the rule
 
 # Scheduled
 
+## Export to ChemDraft and ChemDraw (2026-12-07)
+
+Crystal Builder's half of Phase 5 of ChemDraft's plan
+([jgassens/ChemDraft#466](https://github.com/jgassens/ChemDraft/pull/466)),
+plus a ChemDraw export of the current view.  ChemDraft wants the
+structure (a CIF with every bond stated); ChemDraw is 2D, so it gets
+the view through the live camera as CDXML.  The full plan is
+`~/.claude/plans/chemdraft-chemdraw-export.md`; the branch is
+`features/chemdraft-export`.
+
+| Phase | Deliverable | Size |
+|---|---|---|
+| 0 | Pure move: `scene`, `sketch`, `builder` and `Projection` into `xtal/view` | S x4 |
+| 2 | `xtal/io/cdxml.py`: the scene model through the camera, hydrogens folded, cell box behind, 14.4 pt bonds, `xyz` kept | M |
+| 3 | The doors: CDXML in Export Image, File > Export to ChemDraft... (with the camera as `_xtal_view_*`), `xtal render --out x.cdxml`, the agent's `render` | M |
+| 4 | Send to ChemDraft: greyed until ChemDraft opens a `.cif` (`CHEMDRAFT_READS_CIF`) -- **blocked on their 5C** | S |
+
+Phase 1 (the ChemDraft CIF, `xtal/io/exchange.py`, spec in
+`docs/formats/chemdraft-exchange.md`, `xtal convert --format`,
+`-o` keeping a build's graph) has shipped.  Every CDXML phase is
+opened by hand in ChemDraw.  An issue on jgassens/ChemDraft asks them
+to read the `_xtal_cell_*` section and to accept a `.cif` opened with
+the app.
+
 ## Owed since 1.0, still open after 1.1
 
 - **CI on Ubuntu 26.04.** `ubuntu-latest` became 26.04 on 2026-10-19,

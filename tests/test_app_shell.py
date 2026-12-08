@@ -845,6 +845,27 @@ def test_export_writes_p1_when_the_dialog_asks_for_it(
     assert window.current_document().path.name == "rutile.cif"
 
 
+def test_export_as_cif_for_chemdraft_writes_that_format_not_cif(
+        window, rutile_cif, tmp_path, monkeypatch):
+    """Two formats write .cif; the dialog passed no format, so the
+    extension chose plain CIF and the ChemDraft choice did nothing."""
+    from PySide6.QtWidgets import QDialog
+
+    from xtal.io.exchange import VERSION_TAG
+    from xtalapp.dialogs.export import ExportDialog
+    window.open_path(rutile_cif)
+    target = tmp_path / "for-chemdraft.cif"
+
+    def stub(self, *args, **kwargs):
+        self.format.setCurrentIndex(self.format.findData("chemdraft"))
+        self.path.setText(str(target))
+        return QDialog.Accepted
+
+    monkeypatch.setattr(ExportDialog, "exec", stub)
+    window.export_dialog()
+    assert VERSION_TAG in target.read_text()
+
+
 def test_file_tree_opens_structures(window, rutile_cif):
     window.file_dock.fileActivated.emit(rutile_cif)
     assert window.tabs.count() == 1
