@@ -289,6 +289,32 @@ def camera_axes(direction, view_up) -> tuple[np.ndarray, np.ndarray,
     return d, right, up
 
 
+def wedge_ends(vectors, from_centre, sight, orders) -> np.ndarray:
+    """(B,) ``1`` for a wedge towards the viewer, ``-1`` for a hashed
+    one away, ``0`` for a plain line.
+
+    ``vectors`` runs along each bond (or half) from the atom it is
+    drawn from, ``from_centre`` says whether that atom is the bond's
+    centre (:func:`centres`), and ``sight`` is the line of sight there.
+    A single bond tilted at least :data:`WEDGE_TILT` out of the screen
+    is a wedge, growing from its centre; anything with a second line
+    is drawn as its lines whatever its tilt.  The screen and the CDXML
+    export both ask here, so a page is wedged where the window was.
+    """
+    v = np.asarray(vectors, float).reshape(-1, 3)
+    from_centre = np.asarray(from_centre, bool).reshape(-1)
+    sight = np.asarray(sight, float).reshape(-1, 3)
+    orders = np.asarray(orders, float).reshape(-1)
+    # From the centre outwards, whichever end this half starts at.
+    outward = np.where(from_centre[:, None], v, -v)
+    length = np.maximum(np.linalg.norm(v, axis=1), 1e-12)
+    along = np.einsum("ij,ij->i", outward, sight) / length
+    tilted = np.abs(along) >= math.sin(WEDGE_TILT)
+    single = orders <= SINGLE_MAX
+    wedged = single & tilted
+    return np.where(wedged, np.where(along < 0, 1, -1), 0)
+
+
 def sketch_bonds(starts, ends, extents, from_centre, orders, offsets,
                  *, direction, view_up, eye=None,
                  scale: float = 1.5,
@@ -351,16 +377,10 @@ def sketch_bonds(starts, ends, extents, from_centre, orders, offsets,
     if len(offsets) != n:
         offsets = np.zeros((n, 3))
 
-    # From the centre outwards, whichever end this half starts at.
-    outward = np.where(from_centre[:, None], v, -v)
-    length = np.maximum(np.linalg.norm(v, axis=1), 1e-12)
-    along = np.einsum("ij,ij->i", outward, sight) / length
-    tilted = np.abs(along) >= math.sin(WEDGE_TILT)
-    if not wedges:
-        tilted[:] = False
-    single = orders <= SINGLE_MAX
-    wedged = visible & single & tilted
-    solid = wedged & (along < 0)            # towards the eye
+    kind = (wedge_ends(v, from_centre, sight, orders) if wedges
+            else np.zeros(n, int))
+    wedged = visible & (kind != 0)
+    solid = wedged & (kind > 0)             # towards the eye
     hashed = wedged & ~solid
 
     lines = _lines(starts, v, cut, visible & ~wedged, orders, offsets,
