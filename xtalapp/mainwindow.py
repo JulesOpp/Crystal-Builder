@@ -539,9 +539,6 @@ class MainWindow(ShellRefresh, SymmetryActions, EditActions,
     def send_chemdraft(self) -> None:
         chemdraft.send(self, "cdxml")
 
-    def send_chemdraft_xyz(self) -> None:
-        chemdraft.send(self, "xyz")
-
     def send_chemdraft_cif(self) -> None:
         chemdraft.send(self, "cif")
 

@@ -1,14 +1,11 @@
-"""Finding ChemDraft, its version, the gates and the ``.xyz`` sent to
-it -- :mod:`xtal.chemdraft`, with no app and no Qt."""
+"""Finding ChemDraft, its version, the gate and the launch --
+:mod:`xtal.chemdraft`, with no app and no Qt."""
 
 import plistlib
 
-import numpy as np
 import pytest
 
 from xtal import chemdraft
-from xtal.core import elements as el
-from xtal.core.site import Site
 
 
 def _app(folder, version="1.2.4"):
@@ -61,10 +58,10 @@ def test_each_gate_names_why_it_is_shut(monkeypatch, tmp_path):
     """Missing, unnamed, older: three sentences a person can act on,
     and the CDXML send waits on no release at all."""
     found = chemdraft.ChemDraft(tmp_path, "1.2.4")
-    assert "not found" in chemdraft.gate("xyz", None)
+    assert "not found" in chemdraft.gate("cif", None)
     assert chemdraft.gate("cdxml", found) == ""
-    assert chemdraft.gate("xyz", found) == \
-        "ChemDraft does not read .xyz yet"
+    assert chemdraft.gate("cif", found) == \
+        "ChemDraft does not read .cif yet"
     monkeypatch.setattr(chemdraft, "READS_CIF", "1.5")
     assert chemdraft.gate("cif", found) == \
         "ChemDraft reads .cif from 1.5; this one is 1.2.4"
@@ -82,27 +79,6 @@ def test_a_bundle_is_opened_with_open_a(monkeypatch, tmp_path):
                      target, system="darwin")
     assert ran == [["open", "-a", str(tmp_path / "ChemDraft.app"),
                     str(target.resolve())]]
-
-
-def test_the_xyz_holds_whole_molecules_and_no_markers(dry_ice):
-    """A CO2 split by a cell face would come into ChemDraft, which
-    perceives bonds from distances, as an O and a CO."""
-    dry_ice.add_site(Site("X", (0.25, 0.25, 0.25), label="X1"))
-    structure = dry_ice
-    text, found = chemdraft.xyz_for(structure)
-    lines = text.splitlines()
-    assert int(lines[0]) == found.n_atoms == len(lines) - 2
-    assert found.markers > 0
-    symbols = [line.split()[0] for line in lines[2:]]
-    assert not any(el.is_dummy(s) for s in symbols)
-    cart = np.array([[float(v) for v in line.split()[1:]]
-                     for line in lines[2:]])
-    carbons = [i for i, s in enumerate(symbols) if s == "C"]
-    assert carbons
-    for c in carbons:
-        near = np.linalg.norm(cart - cart[c], axis=1)
-        assert np.sum((near > 0.5) & (near < 1.4)) == 2, \
-            "each carbon has both its oxygens in the file"
 
 
 @pytest.mark.parametrize("system", ["darwin", "win32"])

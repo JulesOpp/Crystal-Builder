@@ -3,16 +3,16 @@ xtal.chemdraft
 ==============
 Where ChemDraft is, which version it is, and handing it a file.
 
-Three sends go to it from File, and they are not equally possible:
+Two sends go to it from File, and they are not equally possible:
 ChemDraft 1.2.4 opens ``.chemdraft``, ``.cdxml`` and ``.cdx`` and
 nothing else, so the view as CDXML (:mod:`xtal.io.cdxml`) is the one
-it reads today.  The cluster as ``.xyz`` and the ChemDraft CIF
-(:mod:`xtal.io.exchange`) are written for the releases that will read
-them, and **each is gated on a version** -- :data:`READS_XYZ` and
-:data:`READS_CIF` -- rather than left out: an entry greyed with the
-reason says what is coming and what to install, where a missing one
-says nothing.  The constants are ``None`` until ChemDraft names those
-releases, and ``None`` means no installed version is enough.
+it reads today.  The ChemDraft CIF (:mod:`xtal.io.exchange`) is
+written for the release that will read it, and **gated on a
+version** -- :data:`READS_CIF` -- rather than left out: an entry
+greyed with the reason says what is coming and what to install, where
+a missing one says nothing.  The constant is ``None`` until ChemDraft
+names that release, and ``None`` means no installed version is
+enough.
 
 No Qt: the window presents :func:`gate`'s sentence; the lookup, the
 version and the launch are here, so a script or the agent can send
@@ -30,8 +30,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from xtal.core.structure import Structure
-
 #: ChemDraft's bundle identifier (``tauri.conf.json``).
 BUNDLE_ID = "org.chemdraft.desktop"
 
@@ -39,14 +37,13 @@ BUNDLE_ID = "org.chemdraft.desktop"
 #: an ordinary install puts it.
 SETTING = "tools/chemdraft"
 
-#: The first ChemDraft release that opens a ``.xyz``, and the first
-#: that opens Crystal Builder's CIF.  ``None`` until it is named.
-READS_XYZ: str | None = None
+#: The first ChemDraft release that opens Crystal Builder's CIF.
+#: ``None`` until it is named.
 READS_CIF: str | None = None
 
 #: What each send writes, and the gate it waits on (the name of the
 #: constant above, read when asked so a test can set it).
-KINDS = {"cdxml": None, "xyz": "READS_XYZ", "cif": "READS_CIF"}
+KINDS = {"cdxml": None, "cif": "READS_CIF"}
 
 
 @dataclass(frozen=True)
@@ -219,18 +216,3 @@ def launch(app: ChemDraft, file, system: str | None = None) -> None:
         subprocess.Popen([str(app.path), file],
                          start_new_session=True)
 
-
-def xyz_for(structure: Structure, atoms=None, comment: str = "") \
-        -> tuple[str, object]:
-    """The ``.xyz`` sent to ChemDraft and the cluster it holds.
-
-    The ORCA input's cluster (:func:`xtal.orca.input.cluster`): the
-    cell's atoms, or ``atoms`` (cell indices), each molecule made
-    whole by the stored graph, a framework written as cut, markers
-    left out.  ChemDraft perceives its own bonds from an ``.xyz``, so
-    a molecule split across a cell face would come in as two.
-    """
-    from xtal.orca import input as orca
-
-    found = orca.cluster(structure, atoms)
-    return orca.xyz_text(found, comment), found

@@ -1,8 +1,8 @@
 """
 xtalapp.chemdraft
 =================
-File > Send to ChemDraft, and the two sends waiting on a ChemDraft
-release.
+File > Send to ChemDraft, and Send .cif to ChemDraft, which waits on
+a ChemDraft release.
 
 Presentation only: where ChemDraft is, its version, the gates and the
 launch are :mod:`xtal.chemdraft`.  What is here is the greying -- an
@@ -20,9 +20,8 @@ from PySide6.QtWidgets import QMessageBox
 
 from xtal import chemdraft
 
-#: The three File entries, and what each sends.
+#: The two File entries, and what each sends.
 ACTIONS = {"send_chemdraft": "cdxml",
-           "send_chemdraft_xyz": "xyz",
            "send_chemdraft_cif": "cif"}
 
 
@@ -117,26 +116,6 @@ def _write_cdxml(window, document, target) -> str | None:
     return f": {summary.text}" if summary is not None else ""
 
 
-def _write_xyz(window, document, target) -> str:
-    atoms = sorted(document.selection.atoms) or None
-    text, found = chemdraft.xyz_for(
-        document.structure, atoms,
-        comment=f"{_stem(document)} from Crystal Builder")
-    if not found.n_atoms:
-        raise ValueError("there are no atoms to send")
-    from xtal.io.atomic import write_text
-    write_text(target, text)
-    said = f"; {found.n_atoms} atoms"
-    if atoms is not None:
-        said += ", the selection"
-    if found.markers:
-        said += f", {found.markers} markers left out"
-    if found.periodic_pieces:
-        said += (f", {found.periodic_pieces} periodic piece"
-                 f"{'s' if found.periodic_pieces != 1 else ''} as cut")
-    return said
-
-
 def _write_cif(window, document, target) -> str:
     from xtal.io import exchange
     exchange.write_for_chemdraft(document.structure, target,
@@ -157,5 +136,4 @@ def view_of(window, document):
                             parallel)
 
 
-_WRITERS = {"cdxml": _write_cdxml, "xyz": _write_xyz,
-            "cif": _write_cif}
+_WRITERS = {"cdxml": _write_cdxml, "cif": _write_cif}

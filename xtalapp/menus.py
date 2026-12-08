@@ -179,11 +179,6 @@ def build_actions(window):
         tip="Open the view in ChemDraft, as the CDXML Export Image "
             "writes -- drawn as it is on screen -- saved in the "
             "entry's chemdraft folder")
-    add("send_chemdraft_xyz", "Send .&xyz to ChemDraft",
-        window.send_chemdraft_xyz,
-        tip="Open the atoms in ChemDraft as an .xyz -- the selection, "
-            "or the cell -- each molecule made whole by its bonds and "
-            "the markers left out")
     add("send_chemdraft_cif", "Send .ci&f to ChemDraft",
         window.send_chemdraft_cif,
         tip="Open the structure in ChemDraft as the CIF Export to "
@@ -740,7 +735,7 @@ def build_menus(window):
     window.actions_.fill_menu(file_menu, [
         None, "save", "save_as",
         None, "export", "export_net", "export_image",
-        "export_chemdraft", "send_chemdraft", "send_chemdraft_xyz",
+        "export_chemdraft", "send_chemdraft",
         "send_chemdraft_cif", "export_stl",
         "render_blender",
         None, "new_workspace", "open_workspace",

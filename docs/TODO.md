@@ -448,14 +448,14 @@ Raised while using the application; no phase yet.
 
 ## Interface
 
-### Set ChemDraft's two version gates (2026-12-08)
+### Set ChemDraft's CIF version gate (2026-12-08)
 
-File > Send .xyz to ChemDraft and Send .cif to ChemDraft are greyed
-until `xtal.chemdraft.READS_XYZ` and `READS_CIF` name the ChemDraft
-releases that open those files.  Both are `None` because ChemDraft
-1.2.4 opens only `.chemdraft`, `.cdxml` and `.cdx`.  Set each one
-when Jeremiah names the release (jgassens/ChemDraft's 5C for the
-CIF), and run the send on that build by hand.
+File > Send .cif to ChemDraft is greyed until
+`xtal.chemdraft.READS_CIF` names the ChemDraft release that opens
+Crystal Builder's CIF.  It is `None` because ChemDraft 1.2.4 opens
+only `.chemdraft`, `.cdxml` and `.cdx`.  Set it when Jeremiah names
+the release (jgassens/ChemDraft's 5C), and run the send on that build
+by hand.
 
 ### Double-clicking an entry's CIF beside its project
 
