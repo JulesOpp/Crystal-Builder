@@ -1,0 +1,538 @@
+"""
+xtal.io.cdxml
+=============
+The view, written as ChemDraw chemistry.
+
+ChemDraw's page is flat: a CDXML node is placed by a 2D point ``p``,
+in points, with y running down the page.  So this writes a *picture
+of the current view* -- the scene model projected through the camera
+-- but as chemistry rather than as drawing: one ``n`` per atom and one
+``b`` per bond, carbons unlabelled, heteroatoms by symbol and the
+hydrogens folded into their labels exactly as the Skeletal style
+folds them (:func:`xtal.view.sketch.fold`), so ChemDraw can count the
+formula, select a molecule and redraw it in its own style.  Each atom
+also carries ``xyz``, its position in the camera's frame at the
+page's scale, which Chem3D reads as 3D and ChemDraft keeps as depth.
+
+It is a view and not a structure, which is why it is not a
+:class:`~xtal.io.registry.Format`: what is written is what is drawn.
+A hidden atom is not drawn and is not written; a bond whose far end is
+not drawn is left out and counted; markers, net edges, polyhedra, ring
+faces, pores, labels and the legend are view state with no CDXML
+chemistry to be, and the summary says which were on screen.  Nothing
+here perceives: the labels and orders are read off the stored graph.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from xml.sax.saxutils import escape
+
+import numpy as np
+
+from xtal.core import bonding
+from xtal.core import elements as el
+from xtal.io import atomic
+from xtal.view import sketch
+
+#: ChemDraw's ACS 1996 bond length, in points.
+ACS_BOND_LENGTH = 14.4
+#: Round the drawing, in points.
+MARGIN = 18.0
+#: The label font, as ChemDraw's ACS style sets it.
+LABEL_SIZE = 10.0
+#: How far a half-bond's start may sit from its atom and still be it.
+_SAME_POINT = 1e-3
+#: CDXML's ``face`` for a formula: digits are set as subscripts.
+_FORMULA_FACE = 96
+_FONT_ID = 3
+
+
+@dataclass(frozen=True)
+class Summary:
+    """What a CDXML view holds, and what it left out."""
+
+    atoms: int = 0
+    bonds: int = 0
+    fragments: int = 0
+    cell_lines: int = 0
+    #: Hydrogens written into a label (or left implicit on a carbon)
+    #: rather than drawn.
+    folded_hydrogens: int = 0
+    #: Bonds whose far end is not drawn: they leave the view.
+    dropped_bonds: int = 0
+    #: Drawn markers (``X``) left out, and their bonds with them.
+    markers: int = 0
+    #: Atoms Show Only Selected hid, when the caller said how many.
+    hidden: int = 0
+    #: Sites whose charge is a computed (fractional) one, which a
+    #: CDXML ``Charge`` -- a formal charge -- cannot hold.
+    partial_charges: int = 0
+    #: The kinds of view state on screen that CDXML has no chemistry
+    #: for, in the words the status bar uses.
+    left_out: tuple = field(default_factory=tuple)
+
+    @property
+    def text(self) -> str:
+        said = [f"{self.atoms} atoms, {self.bonds} bonds"
+                + (f" in {self.fragments} fragments"
+                   if self.fragments > 1 else "")]
+        if self.dropped_bonds:
+            said.append(f"{self.dropped_bonds} bonds leaving the view "
+                        "left out")
+        if self.markers:
+            said.append(f"{self.markers} markers left out")
+        if self.hidden:
+            said.append(f"{self.hidden} hidden atoms left out")
+        if self.partial_charges:
+            said.append(f"{self.partial_charges} computed charges not "
+                        "written (CDXML holds formal charges)")
+        if self.left_out:
+            said.append("not written: " + ", ".join(self.left_out))
+        return "; ".join(said) + "."
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def write(model, projection, structure, path, *,
+          bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
+          hidden=None) -> Summary:
+    """Write the view as CDXML to ``path``; returns what it held.
+
+    ``model`` is the :class:`~xtal.view.scene.SceneModel` on screen,
+    ``projection`` the :class:`~xtal.view.projection.Projection` it is
+    seen through, and ``structure`` the crystal it was built from, for
+    the chemistry: the stored graph, its bond orders and the sites'
+    charges.  ``bond_rules`` must be the rules the scene was built
+    with, or the bonds will not be found.  ``hidden`` is only counted.
+    """
+    text, summary = _document(model, projection, structure,
+                              bond_length=bond_length,
+                              bond_rules=bond_rules, hidden=hidden)
+    atomic.write_text(path, text, encoding="utf-8")
+    return summary
+
+
+def cdxml_string(model, projection, structure, *,
+                 bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
+                 hidden=None) -> str:
+    """The CDXML :func:`write` would write, as text."""
+    return _document(model, projection, structure,
+                     bond_length=bond_length, bond_rules=bond_rules,
+                     hidden=hidden)[0]
+
+
+def summarise(model, projection, structure, *,
+              bond_length: float = ACS_BOND_LENGTH, bond_rules=None,
+              hidden=None) -> Summary:
+    """What :func:`write` would hold and leave out, without writing."""
+    return _document(model, projection, structure,
+                     bond_length=bond_length, bond_rules=bond_rules,
+                     hidden=hidden)[1]
+
+
+# ----------------------------------------------------------------------
+#  WHAT IS WRITTEN
+# ----------------------------------------------------------------------
+
+@dataclass
+class _View:
+    """The chemistry of the view, before it is placed on a page."""
+
+    atoms: np.ndarray           # drawn-atom indices written, in order
+    bonds: list                 # (node a, node b, order) over ``atoms``
+    dropped: int
+    markers: int
+    folded: int
+
+
+def _document(model, projection, structure, *, bond_length,
+              bond_rules, hidden) -> tuple[str, Summary]:
+    elements = structure_elements(structure)
+    graph = bonding.graph(structure, bond_rules)
+    ends = (np.array([(b.i, b.j) for b in graph.bonds], int)
+            if graph.bonds else np.zeros((0, 2), int))
+    folding = sketch.fold(elements, ends)
+    view = _chemistry(model, graph, elements, folding,
+                      bonding.orders(structure, bond_rules)
+                      if graph.bonds else np.zeros(0))
+
+    positions = np.asarray(model.positions, float).reshape(-1, 3)
+    world = positions[view.atoms]
+    first = np.array([a for a, _b, _o in view.bonds], int)
+    second = np.array([b for _a, b, _o in view.bonds], int)
+    angstrom = sketch.bond_scale(world[first],
+                                 0.5 * (world[first] + world[second]))
+    scale = bond_length / angstrom           # points per Angstrom
+
+    page_xy, xyz = _place(world, projection, scale)
+    cell_a = _page_points(model.cell_starts, projection, scale,
+                          world, page_xy)
+    cell_b = _page_points(model.cell_ends, projection, scale,
+                          world, page_xy)
+    cell_z = (_depths(model.cell_starts, projection, scale, world),
+              _depths(model.cell_ends, projection, scale, world))
+
+    everything = [page_xy, cell_a, cell_b]
+    points = np.vstack([p for p in everything if len(p)] or
+                       [np.zeros((1, 2))])
+    shift = MARGIN - points.min(axis=0)
+    page_xy, cell_a, cell_b = (p + shift for p in everything)
+    xyz[:, :2] += shift
+    width, height = points.max(axis=0) - points.min(axis=0) + 2 * MARGIN
+
+    p1_atoms = np.asarray(model.atom_index, int)[view.atoms]
+    fragments = _components(len(view.atoms), view.bonds)
+    degree = np.bincount(
+        np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
+        minlength=len(view.atoms))
+    charges, partial = _charges(structure, p1_atoms)
+
+    out = _Writer()
+    out.line('<?xml version="1.0" encoding="UTF-8"?>')
+    out.line('<!DOCTYPE CDXML SYSTEM '
+             '"http://www.cambridgesoft.com/xml/cdxml.dtd">')
+    out.line(f'<CDXML CreationProgram="Crystal Builder" '
+             f'BoundingBox="{_box(0, 0, width, height)}" '
+             f'BondLength="{_num(bond_length)}" '
+             f'LabelFont="{_FONT_ID}" LabelSize="{_num(LABEL_SIZE)}" '
+             f'LabelFace="{_FORMULA_FACE}">')
+    out.line('<colortable>')
+    out.line('<color r="1" g="1" b="1"/>')
+    out.line('<color r="0" g="0" b="0"/>')
+    out.line('</colortable>')
+    out.line('<fonttable>')
+    out.line(f'<font id="{_FONT_ID}" charset="iso-8859-1" '
+             'name="Arial"/>')
+    out.line('</fonttable>')
+    out.line(f'<page id="{out.next_id()}" '
+             f'BoundingBox="{_box(0, 0, width, height)}">')
+    # The cell first, so ChemDraw puts it behind the molecules.
+    for a, b, za, zb in zip(cell_a, cell_b, *cell_z, strict=True):
+        out.line(f'<graphic id="{out.next_id()}" GraphicType="Line" '
+                 f'BoundingBox="{_box(*a, *b)}" '
+                 f'Tail3D="{_num(a[0])} {_num(a[1])} {_num(za)}" '
+                 f'Head3D="{_num(b[0])} {_num(b[1])} {_num(zb)}"/>')
+    for members, bonds in fragments:
+        ids = {}
+        corner = page_xy[members]
+        out.line(f'<fragment id="{out.next_id()}" BoundingBox="'
+                 f'{_box(*corner.min(axis=0), *corner.max(axis=0))}">')
+        for k in members:
+            ids[k] = out.next_id()
+            atom = int(p1_atoms[k])
+            out.line(_node(ids[k], page_xy[k], xyz[k], elements[atom],
+                           _text(folding, elements, atom,
+                                 int(degree[k])),
+                           int(folding.hydrogens[atom]),
+                           charges[k]))
+        for a, b, order in bonds:
+            out.line(f'<b id="{out.next_id()}" B="{ids[a]}" '
+                     f'E="{ids[b]}" Order="{_order(order)}"/>')
+        out.line('</fragment>')
+    out.line('</page>')
+    out.line('</CDXML>')
+
+    summary = Summary(
+        atoms=len(view.atoms), bonds=len(view.bonds),
+        fragments=len(fragments), cell_lines=len(cell_a),
+        folded_hydrogens=view.folded, dropped_bonds=view.dropped,
+        markers=view.markers,
+        hidden=int(np.count_nonzero(hidden)) if hidden is not None
+        else 0,
+        partial_charges=partial, left_out=_left_out(model))
+    return out.text(), summary
+
+
+def structure_elements(structure) -> tuple:
+    """One symbol per atom of the P1 cell."""
+    from xtal.core import p1
+    return tuple(p1.expand(structure).elements)
+
+
+def _chemistry(model, graph, elements, folding, orders) -> _View:
+    """Which drawn atoms and bonds are chemistry, and which are not.
+
+    The scene draws each bond as two halves, adjacent, and a bond that
+    leaves the picture as one half on its own (a stub) after them; a
+    half names its atom only by where it starts, so that is how it is
+    found again.
+    """
+    atom_index = np.asarray(model.atom_index, int)
+    n = len(atom_index)
+    marker = np.array([el.is_dummy(elements[a]) for a in atom_index],
+                      bool)
+    folded = np.array([bool(folding.hidden[a]) for a in atom_index],
+                      bool)
+    kept = ~(marker | folded)
+    node_of = np.full(n, -1, int)
+    node_of[kept] = np.arange(int(kept.sum()))
+
+    order_of = {b.key(): float(orders[k]) if k < len(orders) else 1.0
+                for k, b in enumerate(graph.bonds)}
+    starts = np.asarray(model.bond_starts, float).reshape(-1, 3)
+    mids = np.asarray(model.bond_ends, float).reshape(-1, 3)
+    keys = np.asarray(model.bond_keys, int).reshape(-1, 5)
+    owner = _owners(np.asarray(model.positions, float).reshape(-1, 3),
+                    starts)
+
+    bonds, dropped = [], 0
+    k = 0
+    while k < len(starts):
+        whole = (k + 1 < len(starts)
+                 and (keys[k] == keys[k + 1]).all()
+                 and np.allclose(mids[k], mids[k + 1], atol=_SAME_POINT)
+                 and owner[k] != owner[k + 1])
+        a = owner[k]
+        b = owner[k + 1] if whole else -1
+        k += 2 if whole else 1
+        if a < 0 or not kept[a]:
+            continue                # a marker's, a folded H's, or none
+        if not whole:
+            near = int(atom_index[a])
+            far = int(keys[k - 1][1] if keys[k - 1][0] == near
+                      else keys[k - 1][0])
+            # A folded hydrogen is in the label, and a marker is
+            # counted as one; neither is a bond leaving the view.
+            if not (folding.hidden[far] or el.is_dummy(elements[far])):
+                dropped += 1
+            continue
+        if b < 0 or not kept[b]:
+            continue
+        key = keys[k - 2]
+        order = order_of.get(
+            (int(key[0]), int(key[1]), tuple(int(v) for v in key[2:])),
+            1.0)
+        bonds.append((int(node_of[a]), int(node_of[b]), order))
+
+    atoms = np.flatnonzero(kept)
+    return _View(atoms=atoms, bonds=bonds, dropped=dropped,
+                 markers=int(marker.sum()),
+                 folded=int(sum(int(folding.hydrogens[atom_index[i]])
+                                for i in atoms)))
+
+
+def _owners(positions, starts) -> np.ndarray:
+    """The drawn atom each half-bond starts at, -1 where none does."""
+    if not len(starts) or not len(positions):
+        return np.full(len(starts), -1, int)
+    from scipy.spatial import cKDTree
+    distance, index = cKDTree(positions).query(starts)
+    return np.where(distance < _SAME_POINT, index, -1)
+
+
+def _components(n, bonds) -> list:
+    """``(members, bonds)`` per connected component, in node order."""
+    parent = list(range(n))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for a, b, _order in bonds:
+        parent[root(a)] = root(b)
+    groups: dict = {}
+    for i in range(n):
+        groups.setdefault(root(i), ([], []))[0].append(i)
+    for bond in bonds:
+        groups[root(bond[0])][1].append(bond)
+    return [(np.array(m, int), b) for m, b in groups.values()]
+
+
+def _text(folding, elements, atom, degree) -> str:
+    """The atom's label in this view.  A carbon left implicit is
+    where lines meet, so one whose every bond left the view is written
+    out, or ChemDraw would show it as methane."""
+    text = folding.text[atom]
+    if text or degree or elements[atom] != "C":
+        return text
+    n_h = int(folding.hydrogens[atom])
+    return "C" + ("" if not n_h else "H" if n_h == 1 else f"H{n_h}")
+
+
+def _charges(structure, p1_atoms) -> tuple[list, int]:
+    """A formal charge per written atom, or None; and how many sites
+    carry a computed one, which is not written."""
+    from xtal.core import p1
+    site = p1.expand(structure).site_idx
+    out, partial = [], set()
+    for atom in p1_atoms:
+        s = int(site[atom])
+        charge = structure.sites[s].charge
+        if charge is None:
+            out.append(None)
+        elif abs(charge - round(charge)) > 1e-6:
+            out.append(None)
+            partial.add(s)
+        else:
+            out.append(int(round(charge)) or None)
+    return out, len(partial)
+
+
+def _left_out(model) -> tuple:
+    said = []
+    for name, present in (
+            ("net edges", model.n_topology_edges),
+            ("polyhedra", model.n_polyhedron_faces),
+            ("ring faces", model.n_ring_faces),
+            ("pores", model.n_pore_spheres + model.n_pore_edges
+             + model.n_pore_surface_faces),
+            ("planes", model.n_plane_faces),
+            ("occupancy pies", model.n_pie_faces),
+            ("labels", len(model.labels)),
+            ("legend", len(model.legend))):
+        if present:
+            said.append(name)
+    return tuple(said)
+
+
+# ----------------------------------------------------------------------
+#  WHERE IT GOES ON THE PAGE
+# ----------------------------------------------------------------------
+
+def _frame(projection):
+    """The camera's ``(right, up, towards)`` in world space."""
+    right = np.asarray(projection.right, float)
+    right = right / np.linalg.norm(right)
+    if projection.direction is not None:
+        direction = np.asarray(projection.direction, float)
+    else:
+        # The depth row of a world-to-clip matrix is a positive
+        # multiple of the view direction, parallel or perspective.
+        direction = np.asarray(projection.matrix, float)[2, :3]
+    direction = direction / np.linalg.norm(direction)
+    up = np.cross(right, direction)
+    return right, up / np.linalg.norm(up), -direction
+
+
+def _points_per_pixel(projection, world, scale) -> float:
+    """Points per display pixel, so that a length at the middle of the
+    drawing is ``scale`` points to the Angstrom across the screen."""
+    centre = (world.mean(axis=0) if len(world) else np.zeros(3))
+    pixels = float(projection.radii_at(centre[None], np.ones(1))[0])
+    return scale / pixels if pixels > 1e-12 else scale
+
+
+def _place(world, projection, scale):
+    """``(p, xyz)`` per atom, in points, before the margin is added.
+
+    ``p`` is the projected point.  ``xyz`` is the atom in the camera's
+    frame -- x right, y down the page, z towards the viewer, which is
+    ChemDraft's depth -- at ``scale`` points to the Angstrom, placed so
+    that under a parallel camera its x and y are exactly ``p``: that
+    agreement is how ChemDraft knows the z is the same atom's depth.
+    """
+    if not len(world):
+        return np.zeros((0, 2)), np.zeros((0, 3))
+    ppp = _points_per_pixel(projection, world, scale)
+    xy, _depth = projection.to_display(world)
+    page = xy * ppp
+    xyz = _camera(world, projection, scale)
+    centre = world.mean(axis=0)
+    here = projection.to_display(centre[None])[0][0] * ppp
+    there = _camera(centre[None], projection, scale)[0]
+    xyz[:, :2] += here - there[:2]
+    xyz[:, 2] -= there[2]
+    return page, xyz
+
+
+def _camera(points, projection, scale) -> np.ndarray:
+    right, up, towards = _frame(projection)
+    points = np.asarray(points, float).reshape(-1, 3)
+    return scale * np.column_stack(
+        [points @ right, -(points @ up), points @ towards])
+
+
+def _page_points(points, projection, scale, world, page_xy):
+    points = np.asarray(points, float).reshape(-1, 3)
+    if not len(points):
+        return np.zeros((0, 2))
+    anchor = world if len(world) else points
+    xy, _depth = projection.to_display(points)
+    return xy * _points_per_pixel(projection, anchor, scale)
+
+
+def _depths(points, projection, scale, world):
+    points = np.asarray(points, float).reshape(-1, 3)
+    if not len(points):
+        return np.zeros(0)
+    centre = (world if len(world) else points).mean(axis=0)
+    return (_camera(points, projection, scale)[:, 2]
+            - _camera(centre[None], projection, scale)[0, 2])
+
+
+# ----------------------------------------------------------------------
+#  CDXML
+# ----------------------------------------------------------------------
+
+class _Writer:
+    def __init__(self):
+        self._lines: list = []
+        self._id = 0
+
+    def next_id(self) -> int:
+        self._id += 1
+        return self._id
+
+    def line(self, text: str) -> None:
+        self._lines.append(text)
+
+    def text(self) -> str:
+        return "\n".join(self._lines) + "\n"
+
+
+def _num(value) -> str:
+    text = f"{float(value):.4f}".rstrip("0").rstrip(".")
+    return "0" if text in ("-0", "") else text
+
+
+def _box(x0, y0, x1, y1) -> str:
+    return " ".join(_num(v) for v in (x0, y0, x1, y1))
+
+
+def _order(order: float) -> str:
+    """A CDXML ``Order``: whole or half, never below a half bond."""
+    halves = max(1, int(round(2 * float(order))))
+    return str(halves // 2) if halves % 2 == 0 else f"{halves / 2:g}"
+
+
+def _node(node_id, p, xyz, symbol, text, n_h, charge) -> str:
+    attrs = [f'id="{node_id}"', f'p="{_num(p[0])} {_num(p[1])}"',
+             f'xyz="{_num(xyz[0])} {_num(xyz[1])} {_num(xyz[2])}"']
+    if symbol != "C":
+        attrs.append(f'Element="{el.element(symbol).z}"')
+    if charge:
+        attrs.append(f'Charge="{charge}"')
+    if not text:
+        return f'<n {" ".join(attrs)}/>'
+    # A label states its hydrogens, so the formula ChemDraw counts is
+    # the one the graph says and not one it guesses from valence.
+    if symbol != "H":
+        attrs.append(f'NumHydrogens="{n_h}"')
+    return (f'<n {" ".join(attrs)}>{_label(p, text, symbol)}</n>')
+
+
+def _label(p, text, symbol) -> str:
+    """The label's text, set as ChemDraw sets one: the element's own
+    letters over the atom, the hydrogens trailing off to one side."""
+    height = sketch.CAP_HEIGHT * LABEL_SIZE
+    own = sketch.text_width(symbol, height)
+    total = sketch.text_width(text, height)
+    if text.startswith(symbol):
+        left, justify = own / 2, "Left"
+    elif text.endswith(symbol):
+        left, justify = total - own / 2, "Right"
+    else:
+        left, justify = total / 2, "Center"
+    corner = (p[0] - left, p[1] + height / 2)
+    return (f'<t p="{_num(corner[0])} {_num(corner[1])}" '
+            f'LabelJustification="{justify}">'
+            f'<s font="{_FONT_ID}" size="{_num(LABEL_SIZE)}" '
+            f'face="{_FORMULA_FACE}">{escape(text)}</s></t>')
+
+
+__all__ = ["ACS_BOND_LENGTH", "Summary", "cdxml_string", "summarise",
+           "write"]

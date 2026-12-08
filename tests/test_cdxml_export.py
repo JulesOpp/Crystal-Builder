@@ -1,0 +1,351 @@
+"""The view as CDXML: what ChemDraw is handed when it is asked for the
+picture on screen as chemistry.
+
+Built headless, through :func:`xtal.view.builder.build_scene` and
+:func:`xtal.view.projection.projection_from`, exactly as the CLI will
+build one.  What is checked is what a chemist opening the file would
+notice first: an atom too many or too few, a hydrogen drawn as a
+vertex, a bond running off into nothing, the wrong bond length, a
+marker or a net edge passed off as chemistry.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import numpy as np
+import pytest
+from scipy.spatial.distance import pdist
+
+from xtal import Lattice, Structure
+from xtal.core import p1
+from xtal.core.structure import TOPOLOGY, Bond
+from xtal.io import cdxml
+from xtal.io.cif_reader import read_cif
+from xtal.view.builder import build_scene
+from xtal.view.projection import projection_from
+from xtal.view.settings import ViewSettings
+
+ROOT = Path(__file__).resolve().parent.parent
+MOF5 = ROOT / "resources" / "samples" / "MOF-5.cif"
+
+
+def view(structure, direction=(0, 0, -1), up=(0, 1, 0), *,
+         parallel=True, hidden=None, **settings):
+    """``(model, projection, root, summary)`` for one camera."""
+    model = build_scene(structure, ViewSettings(**settings),
+                        view_direction=direction, hidden=hidden)
+    lo, hi = model.bounds()
+    projection = projection_from(direction, up, parallel, (800, 800),
+                                 (lo[0], hi[0], lo[1], hi[1],
+                                  lo[2], hi[2]))
+    text = cdxml.cdxml_string(model, projection, structure)
+    summary = cdxml.summarise(model, projection, structure,
+                              hidden=hidden)
+    return model, projection, ET.fromstring(_body(text)), summary
+
+
+def _body(text):
+    # ElementTree will not take the DOCTYPE's external DTD on faith.
+    return text.split("?>", 1)[1].split(">", 1)[1]
+
+
+def nodes(root):
+    return root.findall(".//n")
+
+
+def bonds(root):
+    return root.findall(".//b")
+
+
+def label(node):
+    s = node.find("t/s")
+    return None if s is None else s.text
+
+
+def a_box(elements, cart, a=14.0):
+    lattice = Lattice.cubic(a)
+    frac = np.asarray(cart, float) / a + 0.5
+    return Structure.from_arrays(lattice, elements, frac,
+                                 space_group="P1")
+
+
+def benzene():
+    ring = [(1.39 * np.cos(t), 1.39 * np.sin(t), 0.0)
+            for t in np.radians(np.arange(0, 360, 60))]
+    hydrogens = [(2.47 * x / 1.39, 2.47 * y / 1.39, 0.0)
+                 for x, y, _z in ring]
+    return a_box(["C"] * 6 + ["H"] * 6, ring + hydrogens)
+
+
+def methylamine():
+    return a_box(
+        ["C", "N", "H", "H", "H", "H", "H"],
+        [(0, 0, 0), (1.47, 0, 0),
+         (-0.36, 1.03, 0), (-0.36, -0.51, 0.89), (-0.36, -0.51, -0.89),
+         (1.81, -0.47, 0.82), (1.81, -0.47, -0.82)])
+
+
+def dry_ice():
+    return Structure.from_arrays(
+        Lattice.cubic(5.624), ["C", "O"],
+        [[0.0, 0.0, 0.0], [0.118, 0.118, 0.118]], space_group="Pa-3")
+
+
+def a_framework_with_a_net(a=8.0):
+    """Zn nodes joined by O-C-O linkers, a net from node to node, and
+    a marker at the middle of the cell."""
+    elements, frac = ["Zn"], [[0.0, 0.0, 0.0]]
+    for axis in range(3):
+        for t in (0.25, 0.5, 0.75):
+            point = [0.0, 0.0, 0.0]
+            point[axis] = t
+            elements.append("C" if t == 0.5 else "O")
+            frac.append(point)
+    elements.append("X")
+    frac.append([0.5, 0.5, 0.5])
+    structure = Structure.from_arrays(Lattice.cubic(a), elements, frac,
+                                      space_group="P1")
+    for image in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+        structure.bonds.append(Bond(0, 0, image, kind=TOPOLOGY))
+    structure.touch()
+    return structure
+
+
+@pytest.fixture(scope="module")
+def mof5():
+    return read_cif(MOF5)
+
+
+def _bond_ends(root):
+    """(xyz of B, xyz of E) for every bond, as arrays."""
+    where = {n.get("id"): np.array(n.get("xyz").split(), float)
+             for n in nodes(root)}
+    b = bonds(root)
+    return (np.array([where[x.get("B")] for x in b]),
+            np.array([where[x.get("E")] for x in b]))
+
+
+# ----------------------------------------------------------------------
+
+def test_a_cdxml_view_parses_and_has_one_node_per_drawn_heavy_atom(
+        mof5):
+    """MOF-5 down c.  An atom missing is chemistry lost; one too many
+    is a vertex ChemDraw counts into the formula."""
+    model, _projection, root, summary = view(mof5)
+    elements = p1.expand(mof5).elements
+    assert root.tag == "CDXML"
+    assert root.find("colortable") is not None
+    page = root.find("page")
+    assert page is not None
+    heavy = sum(elements[k] != "H" for k in model.atom_index)
+    assert len(nodes(root)) == heavy == summary.atoms
+    assert summary.folded_hydrogens == model.n_atoms - heavy > 0
+    assert len(bonds(root)) == summary.bonds > 0
+    # Every bond joins two nodes of its own fragment.
+    for fragment in page.findall("fragment"):
+        ids = {n.get("id") for n in fragment.findall("n")}
+        for b in fragment.findall("b"):
+            assert b.get("B") in ids and b.get("E") in ids
+    # Carbon unlabelled, everything else named.
+    for n in nodes(root):
+        if n.get("Element") is None:
+            assert label(n) is None
+        else:
+            assert label(n) in ("O", "Zn")
+    # The cell, behind the molecules.
+    children = [c.tag for c in page]
+    assert children.count("graphic") == 12
+    assert children.index("fragment") > max(
+        k for k, tag in enumerate(children) if tag == "graphic")
+
+
+@pytest.mark.parametrize("style", ["ball_stick", "skeletal"])
+def test_hydrogens_on_carbon_are_folded_and_counted_not_drawn(style):
+    """A hydrogen on a carbon or a nitrogen is in the label (or left to
+    ChemDraw on a carbon), never a vertex of its own -- whichever style
+    was on screen, because the export is chemistry and not ink."""
+    _model, _projection, root, summary = view(
+        methylamine(), (1, 0.3, -1), (0, 0, 1), style=style)
+    assert [n.get("Element") for n in nodes(root)] == [None, "7"]
+    carbon, nitrogen = nodes(root)
+    assert label(carbon) is None
+    assert label(nitrogen) == "NH2"
+    assert nitrogen.get("NumHydrogens") == "2"
+    assert len(bonds(root)) == 1
+    assert summary.folded_hydrogens == 5
+    assert summary.dropped_bonds == 0
+
+
+def test_a_hydride_on_a_metal_stays_an_atom():
+    """A label cannot say Zn-H, so the hydrogen is drawn and bonded."""
+    _model, _projection, root, summary = view(
+        a_box(["Zn", "H"], [(0, 0, 0), (1.5, 0, 0)]))
+    assert sorted(n.get("Element") for n in nodes(root)) == ["1", "30"]
+    hydrogen = next(n for n in nodes(root) if n.get("Element") == "1")
+    assert label(hydrogen) == "H"
+    assert len(bonds(root)) == 1
+    assert summary.folded_hydrogens == 0
+
+
+def test_a_hidden_atom_is_not_in_the_view_export():
+    """The export is the view: an atom Show Only Selected hid is not in
+    it, and the summary says how many were hidden."""
+    hidden = np.zeros(12, bool)
+    hidden[0] = True
+    model, _projection, root, summary = view(benzene(), hidden=hidden)
+    assert len(nodes(root)) == 5
+    assert len(bonds(root)) == 4
+    assert summary.hidden == 1
+    assert "hidden" in summary.text
+
+
+def test_a_marker_and_a_net_edge_are_never_written():
+    model, _projection, root, summary = view(a_framework_with_a_net())
+    assert model.n_topology_edges > 0
+    assert all(n.get("Element") != "0" for n in nodes(root))
+    assert all(label(n) != "X" for n in nodes(root))
+    assert summary.markers == 1
+    assert "net edges" in summary.left_out
+    # The cell is the only line drawn.
+    assert len(root.findall(".//graphic")) == model.n_cell_lines
+
+
+def test_a_bond_leaving_the_view_is_dropped_and_counted():
+    """Half a bond is not a bond, and a node at the end of nothing
+    would be read as a radical; what left is counted instead."""
+    model, _projection, root, summary = view(dry_ice(), boundary="half")
+    whole = len(bonds(root))
+    assert summary.dropped_bonds > 0
+    assert model.n_bond_halves == 2 * whole + summary.dropped_bonds
+    assert "leaving the view" in summary.text
+    _model, _projection, root, complete = view(dry_ice(),
+                                               boundary="bonded")
+    assert complete.dropped_bonds == 0
+    assert len(bonds(root)) == 2 * len(nodes(root)) // 3
+
+
+def test_the_median_bond_is_fourteen_point_four_points(mof5):
+    """ChemDraw's ACS document style draws a 14.4 pt bond; a view at
+    another scale reads as a different drawing style."""
+    _model, _projection, root, _summary = view(mof5)
+    b, e = _bond_ends(root)
+    assert np.median(np.linalg.norm(e - b, axis=1)) == pytest.approx(
+        14.4, abs=1e-3)
+    _model, _projection, root, _summary = view(dry_ice(),
+                                               boundary="bonded")
+    b, e = _bond_ends(root)
+    assert np.median(np.linalg.norm(e - b, axis=1)) == pytest.approx(
+        14.4, abs=1e-3)
+
+
+def test_xyz_is_the_atoms_cartesian_position_at_the_page_scale():
+    """``xyz`` is the crystal, turned to the camera and scaled, and
+    under a parallel camera its x and y are the page's -- which is how
+    ChemDraft knows the z is that atom's depth."""
+    model, _projection, root, _summary = view(
+        dry_ice(), (-1, -0.7, -0.4), (0, 0, 1), boundary="bonded")
+    xyz = np.array([n.get("xyz").split() for n in nodes(root)], float)
+    p = np.array([n.get("p").split() for n in nodes(root)], float)
+    assert np.allclose(xyz[:, :2], p, atol=1e-3)
+    scale = 14.4 / np.median(np.linalg.norm(
+        model.bond_ends - model.bond_starts, axis=1) * 2)
+    assert np.allclose(np.sort(pdist(xyz)),
+                       np.sort(pdist(model.positions)) * scale,
+                       atol=1e-2)
+    # z is towards the viewer: the atom nearest the camera is largest.
+    direction = np.array((-1, -0.7, -0.4)) / np.linalg.norm(
+        (-1, -0.7, -0.4))
+    depth = -(np.asarray(model.positions, float) @ direction)
+    assert np.allclose(np.sort(xyz[:, 2] - xyz[:, 2].mean()),
+                       np.sort(depth - depth.mean()) * scale, atol=1e-2)
+
+
+def test_aromatic_bonds_are_order_one_point_five():
+    _model, _projection, root, _summary = view(benzene())
+    assert [b.get("Order") for b in bonds(root)] == ["1.5"] * 6
+
+
+def test_a_view_is_written_through_the_atomic_writer(tmp_path):
+    """A failed export must leave the last good file whole."""
+    structure = dry_ice()
+    model = build_scene(structure, ViewSettings(boundary="bonded"))
+    lo, hi = model.bounds()
+    projection = projection_from((0, 0, -1), (0, 1, 0), True, (400, 400),
+                                 (lo[0], hi[0], lo[1], hi[1],
+                                  lo[2], hi[2]))
+    path = tmp_path / "dry_ice.cdxml"
+    summary = cdxml.write(model, projection, structure, path)
+    assert summary.atoms == model.n_atoms == 42
+    assert path.read_text() == cdxml.cdxml_string(model, projection,
+                                                  structure)
+    assert [p.name for p in tmp_path.iterdir()] == ["dry_ice.cdxml"]
+
+
+# ----------------------------------------------------------------------
+
+#: What ChemDraft says of *every* CDXML it did not write itself, and
+#: of every Order="1.5" it keeps as aromatic: notices, not losses.
+_NOTICES = {"cdxml.external_subset_imported",
+            "cdxml.structure_string_not_derived",
+            "cdxml.aromatic_bond_import_approximation"}
+
+_READER = """
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+const [checkout, file] = process.argv.slice(2);
+const mod = await import(pathToFileURL(
+  `${checkout}/packages/cdx-compat/src/index.ts`).href);
+const result = mod.openChemDraftPayload(readFileSync(file, "utf8"),
+                                        "CDXML");
+let atoms = 0, bonds = 0, graphics = 0;
+for (const page of result.document?.pages ?? []) {
+  for (const object of page.objects ?? []) {
+    if (object.type === "molecule") {
+      atoms += object.atoms?.length ?? 0;
+      bonds += object.bonds?.length ?? 0;
+    } else graphics += 1;
+  }
+}
+console.log(JSON.stringify({ atoms, bonds, graphics,
+  warnings: result.warnings.map(w => [w.code, w.message]) }));
+"""
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("which", ["dry_ice", "mof5"])
+def test_chemdraft_reads_the_cdxml(which, tmp_path, request):
+    """ChemDraft's own CDXML reader over the file: every atom and bond
+    arrives, the cell comes in as lines, and nothing is reported lost."""
+    checkout = os.environ.get("XTAL_CHEMDRAFT_CHECKOUT")
+    if not checkout or not Path(checkout, "packages",
+                                "cdx-compat").is_dir():
+        pytest.skip("XTAL_CHEMDRAFT_CHECKOUT names no ChemDraft checkout")
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("no node to run ChemDraft's reader")
+    structure = (dry_ice() if which == "dry_ice"
+                 else request.getfixturevalue("mof5"))
+    model = build_scene(structure, ViewSettings(boundary="bonded"),
+                        view_direction=(0, 0, -1))
+    lo, hi = model.bounds()
+    projection = projection_from((0, 0, -1), (0, 1, 0), True, (800, 800),
+                                 (lo[0], hi[0], lo[1], hi[1],
+                                  lo[2], hi[2]))
+    path = tmp_path / f"{which}.cdxml"
+    summary = cdxml.write(model, projection, structure, path)
+    script = tmp_path / "read.mjs"
+    script.write_text(_READER)
+    done = subprocess.run(
+        [node, "--import", "tsx", str(script), checkout, str(path)],
+        cwd=checkout, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    read = json.loads(done.stdout.strip().splitlines()[-1])
+    assert read["atoms"] == summary.atoms
+    assert read["bonds"] == summary.bonds
+    assert read["graphics"] == summary.cell_lines
+    lost = [w for w in read["warnings"] if w[0] not in _NOTICES]
+    assert lost == []
