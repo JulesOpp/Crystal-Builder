@@ -446,3 +446,173 @@ def test_every_style_writes_attributes_chemdraw_reads(dry_ice, name):
                             cdxml.DrawOptions(cdxml.STYLES[name])))
     written = set(re.findall(r'(\w+)="', header))
     assert written <= _DOCUMENT_ATTRIBUTES
+
+
+# -- Depth cue and colour --------------------------------------------
+
+_CUE = (0.0, 1.0, 1.0)
+
+
+def _colours(root):
+    """``{index: (r, g, b)}`` in 0-1, as ChemDraw numbers its table."""
+    table = root.find("colortable")
+    return {k + 2: tuple(float(c.get(x)) for x in "rgb")
+            for k, c in enumerate(table.findall("color"))}
+
+
+def _rgb(element, colours):
+    index = element.get("color")
+    return (0.0, 0.0, 0.0) if index is None else colours[int(index)]
+
+
+def _camera_view(structure, direction, options, style="ball_stick",
+                 **settings):
+    model = build_scene(structure, ViewSettings(style=style, **settings),
+                        view_direction=direction)
+    lo, hi = model.bounds()
+    projection = projection_from(direction, (0, 1, 0), True, (800, 800),
+                                 (lo[0], hi[0], lo[1], hi[1],
+                                  lo[2], hi[2]))
+    text = cdxml.cdxml_string(model, projection, structure,
+                              options=options)
+    return model, projection, ET.fromstring(_body(text))
+
+
+def test_the_depth_cue_greys_the_back_of_the_drawing_and_not_the_front(
+        dry_ice):
+    """Dry ice down c: the bond nearest the viewer is ink and the
+    farthest is the cue's full grey.  Reversed, the back of the
+    drawing would come forward."""
+    _model, _p, root = _camera_view(
+        dry_ice, (0, 0, -1), cdxml.DrawOptions(depth_cue=_CUE))
+    colours = _colours(root)
+    b, e = _bond_ends(root)
+    depth = 0.5 * (b[:, 2] + e[:, 2])       # towards the viewer
+    grey = np.array([_rgb(x, colours)[0] for x in bonds(root)])
+    # The fade starts at the front atom's surface, so the front bond's
+    # middle is a step or so in; the back one is all but paper.
+    assert grey[np.argmax(depth)] < 0.15
+    assert grey[np.argmin(depth)] > 0.8
+    assert np.corrcoef(depth, grey)[0, 1] < -0.8
+    # Without the cue an ACS drawing is ink throughout.
+    _model, _p, plain = _camera_view(dry_ice, (0, 0, -1),
+                                     cdxml.DrawOptions())
+    assert all(x.get("color") is None for x in bonds(plain))
+    assert len(plain.find("colortable")) == 2
+
+
+@pytest.mark.parametrize("cue", [None, (0.3, 1.0, 0.7)])
+def test_the_fade_is_the_windows_own(mof5, cue):
+    """Each atom is as grey as :func:`sketch.fade` makes it on screen,
+    to the rounding of :data:`cdxml.DEPTH_LEVELS`.  Two arithmetics
+    would draw two pictures -- and with the cue off, the Skeletal
+    style still greys the back, as the window does."""
+    from scipy.spatial import cKDTree
+
+    from xtal.view import sketch
+    direction = np.array([0.3, 0.4, -1.0])
+    model, _p, root = _camera_view(
+        mof5, tuple(direction),
+        cdxml.DrawOptions(cdxml.SKELETAL, depth_cue=cue),
+        style="skeletal")
+    colours = _colours(root)
+    # Each node to its drawn atom: ``xyz`` is the atom in the camera's
+    # frame, centred on the written atoms and scaled to the page.
+    elements = cdxml.structure_elements(mof5)
+    drawn = np.array([elements[a] not in ("H", "X")
+                      for a in model.atom_index])
+    world = np.asarray(model.positions, float)[drawn]
+    unit = direction / np.linalg.norm(direction)
+    right = np.cross(unit, (0, 1, 0))
+    right /= np.linalg.norm(right)
+    up = np.cross(right, unit)
+    camera = np.column_stack([world @ right, -(world @ up),
+                              -(world @ unit)])
+    camera -= camera.mean(axis=0)
+    xyz = np.array([n.get("xyz").split() for n in nodes(root)], float)
+    xyz -= xyz.mean(axis=0)
+    assert len(xyz) == len(camera)
+    scale = np.linalg.norm(xyz) / np.linalg.norm(camera)
+    distance, which = cKDTree(scale * camera).query(xyz)
+    assert distance.max() < 1e-2
+    expected = sketch.fade(model.positions, model.radii, world,
+                           np.zeros(3), unit, cue)[which]
+    grey = np.array([_rgb(n, colours)[0] for n in nodes(root)])
+    assert np.abs(grey - expected).max() <= (
+        0.5 / (cdxml.DEPTH_LEVELS - 1) + 0.005)
+    assert grey.max() > 0.3
+
+
+def _is_ink(rgb):
+    return rgb[0] == rgb[1] == rgb[2]
+
+
+def test_colour_by_element_colours_labels_and_leaves_bonds_ink(mof5):
+    """ChemDraw's own convention, and the one asked for: an oxygen's
+    and a zinc's letters in their colours, every bond and every carbon
+    black or the cue's grey.  A coloured bond would be half the wrong
+    colour, since ChemDraw cannot split one."""
+    from xtal.core import elements as el
+    _model, _p, root = _camera_view(
+        mof5, (0.3, 0.4, -1.0),
+        cdxml.DrawOptions(color_by_element=True))
+    colours = _colours(root)
+    assert all(x.get("color") is None for x in bonds(root))
+    by_element = {}
+    for n in nodes(root):
+        symbol = el.symbol_from_z(int(n.get("Element", 6)))
+        by_element.setdefault(symbol, set()).add(_rgb(n, colours))
+        s = n.find("t/s")
+        if s is not None:
+            assert s.get("color") == n.get("color")
+    assert by_element["C"] == {(0.0, 0.0, 0.0)}
+    for symbol in ("O", "Zn"):
+        r, g, b = el.color(symbol)
+        assert by_element[symbol] == {
+            tuple(float(cdxml._num(v / 255)) for v in (r, g, b))}
+    # With the cue on, a label is its colour faded by its depth, and
+    # a bond still the ink's grey.
+    _model, _p, cued = _camera_view(
+        mof5, (0.3, 0.4, -1.0),
+        cdxml.DrawOptions(depth_cue=_CUE, color_by_element=True))
+    colours = _colours(cued)
+    assert all(_is_ink(_rgb(x, colours)) for x in bonds(cued))
+    oxygens = {_rgb(n, colours) for n in nodes(cued)
+               if n.get("Element") == "8"}
+    assert len(oxygens) > 2
+    assert all(r == 1.0 for r, _g, _b in oxygens)
+
+
+def test_a_hand_chosen_element_colour_is_the_one_written(mof5):
+    """A colour set in the Style panel is ``ViewSettings.color_for``'s
+    answer, and the export must write that one and not the palette's
+    -- a page that disagrees with the window was not chosen by anyone.
+    """
+    settings = ViewSettings(element_colors={"O": (0, 128, 0)})
+    colors = {e: settings.color_for(e)
+              for e in set(cdxml.structure_elements(mof5))}
+    _model, _p, root = _camera_view(
+        mof5, (0.3, 0.4, -1.0),
+        cdxml.DrawOptions(color_by_element=True, element_colors=colors))
+    colours = _colours(root)
+    oxygens = {_rgb(n, colours) for n in nodes(root)
+               if n.get("Element") == "8"}
+    assert oxygens == {(0.0, float(cdxml._num(128 / 255)), 0.0)}
+
+
+def test_the_colour_table_stays_short_on_mfu4l():
+    """Hundreds of atoms at every depth: rounded to the cue's levels,
+    the table is at most the levels of grey and of each coloured
+    element, not a colour per atom -- ChemDraw lists every entry in
+    its colour menu."""
+    structure = read_cif(ROOT / "resources" / "samples" / "MFU4l.cif")
+    _model, _p, root = _camera_view(
+        structure, (0.3, 0.4, -1.0),
+        cdxml.DrawOptions(cdxml.SKELETAL, depth_cue=_CUE,
+                          color_by_element=True))
+    colours = _colours(root)
+    elements = {e for e in cdxml.structure_elements(structure)
+                if e not in ("C", "H")}
+    assert len(colours) <= 2 + cdxml.DEPTH_LEVELS * (1 + len(elements))
+    greys = [c for c in colours.values() if _is_ink(c)]
+    assert len(greys) <= cdxml.DEPTH_LEVELS + 1     # and the white

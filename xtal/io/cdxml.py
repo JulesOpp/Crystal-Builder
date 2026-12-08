@@ -25,6 +25,7 @@ here perceives: the labels and orders are read off the stored graph.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from xml.sax.saxutils import escape
 
@@ -33,6 +34,7 @@ import numpy as np
 from xtal.core import bonding
 from xtal.core import elements as el
 from xtal.io import atomic
+from xtal.view import scene as scene_model
 from xtal.view import sketch
 
 #: ChemDraw's ACS 1996 bond length, in points.
@@ -46,6 +48,11 @@ _SAME_POINT = 1e-3
 #: CDXML's ``face`` for a formula: digits are set as subscripts.
 _FORMULA_FACE = 96
 _FONT_ID = 3
+#: How many greys a depth cue is rounded to, so that ChemDraw's colour
+#: menu lists a handful of greys and not one per atom.
+DEPTH_LEVELS = 16
+_INK = (0, 0, 0)
+_PAPER = (255, 255, 255)
 
 
 @dataclass(frozen=True)
@@ -119,6 +126,29 @@ class DrawOptions:
     file this module has always written."""
 
     style: DrawStyle = ACS
+    #: The depth cue's ``(start, end, strength)``, as the view's
+    #: :func:`xtal.view.sketch.model_cue` gives it, or ``None``.  The
+    #: Skeletal style greys the back of the drawing with it off as
+    #: well, as the window does (:data:`xtal.view.sketch.BACK_GREY`);
+    #: ACS fades only when it is set.
+    depth_cue: tuple[float, float, float] | None = None
+    #: Heteroatom labels in their element's colour, as ChemDraw's own
+    #: *Color by element* does; bonds and carbons stay ink.
+    color_by_element: bool = False
+    #: The colour of each element, ``ViewSettings.color_for``'s, so a
+    #: colour chosen by hand is the one written.  An element it does
+    #: not name takes the palette's.
+    element_colors: Mapping[str, tuple] | None = field(
+        default=None, hash=False)
+
+    @property
+    def fades(self) -> bool:
+        return self.depth_cue is not None or self.style is SKELETAL
+
+    def color_of(self, element: str) -> tuple[int, int, int]:
+        if self.element_colors and element in self.element_colors:
+            return tuple(int(v) for v in self.element_colors[element])
+        return tuple(int(v) for v in el.color(element))
 
 
 @dataclass(frozen=True)
@@ -226,7 +256,8 @@ class _View:
 
 def _document(model, projection, structure, *, bond_length,
               bond_rules, hidden, options) -> tuple[str, Summary]:
-    style = (options or DrawOptions()).style
+    options = options or DrawOptions()
+    style = options.style
     if bond_length is None:
         bond_length = style.bond_length
     elements = structure_elements(structure)
@@ -276,6 +307,20 @@ def _document(model, projection, structure, *, bond_length,
         minlength=len(view.atoms))
     charges, partial = _charges(structure, p1_atoms)
 
+    # How far towards the paper each thing is faded: an atom at its
+    # own position, a bond and a cell line at its middle, because
+    # ChemDraw gives a bond one colour.  The window's own fade, so the
+    # page is grey where the screen was.
+    paint = _Paint(options, model, projection)
+    atom_fade = paint.fade(world)
+    bond_fade = paint.fade(np.array(
+        [0.5 * (world[a] + world[b]) for a, b, _o in view.bonds]
+        ).reshape(-1, 3))
+    cell_fade = paint.fade(0.5 * (
+        np.asarray(model.cell_starts, float).reshape(-1, 3)
+        + np.asarray(model.cell_ends, float).reshape(-1, 3)))
+    bond_index = {(a, b): k for k, (a, b, _o) in enumerate(view.bonds)}
+
     out = _Writer()
     out.line('<?xml version="1.0" encoding="UTF-8"?>')
     out.line('<!DOCTYPE CDXML SYSTEM '
@@ -287,10 +332,7 @@ def _document(model, projection, structure, *, bond_length,
              + f'LabelFont="{_FONT_ID}" '
              f'LabelSize="{_num(style.label_size)}" '
              f'LabelFace="{_FORMULA_FACE}">')
-    out.line('<colortable>')
-    out.line('<color r="1" g="1" b="1"/>')
-    out.line('<color r="0" g="0" b="0"/>')
-    out.line('</colortable>')
+    table_at = out.reserve()
     out.line('<fonttable>')
     out.line(f'<font id="{_FONT_ID}" charset="iso-8859-1" '
              'name="Arial"/>')
@@ -298,11 +340,13 @@ def _document(model, projection, structure, *, bond_length,
     out.line(f'<page id="{out.next_id()}" '
              f'BoundingBox="{_box(0, 0, width, height)}">')
     # The cell first, so ChemDraw puts it behind the molecules.
-    for a, b, za, zb in zip(cell_a, cell_b, *cell_z, strict=True):
+    for a, b, za, zb, f in zip(cell_a, cell_b, *cell_z, cell_fade,
+                               strict=True):
         out.line(f'<graphic id="{out.next_id()}" GraphicType="Line" '
                  f'BoundingBox="{_box(*a, *b)}" '
                  f'Tail3D="{_num(a[0])} {_num(a[1])} {_num(za)}" '
-                 f'Head3D="{_num(b[0])} {_num(b[1])} {_num(zb)}"/>')
+                 f'Head3D="{_num(b[0])} {_num(b[1])} {_num(zb)}"'
+                 f'{paint.attribute(_INK, f)}/>')
     for members, bonds in fragments:
         ids = {}
         corner = page_xy[members]
@@ -311,17 +355,23 @@ def _document(model, projection, structure, *, bond_length,
         for k in members:
             ids[k] = out.next_id()
             atom = int(p1_atoms[k])
-            out.line(_node(ids[k], page_xy[k], xyz[k], elements[atom],
+            symbol = elements[atom]
+            out.line(_node(ids[k], page_xy[k], xyz[k], symbol,
                            _text(folding, elements, atom,
                                  int(degree[k])),
                            int(folding.hydrogens[atom]),
-                           charges[k], style.label_size))
+                           charges[k], style.label_size,
+                           paint.attribute(paint.label_color(symbol),
+                                           atom_fade[k])))
         for a, b, order in bonds:
+            fade = bond_fade[bond_index[(a, b)]]
             out.line(f'<b id="{out.next_id()}" B="{ids[a]}" '
-                     f'E="{ids[b]}" Order="{_order(order)}"/>')
+                     f'E="{ids[b]}" Order="{_order(order)}"'
+                     f'{paint.attribute(_INK, fade)}/>')
         out.line('</fragment>')
     out.line('</page>')
     out.line('</CDXML>')
+    out.fill(table_at, paint.table())
 
     summary = Summary(
         atoms=len(view.atoms), bonds=len(view.bonds),
@@ -332,6 +382,62 @@ def _document(model, projection, structure, *, bond_length,
         else 0,
         partial_charges=partial, left_out=_left_out(model))
     return out.text(), summary
+
+
+class _Paint:
+    """The colours a drawing is written in, and its colour table.
+
+    The table is built in first use, from index 2 -- ChemDraw's first
+    two entries are white and black, written before there was any
+    colour and kept so -- and ink at the front of the drawing is
+    written with no ``color`` at all, which is the file as it was.
+    """
+
+    def __init__(self, options: DrawOptions, model, projection):
+        self.options = options
+        self.colors: list = [_PAPER, _INK]
+        self._model = model
+        self._direction = -_frame(projection)[2]
+
+    def fade(self, points) -> np.ndarray:
+        """The fraction towards the paper at each point, rounded to
+        :data:`DEPTH_LEVELS`; zero where the drawing does not fade.
+
+        :func:`xtal.view.sketch.fade` with the eye at the origin, as
+        the SVG export asks it: a fade measures depth along the view
+        and is the same wherever along it the eye is put.
+        """
+        points = np.asarray(points, float).reshape(-1, 3)
+        if not self.options.fades or not len(points):
+            return np.zeros(len(points))
+        fraction = sketch.fade(self._model.positions, self._model.radii,
+                               points, np.zeros(3), self._direction,
+                               self.options.depth_cue)
+        steps = DEPTH_LEVELS - 1
+        return np.round(np.asarray(fraction, float) * steps) / steps
+
+    def label_color(self, symbol: str) -> tuple:
+        if (self.options.color_by_element
+                and symbol not in ("C", "H")):
+            return self.options.color_of(symbol)
+        return _INK
+
+    def attribute(self, color, fraction) -> str:
+        """`` color="N"`` for ``color`` faded by ``fraction``, or
+        nothing for unfaded ink."""
+        color = tuple(int(v) for v in scene_model.fade_towards(
+            color, _PAPER, float(fraction))[0])
+        if color == _INK:
+            return ""
+        if color not in self.colors:
+            self.colors.append(color)
+        return f' color="{self.colors.index(color) + 2}"'
+
+    def table(self) -> list:
+        return (['<colortable>']
+                + [f'<color r="{_num(r / 255)}" g="{_num(g / 255)}" '
+                   f'b="{_num(b / 255)}"/>' for r, g, b in self.colors]
+                + ['</colortable>'])
 
 
 def structure_elements(structure) -> tuple:
@@ -626,6 +732,14 @@ class _Writer:
     def line(self, text: str) -> None:
         self._lines.append(text)
 
+    def reserve(self) -> int:
+        """A place for lines only known once the rest is written."""
+        self._lines.append([])
+        return len(self._lines) - 1
+
+    def fill(self, at: int, lines: list) -> None:
+        self._lines[at] = "\n".join(lines)
+
     def text(self) -> str:
         return "\n".join(self._lines) + "\n"
 
@@ -646,7 +760,7 @@ def _order(order: float) -> str:
 
 
 def _node(node_id, p, xyz, symbol, text, n_h, charge,
-          size=LABEL_SIZE) -> str:
+          size=LABEL_SIZE, color="") -> str:
     attrs = [f'id="{node_id}"', f'p="{_num(p[0])} {_num(p[1])}"',
              f'xyz="{_num(xyz[0])} {_num(xyz[1])} {_num(xyz[2])}"']
     if symbol != "C":
@@ -654,15 +768,16 @@ def _node(node_id, p, xyz, symbol, text, n_h, charge,
     if charge:
         attrs.append(f'Charge="{charge}"')
     if not text:
-        return f'<n {" ".join(attrs)}/>'
+        return f'<n {" ".join(attrs)}{color}/>'
     # A label states its hydrogens, so the formula ChemDraw counts is
     # the one the graph says and not one it guesses from valence.
     if symbol != "H":
         attrs.append(f'NumHydrogens="{n_h}"')
-    return (f'<n {" ".join(attrs)}>{_label(p, text, symbol, size)}</n>')
+    return (f'<n {" ".join(attrs)}{color}>'
+            f'{_label(p, text, symbol, size, color)}</n>')
 
 
-def _label(p, text, symbol, size=LABEL_SIZE) -> str:
+def _label(p, text, symbol, size=LABEL_SIZE, color="") -> str:
     """The label's text, set as ChemDraw sets one: the element's own
     letters over the atom, the hydrogens trailing off to one side."""
     height = sketch.CAP_HEIGHT * size
@@ -678,8 +793,9 @@ def _label(p, text, symbol, size=LABEL_SIZE) -> str:
     return (f'<t p="{_num(corner[0])} {_num(corner[1])}" '
             f'LabelJustification="{justify}">'
             f'<s font="{_FONT_ID}" size="{_num(size)}" '
-            f'face="{_FORMULA_FACE}">{escape(text)}</s></t>')
+            f'face="{_FORMULA_FACE}"{color}>{escape(text)}</s></t>')
 
 
-__all__ = ["ACS", "ACS_BOND_LENGTH", "SKELETAL", "STYLES", "DrawOptions",
-           "DrawStyle", "Summary", "cdxml_string", "summarise", "write"]
+__all__ = ["ACS", "ACS_BOND_LENGTH", "DEPTH_LEVELS", "SKELETAL", "STYLES",
+           "DrawOptions", "DrawStyle", "Summary", "cdxml_string",
+           "summarise", "write"]
