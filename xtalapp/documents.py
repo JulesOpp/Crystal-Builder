@@ -774,13 +774,8 @@ class DocumentSet:
         if target is None:
             return
         from xtal.io import exchange
-        view = None
-        viewport = self.current_viewport()
-        # The stub viewport most widget tests inject has no camera.
-        if viewport is not None and hasattr(viewport, "camera_state"):
-            direction, up, parallel = viewport.camera_state()
-            view = exchange.view_of(document.structure.lattice,
-                                    direction, up, parallel)
+        from xtalapp.chemdraft import view_of
+        view = view_of(self.window, document)
         try:
             written = exchange.write_for_chemdraft(document.structure,
                                                    target, view=view)

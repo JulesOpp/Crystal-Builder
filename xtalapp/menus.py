@@ -175,6 +175,19 @@ def build_actions(window):
             "bond of the cell written out -- turned the way it is on "
             "screen, beside it in the workspace.  Markers and the net "
             "are left out")
+    add("send_chemdraft", "Send to C&hemDraft", window.send_chemdraft,
+        tip="Open the view in ChemDraft, as the CDXML Export Image "
+            "writes -- drawn as it is on screen -- saved in the "
+            "entry's chemdraft folder")
+    add("send_chemdraft_xyz", "Send .&xyz to ChemDraft",
+        window.send_chemdraft_xyz,
+        tip="Open the atoms in ChemDraft as an .xyz -- the selection, "
+            "or the cell -- each molecule made whole by its bonds and "
+            "the markers left out")
+    add("send_chemdraft_cif", "Send .ci&f to ChemDraft",
+        window.send_chemdraft_cif,
+        tip="Open the structure in ChemDraft as the CIF Export to "
+            "ChemDraft writes, turned the way it is on screen")
     add("export_stl", "Export as S&TL...", window.export_stl,
         tip="One unit cell with its bonds, as a mesh a 3D printer can "
             "take.  Blender does the meshing, so it has to be "
@@ -715,6 +728,7 @@ def build_menus(window):
     bar = window.menuBar()
 
     file_menu = submenu(bar, "&File")
+    file_menu.aboutToShow.connect(window._refresh_chemdraft)
     window.actions_.fill_menu(file_menu, ["new", "open"])
     # The three ways to open something, together.  Recent was below
     # Close, at the far end of a menu whose top is where somebody
@@ -726,7 +740,8 @@ def build_menus(window):
     window.actions_.fill_menu(file_menu, [
         None, "save", "save_as",
         None, "export", "export_net", "export_image",
-        "export_chemdraft", "export_stl",
+        "export_chemdraft", "send_chemdraft", "send_chemdraft_xyz",
+        "send_chemdraft_cif", "export_stl",
         "render_blender",
         None, "new_workspace", "open_workspace",
         None, "close_tab", "close_all_tabs"])

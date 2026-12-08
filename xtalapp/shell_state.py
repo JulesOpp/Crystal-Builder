@@ -418,6 +418,7 @@ class ShellRefresh:
              "close_tab", "close_all_tabs", "reset_view", "view_a",
              "view_b", "view_c", "view_hkl"],
             has_document)
+        self._refresh_chemdraft()
         self._update_history_actions()
         self.actions_.set_enabled(
             ["select_all", "select_none", "invert_selection",

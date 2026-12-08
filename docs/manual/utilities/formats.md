@@ -588,6 +588,35 @@ direction, its up and whether it was orthographic, as the
 `_xtal_view_*` tags, so ChemDraft opens the crystal turned the way it
 was on screen. The status bar says what was left out.
 
+### Sending to ChemDraft
+
+```{index} single: ChemDraft; Send to
+```
+
+Three entries under *File* write a file and open it in ChemDraft in
+one step. Each file goes into a `chemdraft` folder in the structure's
+workspace entry, so ChemDraft's *Send back* has a real place to
+return to.
+
+- **Send to ChemDraft** sends the view as CDXML, the same file
+  *Export Image…* writes as **ChemDraw (CDXML)** below. Any ChemDraft
+  opens it.
+- **Send .xyz to ChemDraft** sends the atoms as an `.xyz`: the
+  selection if there is one, otherwise the cell. Each molecule is
+  made whole by its bonds, a framework is written as cut from the
+  cell, and markers are left out. This is the cluster the ORCA input
+  writes.
+- **Send .cif to ChemDraft** sends the CIF for ChemDraft, with the
+  camera, as *Export to ChemDraft…* writes it.
+
+ChemDraft cannot yet read an `.xyz` or a `.cif`, so the last two
+entries stay greyed until a version that does is installed. Hover
+over a greyed entry to see why: ChemDraft was not found, it does not
+read that file yet, or the installed version is older than the one
+that does. ChemDraft is found in Applications (on Windows, under
+`AppData\Local\Programs`). For any other copy, such as one built
+from source, set its path in *Preferences ▸ Engines ▸ ChemDraft*.
+
 ## ChemDraw (CDXML)
 
 ```{index} single: ChemDraw; CDXML

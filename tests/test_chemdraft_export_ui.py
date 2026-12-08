@@ -127,3 +127,150 @@ def test_the_cdxml_export_writes_through_the_live_camera(dry_ice,
         assert fake.last_summary.atoms > 0
         written.append(path.read_text())
     assert written[0] != written[1]
+
+
+# -- File > Send to ChemDraft ------------------------------------------
+
+class _Drawing(_Camera):
+    """A viewport that writes its view as CDXML, as the real one does."""
+
+    def save_cdxml(self, path):
+        path.write_text("<CDXML/>")
+        self.last_summary = SimpleNamespace(text="12 atoms drawn")
+        return path
+
+
+@pytest.fixture
+def drawing(qtbot, tmp_path):
+    settings = AppSettings("CrystalBuilderTest", f"Send{tmp_path.name}")
+    settings.clear_window()
+    settings.last_directory = str(tmp_path)
+    win = MainWindow(viewport_factory=_Drawing, settings=settings)
+    qtbot.addWidget(win)
+    return win
+
+
+@pytest.fixture
+def installed(monkeypatch, tmp_path):
+    """ChemDraft 1.2.4 is found, and what it is asked to open is
+    recorded instead of opened."""
+    from xtal import chemdraft
+    opened = []
+    app = chemdraft.ChemDraft(tmp_path / "ChemDraft.app", "1.2.4")
+    monkeypatch.setattr(chemdraft, "find_chemdraft",
+                        lambda hint=None, system=None: app)
+    monkeypatch.setattr(chemdraft, "launch",
+                        lambda found, file, system=None:
+                        opened.append((found, file)))
+    return SimpleNamespace(app=app, opened=opened)
+
+
+def _open(window, structure, tmp_path):
+    source = tmp_path / "structure.cif"
+    write_cif(structure, source)
+    return window.open_path(source)
+
+
+def test_send_to_chemdraft_opens_the_cdxml_with_the_app(
+        drawing, installed, rutile, tmp_path):
+    """Written into the entry's chemdraft folder, where Send back has
+    somewhere real to point, and handed to that ChemDraft."""
+    document = _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    assert drawing.actions_["send_chemdraft"].isEnabled()
+
+    drawing.actions_["send_chemdraft"].trigger()
+
+    target = document.entry.path / "chemdraft" / "structure.cdxml"
+    assert target.read_text() == "<CDXML/>"
+    assert installed.opened == [(installed.app, target)]
+    assert "12 atoms drawn" in drawing.statusBar().currentMessage()
+
+
+@pytest.mark.parametrize("key", ["send_chemdraft_xyz",
+                                 "send_chemdraft_cif"])
+def test_a_gated_send_is_greyed_naming_why_while_the_gate_is_unnamed(
+        drawing, installed, rutile, tmp_path, key):
+    """Greyed and still there, saying it is ChemDraft that does not
+    read the file yet -- never hidden."""
+    _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    action = drawing.actions_[key]
+    assert not action.isEnabled()
+    assert "does not read" in action.toolTip()
+    assert action.statusTip() == action.toolTip()
+
+
+@pytest.mark.parametrize("key", ["send_chemdraft", "send_chemdraft_xyz",
+                                 "send_chemdraft_cif"])
+def test_every_send_is_greyed_naming_why_without_chemdraft(
+        drawing, monkeypatch, rutile, tmp_path, key):
+    from xtal import chemdraft
+    monkeypatch.setattr(chemdraft, "find_chemdraft",
+                        lambda hint=None, system=None: None)
+    _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    assert not drawing.actions_[key].isEnabled()
+    assert "not found" in drawing.actions_[key].toolTip()
+
+
+@pytest.mark.parametrize("constant", ["READS_XYZ", "READS_CIF"])
+def test_a_gated_send_is_greyed_naming_the_version_it_needs(
+        drawing, installed, monkeypatch, rutile, tmp_path, constant):
+    from xtal import chemdraft
+    monkeypatch.setattr(chemdraft, constant, "1.5")
+    _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    key = {"READS_XYZ": "send_chemdraft_xyz",
+           "READS_CIF": "send_chemdraft_cif"}[constant]
+    assert not drawing.actions_[key].isEnabled()
+    assert "from 1.5; this one is 1.2.4" in \
+        drawing.actions_[key].toolTip()
+
+
+def test_the_xyz_send_opens_the_cluster_once_chemdraft_reads_it(
+        drawing, installed, monkeypatch, dry_ice, tmp_path):
+    """Whole molecules, no marker, the file handed to ChemDraft."""
+    from xtal import chemdraft
+    monkeypatch.setattr(chemdraft, "READS_XYZ", "1.2.4")
+    dry_ice.add_site(Site("X", (0.25, 0.25, 0.25), label="X1"))
+    document = _open(drawing, dry_ice, tmp_path)
+    drawing._refresh_chemdraft()
+    assert drawing.actions_["send_chemdraft_xyz"].isEnabled()
+
+    drawing.actions_["send_chemdraft_xyz"].trigger()
+
+    target = document.entry.path / "chemdraft" / "structure.xyz"
+    assert installed.opened == [(installed.app, target)]
+    symbols = [line.split()[0]
+               for line in target.read_text().splitlines()[2:]]
+    assert set(symbols) == {"C", "O"}
+    assert "markers left out" in drawing.statusBar().currentMessage()
+
+
+def test_the_xyz_send_takes_the_selection_when_there_is_one(
+        drawing, installed, monkeypatch, dry_ice, tmp_path):
+    from xtal import chemdraft
+    monkeypatch.setattr(chemdraft, "READS_XYZ", "1.0")
+    document = _open(drawing, dry_ice, tmp_path)
+    document.select([0])
+    drawing._refresh_chemdraft()
+    drawing.actions_["send_chemdraft_xyz"].trigger()
+    target = document.entry.path / "chemdraft" / "structure.xyz"
+    assert target.read_text().splitlines()[0] == "1"
+
+
+def test_the_cif_send_opens_the_chemdraft_cif_with_the_camera(
+        drawing, installed, monkeypatch, rutile, tmp_path):
+    from xtal import chemdraft
+    monkeypatch.setattr(chemdraft, "READS_CIF", "1.2")
+    document = _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    assert drawing.actions_["send_chemdraft_cif"].isEnabled()
+
+    drawing.actions_["send_chemdraft_cif"].trigger()
+
+    target = document.entry.path / "chemdraft" / "structure.cif"
+    assert installed.opened == [(installed.app, target)]
+    assert "_xtal_cell_" in target.read_text()
+    assert "_xtal_view_" in target.read_text()

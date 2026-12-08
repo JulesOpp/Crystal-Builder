@@ -88,7 +88,7 @@ rather than something two files happen to produce.
 
 | # | Menu | What is in it |
 |---|---|---|
-| 1 | File | new/open/samples, save file, export, export to ChemDraft, export as STL, render in Blender, workspaces, close, close all, recent, preferences, quit |
+| 1 | File | new/open/samples, save file, export, export to ChemDraft, send to ChemDraft (CDXML; .xyz and .cif greyed until ChemDraft reads them), export as STL, render in Blender, workspaces, close, close all, recent, preferences, quit |
 | 2 | Edit | undo/redo, clipboard, delete, change element |
 | 3 | Select | all/none/invert, same element, by element, grow |
 | 4 | Structure | add atom/centroid/hydrogens/molecule, substitute hydrogens, fill pores, mark connection points, bonds, bond type, **and the six mouse modes** |
