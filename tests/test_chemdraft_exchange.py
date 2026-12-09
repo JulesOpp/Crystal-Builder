@@ -195,7 +195,7 @@ def test_convert_writes_the_chemdraft_format_when_named(
 def test_every_tag_the_writer_emits_is_in_the_spec(rutile):
     """Jeremiah codes against the spec, so a tag it does not name is a
     tag ChemDraft will never read."""
-    spec = SPEC.read_text()
+    spec = SPEC.read_text(encoding="utf-8")
     text = exchange_string(rutile, view=View((0, 0, -1), (0, 1, 0)))
     emitted = set(re.findall(r"^(_xtal_(?:cell|view|exchange)\w*)",
                              text, flags=re.M))
