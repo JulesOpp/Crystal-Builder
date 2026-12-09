@@ -111,13 +111,21 @@ def test_the_two_bodies_add_up_to_the_one_color_solid():
 
 def test_two_colors_mesh_exactly_as_they_did_with_two_fields():
     """The mesher went from two fields to one per color.  With two
-    colors it must place every vertex and wind every triangle exactly
-    as before: the arrays were recorded from the two-field code of
+    colors it must place every vertex and wind every triangle as
+    before: the arrays were recorded from the two-field code of
     2026-11-21, and a two-color print that changed under the refactor
-    would be a regression nobody asked for."""
+    would be a regression nobody asked for.
+
+    The triangles are compared exactly and the vertices to 1e-9 A:
+    the recording is macOS's, and a stick's distance goes through a
+    matrix product that OpenBLAS (Linux, Windows) rounds differently
+    in the last bits -- the vertex is the same, its last digit is not.
+    """
     _prims, bodies = _pair(voxel=0.1)
     recorded = np.load(RECORDED)
-    assert np.array_equal(bodies.vertices, recorded["vertices"])
+    assert bodies.vertices.shape == recorded["vertices"].shape
+    assert np.allclose(bodies.vertices, recorded["vertices"], rtol=0,
+                       atol=1e-9)
     assert np.array_equal(bodies.bodies[0], recorded["one"])
     assert np.array_equal(bodies.bodies[1], recorded["two"])
 
