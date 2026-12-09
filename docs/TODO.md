@@ -774,6 +774,12 @@ builds the top n of what the vote names (`synthesis.build`)
 - **Dimensionality**: CoRE MOF's `structure_dimension` is in the SI
   table only (1372 structures); the vote could say 2D or 3D for
   those.
+- **A thick layer stacked at 3.4 A**: a layer net is stacked at
+  `layers.DEFAULT_SPACING`, graphite's, whatever its node; a Zn
+  paddlewheel sheet is 2.9 A thick, so sql on N153 or N256 collides
+  and is listed, not opened. Stacking a synthesis build at the
+  sheet's thickness plus a contact gap would give it a geometry worth
+  opening; the MOF builder's own default is a separate question.
 - **How nodes are weighted**: MOFGen's four Zn4O-on-`pcu` syntheses
   (`docs/FROM_A_SYNTHESIS.md`, *From outside the table*) all put the
   single Zn node first and Zn4 third at best, because most Zn

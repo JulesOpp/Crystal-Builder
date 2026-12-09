@@ -1157,6 +1157,29 @@ def test_an_overlapping_build_says_so_as_a_warning(
 
 
 @needs_builder
+def test_a_block_bond_is_stored_between_the_atoms_the_block_bonded(
+        tmp_path, catalog):
+    """Jules's paddlewheel: sql on N153 stacked 3.4 A apart puts each
+    Zn 0.53 A from the Zn of the next sheet, and the build said
+    nothing.  The paddlewheel's own Zn-Zn bond, 2.9 A, was stored as
+    the nearest pair of the two atoms -- across the sheets -- so the
+    0.53 A contact read as a bond and no overlap was reported."""
+    from xtal.core import bonding, p1
+
+    outcome = build(BuildRequest.parse("sql", "0=N153", "E14"),
+                    tmp_path, catalog)
+    cell = p1.expand(outcome.structure)
+    zinc = [b.distance for b in bonding.graph(outcome.structure).bonds
+            if cell.elements[b.i] == cell.elements[b.j] == "Zn"]
+
+    assert zinc and min(zinc) > 2.0
+    assert outcome.overlaps
+    distance, first, second = outcome.overlaps[0]
+    assert distance < 0.6
+    assert first.startswith("Zn") and second.startswith("Zn")
+
+
+@needs_builder
 @pytest.mark.slow
 def test_a_clean_build_carries_the_same_bonds_perception_would(
         tmp_path, catalog):

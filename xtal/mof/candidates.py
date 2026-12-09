@@ -320,6 +320,9 @@ class Attempt:
     verdict: str = ""
     atoms: int = 0
     overlaps: int = 0
+    #: The closest overlapping pair, as the builder names it --
+    #: ``(0.53, "Zn12 (N153)", "Zn13 (N153)")`` -- or ``None``.
+    closest: tuple | None = None
     seconds: float = 0.0
     structure: object = field(default=None, repr=False)
 
@@ -329,7 +332,12 @@ class Attempt:
             return "did not build"
         if not self.confirmed:
             return "built, a different net"
-        return "built, overlapping atoms" if self.overlaps else "built"
+        if self.closest is not None:
+            distance, one, other = self.closest
+            return (f"built, not opened: {_atom(one)} {distance:.2f} A "
+                    f"from {_atom(other)}")
+        return "built, not opened: atoms overlap" if self.overlaps \
+            else "built"
 
 
 @dataclass
@@ -345,23 +353,26 @@ class Trial:
     @property
     def best(self) -> Attempt | None:
         """The highest-ranked build that is the net it was asked to
-        be with nothing overlapping; failing that, the highest-ranked
-        that is the net."""
+        be with nothing overlapping."""
         chosen = self.chosen(1)
         return chosen[0] if chosen else None
 
     def chosen(self, n: int) -> list[Attempt]:
         """The ``n`` builds to open, best first: one per net and voted
-        node, the clean confirmed ones in rank order, then -- only if
-        there are too few -- the confirmed ones with atoms
-        overlapping.  One per pair because the catalogue draws one
-        cluster twice (N14 and N15 are both Zr6(CO2)6), and two
-        drawings of UiO-66 are not two frameworks."""
-        confirmed = [a for a in self.attempts if a.confirmed]
-        ordered = ([a for a in confirmed if not a.overlaps]
-                   + [a for a in confirmed if a.overlaps])
+        node, the clean confirmed ones in rank order.  One per pair
+        because the catalogue draws one cluster twice (N14 and N15 are
+        both Zr6(CO2)6), and two drawings of UiO-66 are not two
+        frameworks.
+
+        A build with atoms overlapping is never opened, even when too
+        few are clean: a sheet of paddlewheels stacked 3.4 A apart put
+        Zn 0.53 A from Zn, and a tab of that is not a starting
+        geometry for anything.  It stays a row of the table, with the
+        pair that collided and the line that rebuilds it."""
         out, seen = [], set()
-        for tried in ordered:
+        for tried in self.attempts:
+            if not tried.confirmed or tried.overlaps:
+                continue
             key = _key(tried.candidate)
             if key not in seen:
                 seen.add(key)
@@ -377,6 +388,14 @@ class Trial:
             return ("not tried: one built as asked" if self.wanted == 1
                     else f"not tried: {self.wanted} built as asked")
         return "not tried: out of time"
+
+
+def _atom(name: str) -> str:
+    """``"Zn12 (N153)"`` -> ``"Zn"``: the element, which is what a
+    person reading the row needs, and not a label of a cell they never
+    saw."""
+    label = str(name).split()[0] if str(name).split() else str(name)
+    return label.rstrip("0123456789_") or label
 
 
 def _key(candidate: Candidate) -> tuple[str, str]:
@@ -441,6 +460,8 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
                 tried.verdict = outcome.verdict()
                 tried.atoms = outcome.n_atoms
                 tried.overlaps = len(outcome.overlaps)
+                if outcome.overlaps:
+                    tried.closest = tuple(outcome.overlaps[0])
                 if tried.confirmed:
                     tried.structure = outcome.structure
             tried.seconds = round(time.perf_counter() - begun, 2)

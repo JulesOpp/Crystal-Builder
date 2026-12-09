@@ -150,8 +150,10 @@ cluster drawn twice). Three steps:
   for. The *n* opened are the highest-ranked such builds, **one per
   net and voted node** -- the catalogue draws Zr6(CO2)6 twice (N14,
   N15), and two drawings of UiO-66 are not two frameworks, so the
-  second is passed over -- clean ones first and overlapping ones only
-  if there are too few. Each opens in a tab of its own (the first in
+  second is passed over -- and **never one with atoms overlapping**,
+  however few are clean: Jules's Zn, BDC, DMF, top 5 opened sql on a
+  Zn paddlewheel with Zn 0.53 A from Zn. Such a build is a row saying
+  which atoms collided and how close, with its rebuild line. Each opens in a tab of its own (the first in
   front) with a warning that it is a starting geometry, not the phase
   that forms; `JobResult.more` carries all but the first, and `xtal run
   --workspace` and the agent file them as the window does. Fewer than

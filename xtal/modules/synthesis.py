@@ -234,7 +234,8 @@ def build_likely(job) -> JobResult:
     opened = (f"the best-ranked of {built} that built as asked"
               if len(chosen) == 1 else
               f"and {len(chosen) - 1} more: {_names(chosen[1:])}")
-    short = (f" ({top} asked for, {len(chosen)} built)"
+    short = (f" ({top} asked for, {len(chosen)} built with no atoms "
+             f"overlapping)"
              if len(chosen) < top else "")
     return JobResult(
         message=f"Built {candidate.net} with "

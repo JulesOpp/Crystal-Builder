@@ -200,7 +200,7 @@ def test_the_best_build_is_the_net_asked_for_with_nothing_overlapping():
                              tried("c", True))
 
     assert Trial([crowded, other, clean], [], []).best is clean
-    assert Trial([crowded, other], [], []).best is crowded
+    assert Trial([crowded, other], [], []).best is None
     assert Trial([other], [], []).best is None
 
 
@@ -268,7 +268,8 @@ def fake_builds(monkeypatch):
 
     def build(request, directory, catalog):
         made.append(request)
-        return _Built(request, overlaps=(1,) if str(request) in crowded
+        return _Built(request, overlaps=((0.5, "C1 (A)", "C2 (B)"),)
+                      if str(request) in crowded
                       else ())
 
     monkeypatch.setattr(build_module, "build", build)
@@ -311,8 +312,11 @@ def test_the_top_two_are_two_frameworks_not_one_cluster_drawn_twice(
         "not tried: fcu with Zr6 already built"
 
 
-def test_an_overlapping_build_is_opened_only_when_too_few_are_clean(
+def test_an_overlapping_build_is_never_opened_even_with_too_few_clean(
         fake_builds):
+    """Jules's sql on a Zn paddlewheel, Zn 0.53 A from Zn: a tab of
+    that is no starting geometry, so five asked for is four opened and
+    the fifth a row saying why."""
     crowded, _ = fake_builds
     first, _, third = _three()
     crowded.add(str(first.request()))
@@ -321,7 +325,15 @@ def test_an_overlapping_build_is_opened_only_when_too_few_are_clean(
     trial = Trial(attempts, untried, [], wanted=2)
 
     assert [a.candidate for a in trial.chosen(1)] == [third]
-    assert [a.candidate for a in trial.chosen(2)] == [third, first]
+    assert [a.candidate for a in trial.chosen(2)] == [third]
+
+
+def test_a_crowded_row_names_the_atoms_that_collided():
+    tried = Attempt(Candidate("sql", ((0, "N153"),), "E14", "Zn2", 0.1),
+                    built=True, confirmed=True, overlaps=2,
+                    closest=(0.5327, "Zn12 (N153)", "Zn13 (N153)"))
+
+    assert tried.status == "built, not opened: Zn 0.53 A from Zn"
 
 
 def test_a_crowded_drawing_is_not_opened_beside_a_clean_one_of_it(
