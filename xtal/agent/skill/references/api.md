@@ -434,8 +434,8 @@ every row.
 ## Also importable
 
 - `capabilities(verbose=False)`: engines and module actions, each with
-  `name`, `label`, `available` and its `reason` (the sentence without
-  the install command), and rendering. `verbose=True` (`xtal
+  `name`, `label`, `available` and, when it is not, its `reason` (the
+  sentence without the install command), and rendering. `verbose=True` (`xtal
   capabilities --verbose`) adds every option and parameter and the
   full reason. Actions only the window performs are left out;
   `help_for` names the verb for them.
