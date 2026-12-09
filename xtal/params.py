@@ -84,6 +84,12 @@ class Param:
     #: ticked for this one to mean anything, so the form greys it out
     #: otherwise: *Frameworks to open* with *Build* unticked.
     when: str = ""
+    #: For ``text``: the box holds a molecule, so the form puts a
+    #: *Draw...* button beside it.  ``True`` reads the whole box as one
+    #: SMILES; a pair ``(read, write)`` is for a box of several --
+    #: ``read(text)`` is the SMILES to draw, ``write(text, smiles)``
+    #: the box with the drawing put back, the rest of it kept.
+    sketch: Any = False
 
     def __post_init__(self):
         if self.kind not in KINDS:

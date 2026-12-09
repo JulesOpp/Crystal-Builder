@@ -105,6 +105,13 @@ naming what was wrong. A solvent that is not recognised is not an
 error; it is left out of the comparison and the answer says so in
 the row a person reads (not a tooltip).
 
+**Drawing a linker**: *Draw...* beside Linkers (Jules's ask) opens
+the sketcher the MOF builder uses on the first linker -- a name drawn
+as the molecule it names -- and puts the drawing back in its place,
+the others kept. It is any text parameter declared with `sketch`
+(`xtal.params.Param`, `xtalapp/dialogs/draw_smiles.py`), so another
+module's form gets it with one word.
+
 ## Building what it names
 
 With *Build the likely frameworks* ticked (the default; `synthesis.build`,

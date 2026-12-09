@@ -556,6 +556,58 @@ def test_a_field_cannot_wait_on_a_box_the_form_does_not_have(qtbot):
         ParamForm((Param("top", kind="int", when="build"),))
 
 
+def test_a_molecule_box_has_a_draw_button_that_writes_the_drawing_back(
+        qtbot, monkeypatch):
+    """Jules's ask: a SMILES typed blind is a SMILES got wrong, and the
+    MOF builder's rows already have a sketcher.  Draw opens on what the
+    box says; OK puts the drawing in it and Cancel leaves it."""
+    from xtalapp.dialogs import draw_smiles
+
+    asked = []
+
+    def answer(title, smiles, parent=None):
+        asked.append((title, smiles))
+        return replies.pop(0)
+
+    replies = ["c1ccccc1O", None]
+    monkeypatch.setattr(draw_smiles.DrawSmilesDialog, "ask",
+                        staticmethod(answer))
+    form = ParamForm((Param("m", "Molecule", kind="text", default="CCO",
+                            sketch=True),
+                      Param("n", kind="text")))
+    qtbot.addWidget(form)
+    box = form.widgets["m"]
+    assert box.draw.text() == "Draw..."
+    assert not hasattr(form.widgets["n"], "draw")
+
+    box.draw.click()
+    assert asked == [("Molecule", "CCO")]
+    assert form.values()["m"] == "c1ccccc1O"
+
+    box.draw.click()
+    assert form.values()["m"] == "c1ccccc1O"
+
+
+def test_a_box_of_several_draws_the_part_its_parameter_names(
+        qtbot, monkeypatch):
+    """A parameter that holds a list says which part Draw is about and
+    how the drawing goes back, so the rest of the list survives."""
+    from xtalapp.dialogs import draw_smiles
+
+    monkeypatch.setattr(draw_smiles.DrawSmilesDialog, "ask",
+                        staticmethod(lambda title, smiles, parent=None:
+                                     smiles.upper()))
+    first = (lambda text: text.split(";")[0],
+             lambda text, smiles: ";".join([smiles]
+                                           + text.split(";")[1:]))
+    form = ParamForm((Param("m", kind="text", default="cco;ccn",
+                            sketch=first),))
+    qtbot.addWidget(form)
+
+    form.widgets["m"].draw.click()
+    assert form.values()["m"] == "CCO;ccn"
+
+
 def test_a_path_says_where_its_file_is_had_when_it_declares_it(qtbot):
     """The MACE model file's Download link, beside Browse: a path
     nobody can fill without knowing where the file comes from.  One

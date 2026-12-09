@@ -356,6 +356,11 @@ def solvent_name(cid: int) -> str:
         else names[0]
 
 
+def linker_smiles(text: str) -> str:
+    """The SMILES a linker is read as: a name's, or the text itself."""
+    return _LINKER_BY_KEY.get(_name_key(text), str(text).strip())
+
+
 @lru_cache(maxsize=512)
 def linker_key(text: str) -> tuple[str, frozenset]:
     """A linker's canonical SMILES and fingerprint bits.
@@ -370,7 +375,7 @@ def linker_key(text: str) -> tuple[str, frozenset]:
     from rdkit.Chem.MolStandardize import rdMolStandardize
 
     RDLogger.DisableLog("rdApp.*")
-    smiles = _LINKER_BY_KEY.get(_name_key(text), str(text).strip())
+    smiles = linker_smiles(text)
     molecule = Chem.MolFromSmiles(smiles)
     if molecule is None:
         raise PrecedentError(

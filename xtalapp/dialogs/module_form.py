@@ -183,6 +183,8 @@ class ParamForm(QWidget):
             return widget
         if param.kind == "path":
             return _PathEdit(param)
+        if param.sketch:
+            return _SketchEdit(param)
         widget = QLineEdit(str(param.default_value()))
         return widget
 
@@ -258,6 +260,34 @@ class _PathEdit(QWidget):
     def setToolTip(self, text: str) -> None:        # noqa: N802
         super().setToolTip(text)
         self.edit.setToolTip(text)
+
+
+class _SketchEdit(_PathEdit):
+    """A box holding a molecule, and *Draw...* beside it: a SMILES
+    typed blind is a SMILES got wrong.  The sketcher is the MOF
+    builder's own (:class:`~xtalapp.dialogs.draw_smiles.
+    DrawSmilesDialog`)."""
+
+    def __init__(self, param, parent=None):
+        super().__init__(param, parent)
+        self.draw = self.findChild(QPushButton)
+        self.draw.setText("Draw...")
+        self.draw.clicked.disconnect()
+        self.draw.clicked.connect(self._draw)
+        if callable(getattr(param.sketch, "__getitem__", None)):
+            self._read, self._write = param.sketch
+        else:
+            self._read = lambda text: text.strip()
+            self._write = lambda text, smiles: smiles
+
+    def _draw(self) -> None:
+        from xtalapp.dialogs.draw_smiles import DrawSmilesDialog
+
+        text = self.edit.text()
+        drawn = DrawSmilesDialog.ask(self.param.title, self._read(text),
+                                     self)
+        if drawn:
+            self.edit.setText(self._write(text, drawn))
 
 
 def _on_change(widget, slot) -> None:

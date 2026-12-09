@@ -104,3 +104,46 @@ def test_frameworks_to_open_is_greyed_while_build_is_unticked(qtbot):
     widgets["build"].setChecked(False)
     assert not widgets["top"].isEnabled()
     assert not widgets["budget"].isEnabled()
+
+
+def test_draw_beside_the_linkers_opens_on_the_first_one_by_its_smiles(
+        qtbot, monkeypatch):
+    """Jules's ask: a sketcher for the linker, as the MOF builder has.
+    A name is drawn as the molecule it names, and the drawing replaces
+    that linker and no other."""
+    from xtal.modules import MODULES
+    from xtalapp.dialogs import draw_smiles
+
+    asked = []
+
+    def answer(title, smiles, parent=None):
+        asked.append(smiles)
+        return "OC(=O)c1ccc(C(=O)O)c(N)c1"
+
+    monkeypatch.setattr(draw_smiles.DrawSmilesDialog, "ask",
+                        staticmethod(answer))
+    module, action = MODULES.find("synthesis.build")
+    dialog = ModuleDialog(module, action)
+    qtbot.addWidget(dialog)
+    dialog.form.set_values({"linkers": "BDC; 4,4'-bipyridine"})
+
+    dialog.form.widgets["linkers"].draw.click()
+
+    assert asked == ["OC(=O)c1ccc(cc1)C(=O)O"]
+    assert dialog.values()["linkers"] == \
+        "OC(=O)c1ccc(C(=O)O)c(N)c1; 4,4'-bipyridine"
+
+
+def test_the_sketch_dialog_hands_back_what_was_drawn(qtbot):
+    from xtalapp.dialogs.draw_smiles import DrawSmilesDialog
+
+    dialog = DrawSmilesDialog("Linkers", "OC(=O)c1ccc(C(=O)O)cc1")
+    qtbot.addWidget(dialog)
+    ok = dialog.buttons.button(dialog.buttons.StandardButton.Ok)
+    assert dialog.smiles() == "OC(=O)c1ccc(C(=O)O)cc1" and ok.isEnabled()
+
+    dialog.sketch.smilesChanged.emit("OC(=O)/C=C/C(=O)O")
+    assert dialog.smiles() == "OC(=O)/C=C/C(=O)O"
+
+    dialog.sketch.smilesChanged.emit("")
+    assert not ok.isEnabled()

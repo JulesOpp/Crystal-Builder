@@ -54,7 +54,10 @@ PARAMS = (
           help="One to three, separated by commas or semicolons: a "
                "SMILES, or a common name (BDC, BTC, NH2-BDC, BPDC, "
                "dobdc, 2-methylimidazole, 4,4'-bipyridine, DABCO).  "
-               "The acid or its anion, either is read."),
+               "The acid or its anion, either is read.  Draw... "
+               "sketches the first.",
+          sketch=(lambda text: first_linker(text),
+                  lambda text, smiles: with_first_linker(text, smiles))),
     Param("solvents", "Solvents", kind="text", default="DMF",
           help="Separated by commas: DMF, DEF, DMA, water, EtOH, "
                "MeOH, MeCN, DMSO, NMP, dioxane, pyridine, THF, or "
@@ -110,6 +113,19 @@ def split(text: str) -> list[str]:
                         str(text or ""))
     return [part.strip().replace(_HELD, ",")
             for part in _SEPARATOR.split(held) if part.strip()]
+
+
+def first_linker(text: str) -> str:
+    """The first linker in the box, as the SMILES it is read as -- a
+    name is drawn as the molecule it names."""
+    parts = split(text)
+    return precedent.linker_smiles(parts[0]) if parts else ""
+
+
+def with_first_linker(text: str, smiles: str) -> str:
+    """The box with its first linker replaced by *smiles*.  Joined
+    with semicolons, which no linker's name or SMILES contains."""
+    return "; ".join([smiles] + split(text)[1:])
 
 
 def available() -> Availability:

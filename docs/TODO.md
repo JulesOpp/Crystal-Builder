@@ -760,10 +760,9 @@ builds the top n of what the vote names (`synthesis.build`)
   swapped, labelled hypothetical, would be the obvious try.
 - **Only the first linker is built**: a mixed-linker synthesis (BDC
   and DABCO, pillared layers) votes on both and builds with the first.
-- **A dialog**: the generated form takes linkers as text; the
-  sketcher (`build_molecule.sketch_for`) is the better way to give
-  one, and the tried frameworks want a Build button per row rather
-  than a line to copy.
+- **A Build button per tried framework**: each row of the table
+  carries a line to copy into `xtal run mof.build`; a button that
+  opens the MOF builder on it would be better.
 - **More precedents**: only 323 of the 7870 have conditions, because
   SynMOF-ME is 840 syntheses. A larger extraction (the CSD's own
   synthesis text, or a text-mined set with a licence that allows
