@@ -282,10 +282,11 @@ def test_every_aromatic_carbon_of_mof5_has_one_double_bond(mof5):
     doubles, every carbon with its bonds drawn in exactly one, and one
     C=O per carboxylate."""
     _model, _projection, root, _summary = view(mof5, boundary="bonded")
-    assert all(b.get("Order") in ("1", "2") for b in bonds(root))
+    organic = [b for b in bonds(root) if b.get("Order") != "dative"]
+    assert all(b.get("Order") in ("1", "2") for b in organic)
     doubles = {}
     degree = {}
-    for b in bonds(root):
+    for b in organic:
         for e in (b.get("B"), b.get("E")):
             degree[e] = degree.get(e, 0) + 1
             if b.get("Order") == "2":
@@ -673,9 +674,9 @@ def test_wedges_are_where_the_skeletal_style_draws_them(mof5):
     """MOF-5 from a tilted camera: every bond the window wedges is
     wedged on the page, the same way round and the same kind, and no
     other it draws.  Two rules would draw two pictures.  A bond the
-    window draws no ink for -- a short Zn-O hidden under both labels
-    -- is still wedged on the page by the same rule, where ChemDraw
-    lays its labels out afresh."""
+    window draws no ink for -- a short C-O hidden under both labels --
+    is still wedged on the page by the same rule, where ChemDraw lays
+    its labels out afresh.  A Zn-O is dative, and never a wedge."""
     from scipy.spatial import cKDTree
 
     from xtal.view import sketch
@@ -720,7 +721,13 @@ def test_wedges_are_where_the_skeletal_style_draws_them(mof5):
                                                     strict=True)}
     page = {(b.get("Display"), atom_of[b.get("B")], atom_of[b.get("E")])
             for b in bonds(root) if b.get("Display")}
+    elements = cdxml.structure_elements(mof5)
+    zinc = {i for i, a in enumerate(model.atom_index)
+            if elements[a] == "Zn"}
+    screen = {w for w in screen if not zinc & set(w[1:])}
     assert {w for w in page if frozenset(w[1:]) in inked} == screen
+    assert not any(b.get("Display") for b in bonds(root)
+                   if b.get("Order") == "dative")
 
 
 def _formula(root):
@@ -780,3 +787,62 @@ def test_without_the_cell_no_graphic_is_written(mof5):
     assert len(nodes(bare)) == len(nodes(root))
     assert cdxml.summarise(model, projection, mof5,
                            options=options).cell_lines == 0
+
+
+# -- What ChemDraft reads back ------------------------------------------
+
+def test_every_atom_states_its_hydrogens_so_a_cut_ring_is_not_filled_up():
+    """A carbon with its neighbours outside the view was filled up by
+    valence on import: benzene cut by the view came into ChemDraft as
+    propene.  Every non-hydrogen node says how many it has."""
+    root = _written(methylamine(), cdxml.DrawOptions(), (1, 0.3, -1))
+    carbon = next(n for n in nodes(root) if n.get("Element") is None)
+    assert carbon.get("NumHydrogens") == "3"
+    assert all(n.get("NumHydrogens") is not None for n in nodes(root)
+               if n.get("Element") != "1")
+
+
+def test_a_metal_contact_is_written_dative_from_its_donor(mof5):
+    """Zn-O single bonds were a valence warning on every oxygen;
+    ChemDraft reads ``dative`` as a coordination bond.  B is the
+    oxygen, the donor."""
+    _model, _projection, root, summary = view(mof5, boundary="bonded")
+    element = {n.get("id"): n.get("Element") for n in nodes(root)}
+    dative = [b for b in bonds(root) if b.get("Order") == "dative"]
+    assert dative and summary.dative_bonds == len(dative)
+    assert {(element[b.get("B")], element[b.get("E")])
+            for b in dative} == {("8", "30")}
+    assert all("30" not in (element[b.get("B")], element[b.get("E")])
+               for b in bonds(root) if b.get("Order") != "dative")
+
+
+def test_halite_s_contacts_are_dative_and_its_charges_are_text(halite):
+    """Na+ and Cl- arrive from the type symbols as whole charges,
+    which are oxidation states: written as ``Charge`` they made every
+    chloride a valence error.  They are captions beside the atoms."""
+    from xml.etree import ElementTree
+    for site in halite.sites:
+        site.charge = 1.0 if site.element == "Na" else -1.0
+    root = _written(halite, cdxml.DrawOptions(), (1, 0.3, -1),
+                    style="ball_stick", boundary="bonded")
+    assert all(n.get("Charge") is None for n in nodes(root))
+    assert {b.get("Order") for b in bonds(root)} == {"dative"}
+    captions = [ElementTree.tostring(t, encoding="unicode")
+                for t in root.iter("t")]
+    numerals = [c for c in captions if ">I<" in c or ">-I<" in c]
+    assert numerals and any(">-I<" in c for c in numerals)
+
+
+@pytest.mark.parametrize("charge, text", [(2, "II"), (-1, "-I"),
+                                          (4, "IV"), (9, "9")])
+def test_an_oxidation_state_is_written_in_roman_numerals(charge, text):
+    assert cdxml._numeral(charge) == text
+
+
+def test_looking_straight_down_an_axis_is_said(halite):
+    """Down c every column of atoms is one dot; true to the view, and
+    worth a word, never a change of camera."""
+    *_rest, down_c = view(halite, (0, 0, -1))
+    *_rest, tilted = view(halite, (0.2, 0.3, -1))
+    assert down_c.along == "c" and "straight down c" in down_c.text
+    assert tilted.along == ""

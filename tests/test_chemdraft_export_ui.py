@@ -340,7 +340,6 @@ def test_the_dialogs_choice_is_what_send_to_chemdraft_writes_next(
 
     drawing.actions_["send_chemdraft"].trigger()
     assert viewport.options.style is cdxml.ACS
-    assert viewport.options.wedges is None
     assert viewport.options.cell and viewport.options.fold_hydrogens
 
     _answer(monkeypatch, style="skeletal", cell=False,
@@ -350,7 +349,39 @@ def test_the_dialogs_choice_is_what_send_to_chemdraft_writes_next(
     assert viewport.options.style is cdxml.SKELETAL
     assert not viewport.options.cell
     assert not viewport.options.fold_hydrogens
+
+
+def test_a_send_draws_no_wedges_whatever_the_dialog_chose(
+        drawing, installed, rutile, tmp_path, monkeypatch):
+    """ChemDraft reads a wedge as stereochemistry; in a send it would
+    only have said which end of a bond is nearer the eye.  Export to
+    ChemDraw keeps them."""
+    _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    _answer(monkeypatch, style="skeletal")
+    drawing.export_chemdraw()
+    viewport = drawing.current_viewport()
     assert viewport.options.draws_wedges
+    drawing.actions_["send_chemdraft"].trigger()
+    assert not viewport.options.draws_wedges
+
+
+def test_every_send_is_a_new_file_so_one_edited_in_chemdraft_is_kept(
+        drawing, installed, rutile, tmp_path):
+    """The last send may have been saved over in ChemDraft; a second
+    send writes beside it, never over it."""
+    document = _open(drawing, rutile, tmp_path)
+    drawing._refresh_chemdraft()
+    folder = document.entry.path / "chemdraft"
+    drawing.actions_["send_chemdraft"].trigger()
+    (folder / "structure.cdxml").write_text("edited in ChemDraft")
+    drawing.actions_["send_chemdraft"].trigger()
+    drawing.actions_["send_chemdraft"].trigger()
+    assert (folder / "structure.cdxml").read_text() == \
+        "edited in ChemDraft"
+    assert [p for _app, p in installed.opened] == [
+        folder / "structure.cdxml", folder / "structure-2.cdxml",
+        folder / "structure-3.cdxml"]
 
 
 def test_export_images_cdxml_draws_as_the_dialog_last_chose(

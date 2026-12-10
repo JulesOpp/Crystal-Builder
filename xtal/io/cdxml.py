@@ -233,9 +233,18 @@ class Summary:
     markers: int = 0
     #: Atoms Show Only Selected hid, when the caller said how many.
     hidden: int = 0
-    #: Sites whose charge is a computed (fractional) one, which a
-    #: CDXML ``Charge`` -- a formal charge -- cannot hold.
+    #: Sites whose charge is a computed (fractional) one, which is
+    #: not written.
     partial_charges: int = 0
+    #: Atoms whose whole-number charge was written beside them as an
+    #: oxidation state.
+    oxidation_states: int = 0
+    #: Single bonds between a metal and a non-metal, written dative.
+    dative_bonds: int = 0
+    #: The lattice direction the view looks straight down (``c``,
+    #: ``[110]``), where atoms behind one another overlap on the page;
+    #: ``""`` otherwise.
+    along: str = ""
     #: The kinds of view state on screen that CDXML has no chemistry
     #: for, in the words the status bar uses.
     left_out: tuple = field(default_factory=tuple)
@@ -255,6 +264,10 @@ class Summary:
         if self.partial_charges:
             said.append(f"{self.partial_charges} computed charges not "
                         "written (CDXML holds formal charges)")
+        if self.along:
+            said.append(f"looking straight down {self.along}, so atoms "
+                        "behind one another overlap on the page; turn "
+                        "the view a little to see them apart")
         if self.left_out:
             said.append("not written: " + ", ".join(self.left_out))
         return "; ".join(said) + "."
@@ -392,6 +405,7 @@ def _document(model, projection, structure, *, bond_length,
     charges, partial = _charges(structure, p1_atoms)
     begins, display = _wedges(options, world, p1_atoms, view.bonds,
                               drawn_orders, elements, shown, projection)
+    donors = _dative(view.bonds, p1_atoms, elements)
 
     # How far towards the paper each thing is faded: an atom at its
     # own position, a bond and a cell line at its middle, because
@@ -446,18 +460,36 @@ def _document(model, projection, structure, *, bond_length,
                            _text(shown, elements, atom,
                                  int(degree[k])),
                            int(shown.hydrogens[atom]),
-                           charges[k], style.label_size,
+                           None, style.label_size,
                            paint.attribute(paint.label_color(symbol),
                                            atom_fade[k])))
         for a, b, order in bonds:
             k = bond_index[(a, b)]
-            # A wedge's B is its narrow end, the bond's centre.
-            begin, end = (a, b) if begins[k] else (b, a)
+            if k in donors:
+                # A dative bond is written from its donor, and is
+                # never a wedge.
+                begin = donors[k]
+                end = b if begin == a else a
+                written_order, shape = "dative", ""
+            else:
+                # A wedge's B is its narrow end, the bond's centre.
+                begin, end = (a, b) if begins[k] else (b, a)
+                written_order, shape = _order(order), display[k]
             out.line(f'<b id="{out.next_id()}" B="{ids[begin]}" '
-                     f'E="{ids[end]}" Order="{_order(order)}"'
-                     f'{display[k]}'
+                     f'E="{ids[end]}" Order="{written_order}"'
+                     f'{shape}'
                      f'{paint.attribute(_INK, bond_fade[k])}/>')
         out.line('</fragment>')
+    # Oxidation states as text beside their atoms, after the
+    # fragments: a ``Charge`` would be read as a formal charge, and
+    # Zn(II) with four bonds is then a valence error.
+    for k in np.flatnonzero([c is not None for c in charges]):
+        atom = int(p1_atoms[k])
+        symbol = elements[atom]
+        out.line(_oxidation_state(
+            page_xy[k], _text(shown, elements, atom, int(degree[k])),
+            symbol, charges[k], style.label_size,
+            paint.attribute(paint.label_color(symbol), atom_fade[k])))
     out.line('</page>')
     out.line('</CDXML>')
     out.fill(table_at, paint.table())
@@ -469,7 +501,11 @@ def _document(model, projection, structure, *, bond_length,
         markers=view.markers,
         hidden=int(np.count_nonzero(hidden)) if hidden is not None
         else 0,
-        partial_charges=partial, left_out=_left_out(model))
+        partial_charges=partial,
+        oxidation_states=sum(c is not None for c in charges),
+        dative_bonds=len(donors),
+        along=_looking_along(structure, projection),
+        left_out=_left_out(model))
     return out.text(), summary
 
 
@@ -784,6 +820,85 @@ def _charges(structure, p1_atoms) -> tuple[list, int]:
     return out, len(partial)
 
 
+def _dative(bonds, p1_atoms, elements) -> dict:
+    """``{bond: donor node}`` for each single bond between a metal and
+    a non-metal: a coordination bond, which ChemDraft reads as one and
+    does not hold against the donor's valence.  Written as a single
+    bond, every carboxylate oxygen on MOF-5's zinc and every chloride
+    of halite was a valence warning.  The donor is the non-metal."""
+    metal = {}
+
+    def is_metal(node) -> bool:
+        symbol = elements[int(p1_atoms[node])]
+        if symbol not in metal:
+            metal[symbol] = bool(el.element(symbol).is_metal)
+        return metal[symbol]
+
+    donors = {}
+    for k, (a, b, order) in enumerate(bonds):
+        if abs(order - 1.0) > 1e-6:
+            continue
+        if is_metal(a) != is_metal(b):
+            donors[k] = b if is_metal(a) else a
+    return donors
+
+
+_ROMAN = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII")
+
+
+def _numeral(charge: int) -> str:
+    """An oxidation state as it is written beside an element: ``II``,
+    ``-I``; past VIII in figures."""
+    n = abs(int(charge))
+    text = _ROMAN[n] if n < len(_ROMAN) else str(n)
+    return ("-" if charge < 0 else "") + text
+
+
+def _oxidation_state(p, text, symbol, charge, size=LABEL_SIZE,
+                     color="") -> str:
+    """The oxidation state as a free caption, small and raised at the
+    right of the atom's label, where Zn(II) is written ``Zn^II``."""
+    height = sketch.CAP_HEIGHT * size
+    own = sketch.text_width(symbol, height)
+    total = sketch.text_width(text or symbol, height)
+    if not text or text.startswith(symbol):
+        right = p[0] - own / 2 + total
+    elif text.endswith(symbol):
+        right = p[0] + own / 2
+    else:
+        right = p[0] + total / 2
+    small = 0.7 * size
+    corner = (right + 0.08 * size, p[1] - 0.1 * height)
+    return (f'<t p="{_num(corner[0])} {_num(corner[1])}">'
+            f'<s font="{_FONT_ID}" size="{_num(small)}" face="0"'
+            f'{color}>{escape(_numeral(charge))}</s></t>')
+
+
+def _looking_along(structure, projection, degrees=1.0) -> str:
+    """The short lattice direction the camera looks down, within
+    ``degrees``, or ``""``.  Down one, every column of atoms is one
+    dot on the page -- a true picture of that view, and rarely the
+    one wanted in a drawing."""
+    import itertools
+    towards = _frame(projection)[2]
+    matrix = np.asarray(structure.lattice.matrix, float)
+    names = {(1, 0, 0): "a", (0, 1, 0): "b", (0, 0, 1): "c"}
+    found = []
+    for uvw in itertools.product((-1, 0, 1), repeat=3):
+        first = next((v for v in uvw if v), 0)
+        if first <= 0:
+            continue                # zero, or the same line reversed
+        vector = np.asarray(uvw, float) @ matrix
+        cosine = abs(vector @ towards) / np.linalg.norm(vector)
+        if cosine >= np.cos(np.radians(degrees)):
+            found.append((sum(map(abs, uvw)), uvw))
+    if not found:
+        return ""
+    uvw = min(found)[1]
+    return names.get(uvw) or "[" + "".join(
+        (f"-{-v}" if v < 0 else str(v)) for v in uvw) + "]"
+
+
 def _left_out(model) -> tuple:
     said = []
     for name, present in (
@@ -927,12 +1042,14 @@ def _node(node_id, p, xyz, symbol, text, n_h, charge,
         attrs.append(f'Element="{el.element(symbol).z}"')
     if charge:
         attrs.append(f'Charge="{charge}"')
-    if not text:
-        return f'<n {" ".join(attrs)}{color}/>'
-    # A label states its hydrogens, so the formula ChemDraw counts is
-    # the one the graph says and not one it guesses from valence.
+    # Every atom states its hydrogens, labelled or not, so the formula
+    # read back is the graph's: a carbon whose neighbours are outside
+    # the view is otherwise filled up by valence, and a ring the view
+    # cuts came into ChemDraft as propene.
     if symbol != "H":
         attrs.append(f'NumHydrogens="{n_h}"')
+    if not text:
+        return f'<n {" ".join(attrs)}{color}/>'
     return (f'<n {" ".join(attrs)}{color}>'
             f'{_label(p, text, symbol, size, color)}</n>')
 

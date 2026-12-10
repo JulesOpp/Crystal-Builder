@@ -69,6 +69,22 @@ def _stem(document) -> str:
                      or "structure"))
 
 
+def fresh_name(folder: Path, stem: str, suffix: str) -> Path:
+    """``<stem>.<suffix>`` in ``folder``, or the first of ``<stem>-2``,
+    ``<stem>-3``... not there yet.
+
+    Every send is a new file: the last one may have been opened in
+    ChemDraft, edited and saved, and writing over it would lose that
+    work without a word.
+    """
+    target = folder / f"{stem}.{suffix}"
+    n = 1
+    while target.exists():
+        n += 1
+        target = folder / f"{stem}-{n}.{suffix}"
+    return target
+
+
 def send(window, kind: str) -> Path | None:
     """Write ``kind`` for the document in front and open it with
     ChemDraft.  Returns what was written, for a test to read."""
@@ -85,7 +101,7 @@ def send(window, kind: str) -> Path | None:
         window.show_message("save the structure first: ChemDraft is "
                             "sent a file beside it")
         return None
-    target = folder / f"{_stem(document)}.{kind}"
+    target = fresh_name(folder, _stem(document), kind)
     try:
         folder.mkdir(parents=True, exist_ok=True)
         said = _WRITERS[kind](window, document, target)
@@ -111,8 +127,12 @@ def _write_cdxml(window, document, target) -> str | None:
     if viewport is None or not hasattr(viewport, "save_cdxml"):
         window.show_message("there is no view to send")
         return None
-    viewport.save_cdxml(target,
-                        options=drawing_options(window, document))
+    # No wedges, whatever the dialog last chose: ChemDraft reads a
+    # wedge as stereochemistry, and here it only says which end of a
+    # bond is nearer.
+    from dataclasses import replace
+    options = replace(drawing_options(window, document), wedges=False)
+    viewport.save_cdxml(target, options=options)
     summary = getattr(viewport, "last_summary", None)
     return f": {summary.text}" if summary is not None else ""
 

@@ -60,16 +60,19 @@ def known_places(system: str | None = None) -> list[Path]:
     """Where an ordinary install puts it, in the order to look.
 
     Tauri's installers: the ``.app`` dragged to an Applications
-    folder; NSIS per user under ``%LOCALAPPDATA%\\Programs``, which is
-    ChemDraft's default, and per machine under Program Files.
+    folder; per user under ``%LOCALAPPDATA%\\ChemDraft``, which is
+    ChemDraft's own default, or NSIS's ``%LOCALAPPDATA%\\Programs``;
+    per machine under Program Files.  Where ChemDraft's installer has
+    registered itself (:func:`registered_place`), that comes first.
     """
     system = system or sys.platform
     if system == "darwin":
         return [Path("/Applications/ChemDraft.app"),
                 Path.home() / "Applications" / "ChemDraft.app"]
     if system.startswith("win"):
-        places = []
-        for variable, below in (("LOCALAPPDATA", ("Programs",)),
+        places = [p for p in (registered_place(),) if p is not None]
+        for variable, below in (("LOCALAPPDATA", ()),
+                                ("LOCALAPPDATA", ("Programs",)),
                                 ("PROGRAMFILES", ())):
             root = os.environ.get(variable)
             if root:
@@ -77,6 +80,31 @@ def known_places(system: str | None = None) -> list[Path]:
                                    "ChemDraft.exe"))
         return places
     return [Path("/usr/bin/chemdraft"), Path("/usr/local/bin/chemdraft")]
+
+
+#: Where Windows keeps the path an installer registers for an
+#: executable, so any program can start it by name.
+APP_PATHS = (r"Software\Microsoft\Windows\CurrentVersion"
+             r"\App Paths\ChemDraft.exe")
+
+
+def registered_place() -> Path | None:
+    """The ``ChemDraft.exe`` ChemDraft's installer registered under
+    App Paths, per user first, or ``None``: off Windows, or before an
+    installer that registers itself."""
+    try:
+        import winreg
+    except ImportError:
+        return None
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, APP_PATHS) as key:
+                value, _kind = winreg.QueryValueEx(key, "")
+        except OSError:
+            continue
+        if value:
+            return Path(os.path.expandvars(str(value).strip('"')))
+    return None
 
 
 def find_chemdraft(hint=None, system: str | None = None) \

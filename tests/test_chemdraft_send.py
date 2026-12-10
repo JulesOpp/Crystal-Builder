@@ -2,6 +2,7 @@
 :mod:`xtal.chemdraft`, with no app and no Qt."""
 
 import plistlib
+import sys
 
 import pytest
 
@@ -84,11 +85,31 @@ def test_a_bundle_is_opened_with_open_a(monkeypatch, tmp_path):
 @pytest.mark.parametrize("system", ["darwin", "win32"])
 def test_an_ordinary_install_is_looked_for_where_it_goes(system,
                                                          monkeypatch):
+    """ChemDraft's own installer puts it in ``%LOCALAPPDATA%\\ChemDraft``,
+    and NSIS's default is ``Programs`` below it: both are looked in,
+    ChemDraft's first."""
     monkeypatch.setenv("LOCALAPPDATA", "C:/Users/a/AppData/Local")
+    monkeypatch.setattr(chemdraft, "registered_place", lambda: None)
     places = [str(p).replace("\\", "/")
               for p in chemdraft.known_places(system)]
     if system == "darwin":
         assert places[0] == "/Applications/ChemDraft.app"
     else:
-        assert places[0] == \
-            "C:/Users/a/AppData/Local/Programs/ChemDraft/ChemDraft.exe"
+        assert places[:2] == [
+            "C:/Users/a/AppData/Local/ChemDraft/ChemDraft.exe",
+            "C:/Users/a/AppData/Local/Programs/ChemDraft/ChemDraft.exe"]
+
+
+def test_a_chemdraft_its_installer_registered_is_looked_for_first(
+        monkeypatch, tmp_path):
+    """The installer is to write App Paths, so a ChemDraft installed
+    anywhere is found without Preferences naming it."""
+    registered = tmp_path / "Elsewhere" / "ChemDraft.exe"
+    monkeypatch.setattr(chemdraft, "registered_place", lambda: registered)
+    assert chemdraft.known_places("win32")[0] == registered
+
+
+def test_nothing_is_registered_off_windows():
+    if sys.platform.startswith("win"):
+        pytest.skip("Windows has a registry to read")
+    assert chemdraft.registered_place() is None

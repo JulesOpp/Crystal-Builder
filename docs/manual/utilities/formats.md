@@ -598,11 +598,14 @@ Two entries under *File ▸ Export to Draw* write a file and open it
 in ChemDraft in
 one step. Each file goes into a `chemdraft` folder in the structure's
 workspace entry, so ChemDraft's *Send back* has a real place to
-return to.
+return to. Every send is a new file -- `NAME.cdxml`, then
+`NAME-2.cdxml` and so on -- so a drawing edited and saved in ChemDraft
+is never written over.
 
 - **Send to ChemDraft** sends the view as CDXML, the same file
-  *Export Image…* writes as **ChemDraw (CDXML)** below. Any ChemDraft
-  opens it.
+  *Export Image…* writes as **ChemDraw (CDXML)** below, but never
+  with wedges: ChemDraft would read them as stereochemistry. Any
+  ChemDraft opens it.
 - **Send .cif to ChemDraft** sends the CIF for ChemDraft, with the
   camera, as *Export to ChemDraft…* writes it.
 
@@ -610,8 +613,9 @@ ChemDraft cannot yet read a `.cif`, so *Send .cif to ChemDraft* stays
 greyed until a version that does is installed. Hover over a greyed
 entry to see why: ChemDraft was not found, it does not read the file
 yet, or the installed version is older than the one that does.
-ChemDraft is found in Applications (on Windows, under
-`AppData\Local\Programs`). For any other copy, such as one built
+ChemDraft is found in Applications, or on Windows where its
+installer registered it, under `AppData\Local\ChemDraft` or under
+`AppData\Local\Programs`. For any other copy, such as one built
 from source, set its path in *Preferences ▸ Engines ▸ ChemDraft*.
 
 ## ChemDraw (CDXML)
@@ -624,10 +628,16 @@ crystal. *Export Image…* with **ChemDraw (CDXML)** writes the atoms
 and bonds on screen as ChemDraw chemistry, placed as the camera has
 them: turn the structure until the molecule reads well, then export.
 Each drawn atom is one ChemDraw atom, with its hydrogens folded into
-its label; a bond is written only when both its ends are drawn, and
-aromatic rings come out as alternating single and double bonds,
-because ChemDraw does not read a bond order of 1.5. The cell is drawn
-as lines behind. What is not chemistry -- pores, planes, the net,
+its label, and every atom states its hydrogens, so an atom whose
+neighbours are outside the view is not filled up with more. A bond is
+written only when both its ends are drawn, and aromatic rings come
+out as alternating single and double bonds, because ChemDraw does not
+read a bond order of 1.5. A single bond between a metal and a
+non-metal is written as a dative bond from the non-metal. A
+whole-number charge, such as the `2+` of `Zn2+` in a CIF, is an
+oxidation state and is written as a small Roman numeral beside the
+atom rather than as a charge, which ChemDraw would count against the
+atom's valence. The cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
 markers -- is left out, and the status bar counts it.
 *File ▸ Export to Draw ▸ Export to ChemDraw…* asks how to draw it,
 then writes it beside the structure in its workspace entry. The
@@ -654,7 +664,9 @@ dialog has:
   into the entry; only a structure with no workspace entry is asked
   where to save.
 
-The status bar says what was written and what was left out.
+The status bar says what was written and what was left out, and
+warns when the view looks straight down a cell axis, where atoms
+behind one another fall on the same spot on the page.
 *Send to ChemDraft* and *Export Image…*'s CDXML draw the same way as
 the last export, without asking; until the dialog has been used, they
 draw in ACS with the cell and folded hydrogens.
