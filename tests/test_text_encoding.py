@@ -6,6 +6,9 @@ machine this is developed on and wrong on the one it ships to -- the
 Gamma in a band-structure tick label raised ``UnicodeEncodeError``
 under cp1252, and a workspace in a folder named with an accent would
 have written a ``workspace.json`` no other machine could read.
+numpy's text writers and readers default to the locale the same way:
+``np.savetxt`` put "Cu Kα" in every powder fit's ``fit.xy`` header
+and failed every Kalpha refinement on Windows.
 Checked by reading the source, because the suite runs on a Mac and
 the behaviour it guards cannot fail there.
 """
@@ -18,6 +21,10 @@ ROOT = Path(__file__).resolve().parent.parent
 #: The vendored PORMAKE is kept as it came -- see its PROVENANCE.md.
 SKIPPED = ("pormake",)
 
+#: numpy's text-file functions, which open a path in the locale's
+#: encoding unless told otherwise.
+NUMPY_TEXT = ("savetxt", "loadtxt", "genfromtxt")
+
 
 def _unnamed(path: Path):
     tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -28,7 +35,7 @@ def _unnamed(path: Path):
         if any(k.arg == "encoding" for k in node.keywords):
             continue
         name = node.func.attr
-        if name in ("read_text", "write_text"):
+        if name in ("read_text", "write_text") + NUMPY_TEXT:
             yield node.lineno, name
         elif name == "open" and _text_mode(node):
             yield node.lineno, name
@@ -66,6 +73,8 @@ def test_the_check_would_notice_a_call_that_forgets(tmp_path):
         "p.read_text(encoding='utf-8')\n"
         "p.open('w')\n"
         "p.open('rb')\n"
-        "Workspace.open(root)\n", encoding="utf-8")
+        "Workspace.open(root)\n"
+        "np.savetxt(p, table, header=h)\n"
+        "np.loadtxt(p, encoding='utf-8')\n", encoding="utf-8")
     assert [name for _line, name in _unnamed(sample)] == [
-        "write_text", "open"]
+        "write_text", "open", "savetxt"]
