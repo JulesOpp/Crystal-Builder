@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import cache
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -53,6 +54,14 @@ _FONT_ID = 3
 DEPTH_LEVELS = 16
 _INK = (0, 0, 0)
 _PAPER = (255, 255, 255)
+#: CDXML's ``face`` for a superscript run.
+_SUPERSCRIPT_FACE = 64
+#: The atoms a metal's single bond is dative from, and the bonds each
+#: makes when neutral.  A metal to carbon or to hydride is an ordinary
+#: bond in an organometallic, and stays one.
+_DONOR_VALENCE = {"N": 3, "P": 3, "O": 2, "S": 2,
+                  "F": 1, "Cl": 1, "Br": 1, "I": 1}
+_HALOGENS = frozenset({"F", "Cl", "Br", "I"})
 
 
 @dataclass(frozen=True)
@@ -151,6 +160,10 @@ class DrawOptions:
     #: style folds them.  Off, each is an atom of its own with its
     #: bond, and the label no longer counts it.
     fold_hydrogens: bool = True
+    #: Each metal's oxidation state, and any the file states, as a
+    #: superscript numeral tied to its atom (``Zn^II``), beside the
+    #: formal charges, which are written either way.
+    oxidation_states: bool = False
 
     @property
     def fades(self) -> bool:
@@ -182,7 +195,8 @@ def options_to_dict(options: DrawOptions) -> dict:
             "wedges": (None if options.wedges is None
                        else bool(options.wedges)),
             "cell": bool(options.cell),
-            "fold_hydrogens": bool(options.fold_hydrogens)}
+            "fold_hydrogens": bool(options.fold_hydrogens),
+            "oxidation_states": bool(options.oxidation_states)}
 
 
 def options_from_dict(data) -> DrawOptions:
@@ -208,7 +222,8 @@ def options_from_dict(data) -> DrawOptions:
             chosen["depth_cue"] = (start, end, strength)
     except (TypeError, ValueError):
         pass
-    for key in ("color_by_element", "cell", "fold_hydrogens"):
+    for key in ("color_by_element", "cell", "fold_hydrogens",
+                "oxidation_states"):
         if isinstance(data.get(key), bool):
             chosen[key] = data[key]
     if isinstance(data.get("wedges"), bool):
@@ -236,10 +251,16 @@ class Summary:
     #: Sites whose charge is a computed (fractional) one, which is
     #: not written.
     partial_charges: int = 0
-    #: Atoms whose whole-number charge was written beside them as an
-    #: oxidation state.
+    #: Atoms written with a formal ``Charge``: a coordinated metal or
+    #: free ion, and a donor short of the bonds it makes neutral.
+    charges: int = 0
+    #: Atoms written with an oxidation state numeral.
     oxidation_states: int = 0
-    #: Single bonds between a metal and a non-metal, written dative.
+    #: ``(element, state)`` for each element whose coordinated metals
+    #: were given its common oxidation state, the file stating none.
+    assumed_states: tuple = field(default_factory=tuple)
+    #: Single bonds from a donor (N, O, S, P, a halogen) to a metal,
+    #: written dative.
     dative_bonds: int = 0
     #: The lattice direction the view looks straight down (``c``,
     #: ``[110]``), where atoms behind one another overlap on the page;
@@ -264,6 +285,11 @@ class Summary:
         if self.partial_charges:
             said.append(f"{self.partial_charges} computed charges not "
                         "written (CDXML holds formal charges)")
+        if self.assumed_states:
+            said.append("metals given their common oxidation state, "
+                        "the file stating none: " + ", ".join(
+                            f"{e} {_signed(q)}"
+                            for e, q in self.assumed_states))
         if self.along:
             said.append(f"looking straight down {self.along}, so atoms "
                         "behind one another overlap on the page; turn "
@@ -343,9 +369,9 @@ def _document(model, projection, structure, *, bond_length,
     ends = (np.array([(b.i, b.j) for b in graph.bonds], int)
             if graph.bonds else np.zeros((0, 2), int))
     folding = sketch.fold(elements, ends)
-    view = _chemistry(model, graph, elements, folding,
-                      bonding.orders(structure, bond_rules)
-                      if graph.bonds else np.zeros(0))
+    orders = (bonding.orders(structure, bond_rules)
+              if graph.bonds else np.zeros(0))
+    view = _chemistry(model, graph, elements, folding, orders)
     written = np.bincount(
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
         minlength=len(view.atoms))
@@ -402,10 +428,15 @@ def _document(model, projection, structure, *, bond_length,
     degree = np.bincount(
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
         minlength=len(p1_atoms))
-    charges, partial = _charges(structure, p1_atoms)
+    stated, partial = _charges(structure, p1_atoms)
     begins, display = _wedges(options, world, p1_atoms, view.bonds,
                               drawn_orders, elements, shown, projection)
     donors = _dative(view.bonds, p1_atoms, elements)
+    charges, states, assumed = _formal_charges(
+        graph, orders, elements, p1_atoms, view.bonds, donors,
+        shown.hydrogens, stated)
+    if not options.oxidation_states:
+        states = [None] * len(p1_atoms)
 
     # How far towards the paper each thing is faded: an atom at its
     # own position, a bond and a cell line at its middle, because
@@ -456,13 +487,15 @@ def _document(model, projection, structure, *, bond_length,
             ids[k] = out.next_id()
             atom = int(p1_atoms[k])
             symbol = elements[atom]
-            out.line(_node(ids[k], page_xy[k], xyz[k], symbol,
-                           _text(shown, elements, atom,
-                                 int(degree[k])),
-                           int(shown.hydrogens[atom]),
-                           None, style.label_size,
-                           paint.attribute(paint.label_color(symbol),
-                                           atom_fade[k])))
+            text = _text(shown, elements, atom, int(degree[k]))
+            color = paint.attribute(paint.label_color(symbol),
+                                    atom_fade[k])
+            tag = ("" if states[k] is None else _oxidation_state(
+                page_xy[k], text, symbol, states[k], style.label_size,
+                color))
+            out.line(_node(ids[k], page_xy[k], xyz[k], symbol, text,
+                           int(shown.hydrogens[atom]), charges[k],
+                           style.label_size, color, tag))
         for a, b, order in bonds:
             k = bond_index[(a, b)]
             if k in donors:
@@ -480,16 +513,6 @@ def _document(model, projection, structure, *, bond_length,
                      f'{shape}'
                      f'{paint.attribute(_INK, bond_fade[k])}/>')
         out.line('</fragment>')
-    # Oxidation states as text beside their atoms, after the
-    # fragments: a ``Charge`` would be read as a formal charge, and
-    # Zn(II) with four bonds is then a valence error.
-    for k in np.flatnonzero([c is not None for c in charges]):
-        atom = int(p1_atoms[k])
-        symbol = elements[atom]
-        out.line(_oxidation_state(
-            page_xy[k], _text(shown, elements, atom, int(degree[k])),
-            symbol, charges[k], style.label_size,
-            paint.attribute(paint.label_color(symbol), atom_fade[k])))
     out.line('</page>')
     out.line('</CDXML>')
     out.fill(table_at, paint.table())
@@ -502,7 +525,9 @@ def _document(model, projection, structure, *, bond_length,
         hidden=int(np.count_nonzero(hidden)) if hidden is not None
         else 0,
         partial_charges=partial,
-        oxidation_states=sum(c is not None for c in charges),
+        charges=sum(bool(c) for c in charges),
+        oxidation_states=sum(c is not None for c in states),
+        assumed_states=assumed,
         dative_bonds=len(donors),
         along=_looking_along(structure, projection),
         left_out=_left_out(model))
@@ -820,27 +845,113 @@ def _charges(structure, p1_atoms) -> tuple[list, int]:
     return out, len(partial)
 
 
+@cache
+def _is_metal(symbol) -> bool:
+    return bool(el.element(symbol).is_metal)
+
+
+def _is_dative(first, second, order) -> int | None:
+    """Which of the two symbols is the donor, 0 or 1, when a bond of
+    ``order`` between them is a coordination bond; else ``None``."""
+    if abs(order - 1.0) > 1e-6:
+        return None
+    if _is_metal(first) and second in _DONOR_VALENCE:
+        return 1
+    if _is_metal(second) and first in _DONOR_VALENCE:
+        return 0
+    return None
+
+
 def _dative(bonds, p1_atoms, elements) -> dict:
-    """``{bond: donor node}`` for each single bond between a metal and
-    a non-metal: a coordination bond, which ChemDraft reads as one and
-    does not hold against the donor's valence.  Written as a single
-    bond, every carboxylate oxygen on MOF-5's zinc and every chloride
-    of halite was a valence warning.  The donor is the non-metal."""
-    metal = {}
-
-    def is_metal(node) -> bool:
-        symbol = elements[int(p1_atoms[node])]
-        if symbol not in metal:
-            metal[symbol] = bool(el.element(symbol).is_metal)
-        return metal[symbol]
-
+    """``{bond: donor node}`` for each single bond from a donor (N, O,
+    S, P, a halogen) to a metal: a coordination bond, which ChemDraft
+    reads as one and does not hold against the donor's valence.
+    Written as a single bond, every carboxylate oxygen on MOF-5's zinc
+    and every chloride of halite was a valence warning.  A metal to
+    carbon or to hydride is not one: an organometallic's bonds are
+    its own."""
     donors = {}
     for k, (a, b, order) in enumerate(bonds):
-        if abs(order - 1.0) > 1e-6:
-            continue
-        if is_metal(a) != is_metal(b):
-            donors[k] = b if is_metal(a) else a
+        side = _is_dative(elements[int(p1_atoms[a])],
+                          elements[int(p1_atoms[b])], order)
+        if side is not None:
+            donors[k] = (a, b)[side]
     return donors
+
+
+def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
+                    hydrogens, stated) -> tuple[list, list, tuple]:
+    """Per written atom: its formal ``Charge`` or ``None``, its
+    oxidation state or ``None``, and the ``(element, state)`` pairs
+    given a common state for want of one in the file.
+
+    A dative bond uses none of its donor's valence, so a neutral
+    chloride or carboxylate oxygen on a metal is a bond short and
+    ChemDraft flags it: the donor carries the bonds it is short as a
+    negative charge (Cl-, O- of a carboxylate, O2- of an oxo), and the
+    metal its oxidation state, so the drawing balances.  Only for
+    atoms in a coordination -- or a free halide or metal -- whose own
+    covalent bonds are all drawn: one the view cuts is short for
+    another reason, and a charge would hide that.  An oxidation state
+    is never a formal charge elsewhere: sulfate's S(VI) has none.
+    """
+    n_p1 = len(elements)
+    covalent = np.zeros(n_p1, int)
+    coordinated = np.zeros(n_p1, bool)
+    degree = np.zeros(n_p1, int)
+    for bond, order in zip(graph.bonds, orders, strict=True):
+        i, j = int(bond.i), int(bond.j)
+        degree[i] += 1
+        degree[j] += 1
+        if _is_dative(elements[i], elements[j], order) is None:
+            covalent[i] += 1
+            covalent[j] += 1
+        else:
+            coordinated[i] = coordinated[j] = True
+
+    n = len(p1_atoms)
+    drawn = np.zeros(n, int)
+    used = np.zeros(n)
+    for k, (a, b, order) in enumerate(bonds):
+        if k in donors:
+            continue
+        for end in (a, b):
+            drawn[end] += 1
+            used[end] += order
+    charges, states, assumed = [None] * n, [None] * n, {}
+    for k in range(n):
+        atom = int(p1_atoms[k])
+        symbol = elements[atom]
+        h = int(hydrogens[atom])
+        free = degree[atom] == 0
+        whole = drawn[k] + h == covalent[atom]
+        if _is_metal(symbol):
+            states[k] = stated[k]
+            if not (coordinated[atom] or free):
+                continue
+            state = stated[k]
+            if state is None:
+                from xtal.ff.charges.eqeq import CHARGE_CENTRES
+                state = CHARGE_CENTRES.get(symbol)
+                if state is not None:
+                    assumed[symbol] = state
+                    states[k] = state
+            if whole:
+                charges[k] = state or None
+            continue
+        states[k] = stated[k]
+        if symbol not in _DONOR_VALENCE or not whole:
+            continue
+        if not (coordinated[atom] or (free and symbol in _HALOGENS)):
+            continue
+        short = _DONOR_VALENCE[symbol] - (used[k] + h)
+        if abs(short - round(short)) < 1e-6 and 0 < round(short) <= 3:
+            charges[k] = -int(round(short))
+    return charges, states, tuple(sorted(assumed.items()))
+
+
+def _signed(charge: int) -> str:
+    return f"{charge:+d}"
 
 
 _ROMAN = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII")
@@ -854,10 +965,11 @@ def _numeral(charge: int) -> str:
     return ("-" if charge < 0 else "") + text
 
 
-def _oxidation_state(p, text, symbol, charge, size=LABEL_SIZE,
+def _oxidation_state(p, text, symbol, state, size=LABEL_SIZE,
                      color="") -> str:
-    """The oxidation state as a free caption, small and raised at the
-    right of the atom's label, where Zn(II) is written ``Zn^II``."""
+    """The oxidation state as an object tag on its atom, a superscript
+    numeral at the right of the label (``Zn^II``): a tag moves with
+    its atom, where a free caption was left behind when it moved."""
     height = sketch.CAP_HEIGHT * size
     own = sketch.text_width(symbol, height)
     total = sketch.text_width(text or symbol, height)
@@ -867,11 +979,14 @@ def _oxidation_state(p, text, symbol, charge, size=LABEL_SIZE,
         right = p[0] + own / 2
     else:
         right = p[0] + total / 2
-    small = 0.7 * size
-    corner = (right + 0.08 * size, p[1] - 0.1 * height)
-    return (f'<t p="{_num(corner[0])} {_num(corner[1])}">'
-            f'<s font="{_FONT_ID}" size="{_num(small)}" face="0"'
-            f'{color}>{escape(_numeral(charge))}</s></t>')
+    numeral = escape(_numeral(state))
+    corner = (right + 0.05 * size, p[1] + height / 2)
+    return (f'<objecttag TagType="String" Name="oxidation state" '
+            f'Value="{numeral}">'
+            f'<t p="{_num(corner[0])} {_num(corner[1])}">'
+            f'<s font="{_FONT_ID}" size="{_num(size)}" '
+            f'face="{_SUPERSCRIPT_FACE}"{color}>{numeral}</s></t>'
+            f'</objecttag>')
 
 
 def _looking_along(structure, projection, degrees=1.0) -> str:
@@ -1035,7 +1150,7 @@ def _order(order: float) -> str:
 
 
 def _node(node_id, p, xyz, symbol, text, n_h, charge,
-          size=LABEL_SIZE, color="") -> str:
+          size=LABEL_SIZE, color="", tag="") -> str:
     attrs = [f'id="{node_id}"', f'p="{_num(p[0])} {_num(p[1])}"',
              f'xyz="{_num(xyz[0])} {_num(xyz[1])} {_num(xyz[2])}"']
     if symbol != "C":
@@ -1048,10 +1163,10 @@ def _node(node_id, p, xyz, symbol, text, n_h, charge,
     # cuts came into ChemDraft as propene.
     if symbol != "H":
         attrs.append(f'NumHydrogens="{n_h}"')
-    if not text:
+    inside = (_label(p, text, symbol, size, color) if text else "") + tag
+    if not inside:
         return f'<n {" ".join(attrs)}{color}/>'
-    return (f'<n {" ".join(attrs)}{color}>'
-            f'{_label(p, text, symbol, size, color)}</n>')
+    return f'<n {" ".join(attrs)}{color}>{inside}</n>'
 
 
 def _label(p, text, symbol, size=LABEL_SIZE, color="") -> str:

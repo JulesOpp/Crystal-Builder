@@ -444,7 +444,8 @@ class WindowSession(Session):
                depth_cue: bool | list[float] = False,
                color_by_element: bool = False,
                wedges: bool | None = None, cell: bool = True,
-               explicit_hydrogens: bool = False) -> VerbResult:
+               explicit_hydrogens: bool = False,
+               oxidation_states: bool = False) -> VerbResult:
         """The tab's viewport, drawn to a PNG -- or written as CDXML
         for ChemDraw, through the same camera: the person's view, in
         the tab's style and size.  ``view`` other than ``"diagonal"``
@@ -469,7 +470,8 @@ class WindowSession(Session):
         drawing = drawing_chosen(
             path, draw_style=draw_style, depth_cue=depth_cue,
             color_by_element=color_by_element, wedges=wedges, cell=cell,
-            explicit_hydrogens=explicit_hydrogens)
+            explicit_hydrogens=explicit_hydrogens,
+            oxidation_states=oxidation_states)
         args = {"path": str(path), "view": view}
         viewport = self.window.tabs.widget(
             self.window.documents.index(self.document))

@@ -318,9 +318,12 @@ def test_a_view_is_written_through_the_atomic_writer(tmp_path):
 # ----------------------------------------------------------------------
 
 #: What ChemDraft says of *every* CDXML it did not write itself:
-#: notices, not losses.
+#: notices, not losses.  ``atom_hydrogen_count_kept`` (1.2.5) is the
+#: stated ``NumHydrogens`` held over ChemDraft's own count, which is
+#: what stating them is for.
 _NOTICES = {"cdxml.external_subset_imported",
-            "cdxml.structure_string_not_derived"}
+            "cdxml.structure_string_not_derived",
+            "cdxml.atom_hydrogen_count_kept"}
 
 _READER = """
 import { readFileSync } from "node:fs";
@@ -816,21 +819,83 @@ def test_a_metal_contact_is_written_dative_from_its_donor(mof5):
                for b in bonds(root) if b.get("Order") != "dative")
 
 
-def test_halite_s_contacts_are_dative_and_its_charges_are_text(halite):
-    """Na+ and Cl- arrive from the type symbols as whole charges,
-    which are oxidation states: written as ``Charge`` they made every
-    chloride a valence error.  They are captions beside the atoms."""
-    from xml.etree import ElementTree
+def test_halite_is_drawn_as_its_ions_with_nothing_stated(halite):
+    """A dative bond uses none of its donor's valence, so a neutral
+    chloride is a bond short and ChemDraft flagged every one.  Cl
+    carries the bond it is short as a charge and Na its common
+    oxidation state, which the summary owns up to."""
+    _model, _projection, root, summary = view(
+        halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
+    charge = {n.get("Element"): set() for n in nodes(root)}
+    for n in nodes(root):
+        charge[n.get("Element")].add(n.get("Charge"))
+    assert charge == {"11": {"1"}, "17": {"-1"}}
+    assert {b.get("Order") for b in bonds(root)} == {"dative"}
+    assert summary.assumed_states == (("Na", 1),)
+    assert "common oxidation state" in summary.text
+    assert summary.charges == len(nodes(root))
+
+
+def test_mof5_s_oxygens_carry_the_bonds_their_zinc_does_not_count(mof5):
+    """The oxo is O2-, a carboxylate's single-bonded oxygen O-, its
+    double-bonded one neutral, and the zinc Zn2+: the drawing
+    balances, and ChemDraft flagged only the atoms cut at the edge."""
+    _model, _projection, root, _summary = view(mof5, boundary="bonded")
+    by_id = {n.get("id"): n for n in nodes(root)}
+    orders = {i: [] for i in by_id}
+    for b in bonds(root):
+        orders[b.get("B")].append(b.get("Order"))
+        orders[b.get("E")].append(b.get("Order"))
+    for i, n in by_id.items():
+        own = sorted(o for o in orders[i] if o != "dative")
+        if n.get("Element") == "30":
+            assert n.get("Charge") == "2"
+        elif n.get("Element") == "8" and "dative" in orders[i]:
+            expected = {(): "-2", ("1",): "-1", ("2",): None}[tuple(own)]
+            assert n.get("Charge") == expected
+        else:
+            assert n.get("Charge") is None
+
+
+@pytest.mark.parametrize("first, second, donor", [
+    ("Zn", "O", 1), ("Cl", "Na", 0), ("Pt", "N", 1), ("Fe", "C", None),
+    ("Ni", "H", None), ("C", "O", None)])
+def test_only_n_o_s_p_and_halogens_give_a_metal_a_dative_bond(
+        first, second, donor):
+    """Metal to carbon and metal to hydride are an organometallic's
+    own bonds: written dative, a ferrocene's Fe-C lost the carbons a
+    bond each."""
+    assert cdxml._is_dative(first, second, 1.0) == donor
+    assert cdxml._is_dative(first, second, 2.0) is None
+
+
+def test_oxidation_states_are_superscripts_tied_to_their_atom(halite):
+    """A free caption was left behind when its atom moved, and set in
+    plain text read as ``NaI``.  Asked for, the numeral is an object
+    tag inside its node, in CDXML's superscript face."""
     for site in halite.sites:
         site.charge = 1.0 if site.element == "Na" else -1.0
-    root = _written(halite, cdxml.DrawOptions(), (1, 0.3, -1),
+    options = cdxml.DrawOptions(oxidation_states=True)
+    root = _written(halite, options, (1, 0.3, -1),
                     style="ball_stick", boundary="bonded")
-    assert all(n.get("Charge") is None for n in nodes(root))
-    assert {b.get("Order") for b in bonds(root)} == {"dative"}
-    captions = [ElementTree.tostring(t, encoding="unicode")
-                for t in root.iter("t")]
-    numerals = [c for c in captions if ">I<" in c or ">-I<" in c]
-    assert numerals and any(">-I<" in c for c in numerals)
+    page = root.find("page")
+    assert page.findall("t") == []
+    for n in nodes(root):
+        tag = n.find("objecttag")
+        expected = "I" if n.get("Element") == "11" else "-I"
+        assert tag.get("Value") == expected
+        run = tag.find("t/s")
+        assert run.get("face") == "64" and run.text == expected
+    plain = _written(halite, cdxml.DrawOptions(), (1, 0.3, -1),
+                     style="ball_stick", boundary="bonded")
+    assert plain.findall(".//objecttag") == []
+
+
+def test_the_oxidation_state_choice_is_kept_with_the_rest():
+    options = cdxml.DrawOptions(oxidation_states=True)
+    data = cdxml.options_to_dict(options)
+    assert cdxml.options_from_dict(data).oxidation_states is True
+    assert cdxml.options_from_dict({}).oxidation_states is False
 
 
 @pytest.mark.parametrize("charge, text", [(2, "II"), (-1, "-I"),

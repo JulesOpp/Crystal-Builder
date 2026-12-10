@@ -284,7 +284,8 @@ class Session:
                depth_cue: bool | list[float] = False,
                color_by_element: bool = False,
                wedges: bool | None = None, cell: bool = True,
-               explicit_hydrogens: bool = False) -> VerbResult:
+               explicit_hydrogens: bool = False,
+               oxidation_states: bool = False) -> VerbResult:
         """A PNG of the current structure, drawn with the view
         ``set_view`` gave it -- see :func:`xtal.agent.render.render`;
         a ``path`` ending ``.cdxml`` writes that view for ChemDraw
@@ -299,8 +300,8 @@ class Session:
         options: ``draw_style`` (``"acs"`` or ``"skeletal"``),
         ``depth_cue`` (true, or ``[start, end, strength]``),
         ``color_by_element``, ``wedges`` (left out, the style's
-        choice), ``cell`` and ``explicit_hydrogens``; a ``.png``
-        refuses them."""
+        choice), ``cell``, ``explicit_hydrogens`` and
+        ``oxidation_states``; a ``.png`` refuses them."""
         from xtal.agent.render import render
         answer = render(self.structure, path, view=view, size=size,
                         style=style, highlight=highlight,
@@ -308,7 +309,8 @@ class Session:
                         draw_style=draw_style, depth_cue=depth_cue,
                         color_by_element=color_by_element,
                         wedges=wedges, cell=cell,
-                        explicit_hydrogens=explicit_hydrogens)
+                        explicit_hydrogens=explicit_hydrogens,
+                        oxidation_states=oxidation_states)
         answer.atoms_before = answer.atoms_after = self.n_atoms
         self._record("render", {"path": str(path), "view": view},
                      answer)

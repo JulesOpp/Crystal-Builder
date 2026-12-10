@@ -632,12 +632,17 @@ its label, and every atom states its hydrogens, so an atom whose
 neighbours are outside the view is not filled up with more. A bond is
 written only when both its ends are drawn, and aromatic rings come
 out as alternating single and double bonds, because ChemDraw does not
-read a bond order of 1.5. A single bond between a metal and a
-non-metal is written as a dative bond from the non-metal. A
-whole-number charge, such as the `2+` of `Zn2+` in a CIF, is an
-oxidation state and is written as a small Roman numeral beside the
-atom rather than as a charge, which ChemDraw would count against the
-atom's valence. The cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
+read a bond order of 1.5. A single bond from N, O, S, P or a halogen
+to a metal is written as a dative bond from that donor; a metal's
+bond to carbon or hydrogen stays an ordinary bond. A dative bond uses
+none of the donor's valence, so each donor carries the bonds it is
+short as a charge -- `Cl-` in NaCl, `O-` on a carboxylate, `O2-` for
+an oxo -- and each metal its oxidation state as a charge: the file's
+own, such as the `2+` of `Zn2+` in a CIF, or else the metal's common
+one, which the status bar names. A donor with a bond the view cuts
+gets no charge. A whole-number charge on any other atom is an
+oxidation state, not a formal charge, and is not written as one. The
+cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
 markers -- is left out, and the status bar counts it.
 *File ▸ Export to Draw ▸ Export to ChemDraw…* asks how to draw it,
 then writes it beside the structure in its workspace entry. The
@@ -660,6 +665,10 @@ dialog has:
 - **Cell box**: the cell's edges, as lines behind the drawing.
 - **Hydrogens in labels**: `NH2`, `OH`. Off, each hydrogen is an atom
   with its own bond.
+- **Oxidation states**: each metal's oxidation state, and any the
+  file gives another atom, as a superscript Roman numeral, as Zn(II) is written,
+  tied to its atom, so it moves with the atom in ChemDraw. The
+  charges are written either way.
 - **File name**: `NAME.cdxml` to start with. The file always goes
   into the entry; only a structure with no workspace entry is asked
   where to save.
@@ -677,7 +686,8 @@ looking along the named direction as the PNG render does. It takes
 the dialog's options as flags -- `--draw-style skeletal`,
 `--depth-cue` (the view's fade) or `--depth-cue=0.3,1,0.7` (start,
 end and amount, as fractions), `--color-by-element`, `--wedges` or
-`--no-wedges`, `--no-cell` and `--explicit-hydrogens` -- and an
+`--no-wedges`, `--no-cell`, `--explicit-hydrogens` and
+`--oxidation-states` -- and an
 assistant's `render` the same as keywords. With none of them it
 draws in ACS with the cell and folded hydrogens, never in the last
 choice made in the dialog, so a script's file does not change when

@@ -23,8 +23,10 @@ from xtal.io.cif_reader import read_cif_string
 from xtal.io.exchange import (
     ATOM_TAGS,
     BOND_TAGS,
+    CHARGE_TAG_V1,
     VERSION_TAG,
     VIEW_TAGS,
+    UnknownVersion,
     View,
     exchange_string,
     read_cell_section,
@@ -268,3 +270,71 @@ def test_a_view_is_written_in_the_files_cell_frame_not_the_structures(
     assert np.allclose(view.direction, -file_c / np.linalg.norm(file_c))
     assert np.allclose(view.up, (0.0, 1.0, 0.0), atol=1e-9)
     assert view.parallel is False
+
+
+def test_an_oxidation_state_and_a_partial_charge_are_columns_apart(
+        rutile):
+    """Version 1's one charge column had to mean both, and a reader
+    could not tell Ti4+ from a computed +1.6."""
+    rutile = rutile.copy()
+    for site in rutile.sites:
+        site.charge = 4.0 if site.element == "Ti" else -0.8125
+    atoms, _bonds = _section(exchange_string(rutile))
+    titanium = [a for a in atoms if a.element == "Ti"]
+    oxygen = [a for a in atoms if a.element == "O"]
+    assert {(a.oxidation_state, a.partial_charge) for a in titanium} \
+        == {(4, None)}
+    assert {(a.oxidation_state, a.partial_charge) for a in oxygen} \
+        == {(None, -0.8125)}
+
+
+def test_a_disordered_site_says_its_occupancy_and_group(rutile):
+    """Without them every component of a disordered site looked fully
+    occupied, two atoms where the crystal has one at a time."""
+    rutile = rutile.copy()
+    oxygen = next(s for s in rutile.sites if s.element == "O")
+    oxygen.occupancy = 0.5
+    oxygen.props["disorder_group"] = "2"
+    atoms, _bonds = _section(exchange_string(rutile))
+    assert {(a.occupancy, a.disorder_group) for a in atoms
+            if a.element == "O"} == {(0.5, "2")}
+    assert {(a.occupancy, a.disorder_group) for a in atoms
+            if a.element == "Ti"} == {(1.0, "")}
+
+
+def test_a_section_of_a_version_not_known_is_refused_and_ignored(
+        rutile):
+    """A reader refuses a version it does not know rather than guess;
+    here the file still opens, from its symmetric part, and says so."""
+    text = exchange_string(rutile).replace(f"{VERSION_TAG} 2",
+                                           f"{VERSION_TAG} 99")
+    with pytest.raises(UnknownVersion):
+        _section(text)
+    back = read_cif_string(text, "later")
+    assert len(back.sites) == len(rutile.sites)
+    (warning,) = back.meta["warnings"]
+    assert "version 99" in warning and "ignored" in warning
+
+
+def test_a_version_1_section_is_still_read(rutile):
+    """Files written before the split are in workspaces: their one
+    charge column is read by the same rule the writer splits by."""
+    rutile = rutile.copy()
+    for site in rutile.sites:
+        site.charge = 4.0 if site.element == "Ti" else -2.0
+    lines = exchange_string(rutile).splitlines()
+    old = []
+    for line in lines:
+        if line == f"{VERSION_TAG} 2":
+            line = f"{VERSION_TAG} 1"
+        if line in ATOM_TAGS[6:]:
+            if line == ATOM_TAGS[6]:
+                old.append(CHARGE_TAG_V1)
+            continue
+        if re.match(r"\s+\d+ (Ti|O) ", line):
+            fields = line.split()
+            line = " ".join(fields[:6] + [fields[6]])
+        old.append(line)
+    atoms, _bonds = _section("\n".join(old))
+    assert {(a.element, a.oxidation_state) for a in atoms} \
+        == {("Ti", 4), ("O", -2)}

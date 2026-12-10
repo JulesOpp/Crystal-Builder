@@ -191,12 +191,14 @@ def test_an_agents_cdxml_render_is_drawn_as_it_asks(dry_ice, tmp_path):
     answer = session.render(out, view="a", size=(400, 300),
                             draw_style="skeletal",
                             depth_cue=[0.1, 0.8, 0.6],
-                            explicit_hydrogens=True, cell=False)
+                            explicit_hydrogens=True, cell=False,
+                            oxidation_states=True)
     assert answer.ok, answer
     assert answer.data["drawing"]["style"] == "skeletal"
     assert answer.data["drawing"]["depth_cue"] == pytest.approx(
         [0.1, 0.8, 0.6])
     assert answer.data["drawing"]["fold_hydrogens"] is False
+    assert answer.data["drawing"]["oxidation_states"] is True
 
     settings = settings_for(None, {})
     model = build_scene(dry_ice, settings,
@@ -205,7 +207,8 @@ def test_an_agents_cdxml_render_is_drawn_as_it_asks(dry_ice, tmp_path):
     along_a = projection_along(model, dry_ice.lattice, "a", (400, 300))
     options = cdxml.DrawOptions(style=cdxml.SKELETAL,
                                 depth_cue=(0.1, 0.8, 0.6), cell=False,
-                                fold_hydrogens=False)
+                                fold_hydrogens=False,
+                                oxidation_states=True)
     assert out.read_text() == cdxml.cdxml_string(model, along_a, dry_ice,
                                                  options=options)
 

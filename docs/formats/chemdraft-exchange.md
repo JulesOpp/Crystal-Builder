@@ -1,4 +1,4 @@
-# The CIF for ChemDraft (exchange version 1)
+# The CIF for ChemDraft (exchange version 2)
 
 Crystal Builder writes this file for ChemDraft: **File ▸ Export ▸ CIF
 for ChemDraft** in the window, or `xtal convert FILE out.cif --format
@@ -23,6 +23,10 @@ The writer is `xtal/io/exchange.py` and its reference reader is
 - **Tags are added, never renamed.** A reader ignores tags it does not
   know. `_xtal_exchange_version` changes only when an existing tag's
   meaning changes.
+- **A reader refuses a version it does not know.** It does not guess
+  at a later version's meaning from the tags it recognises. Crystal
+  Builder reads versions 1 and 2; a section of any other version is
+  said and ignored, and the file opens from part 1.
 - No dummy atoms (`X`) and no net edges are written: the file is the
   chemistry. Bonds the user deleted are absent from the cell section.
 - Numbers are plain CIF numbers, with no uncertainties in brackets.
@@ -33,7 +37,14 @@ The writer is `xtal/io/exchange.py` and its reference reader is
 
 ## `_xtal_exchange_version`
 
-An integer, `1` for this document. It is written before the loops.
+An integer, `2` for this document. It is written before the loops.
+
+Version 1 had one column, `_xtal_cell_atom_charge`, for both an
+oxidation state and a computed partial charge. Version 2 replaces it
+with the two columns below and adds occupancy and the disorder group.
+A version 1 reader meets version 2 and refuses it, as above. A
+version 2 reader may read version 1's charge as Crystal Builder does:
+a whole number is an oxidation state, anything else a partial charge.
 
 ## `_xtal_view_*`: which way the structure was being looked at
 
@@ -56,7 +67,19 @@ with a camera.
 | `_xtal_cell_atom_fract_y` | Fractional coordinate, in [0, 1). |
 | `_xtal_cell_atom_fract_z` | Fractional coordinate, in [0, 1). |
 | `_xtal_cell_atom_site_label` | The `_atom_site_label` of the site in part 1 that this atom is a copy of. Several atoms share a label when the structure has symmetry. |
-| `_xtal_cell_atom_charge` | The site's charge (an oxidation state or a computed partial charge), or `?`. |
+| `_xtal_cell_atom_oxidation_state` | An integer: the oxidation state the file gave the site (from a type symbol such as `Zn2+`), or `?`. It is not a formal charge: sulfate's sulphur is `6`. |
+| `_xtal_cell_atom_partial_charge` | A computed partial charge (EQeq, DDEC and the like), in electrons, or `?`. A site has at most one of the two. |
+| `_xtal_cell_atom_occupancy` | The site's occupancy, from 0 to 1; `1.0000` for an ordered site. |
+| `_xtal_cell_atom_disorder_group` | The site's `_atom_site_disorder_group` (a SHELX PART), or `.` for none. |
+
+**Disorder.** Every component of a disordered site is listed, each with
+its own occupancy, so two atoms can sit closer than any bond: they are
+alternatives, present one at a time. Atoms in the same non-zero
+disorder group belong to the same component. A negative group is
+SHELX's own: a component that does not bond across symmetry copies.
+Crystal Builder does not choose between components when it writes this
+file. Structure ▸ Prepare for simulation does choose, and a prepared
+structure's sites are all `1.0000` and `.`.
 
 ## `_xtal_cell_bond_*`: every bond, once
 
@@ -81,7 +104,7 @@ out, or drawn as stubs.
 ## Example (MOF-5, abridged)
 
 ```
-_xtal_exchange_version 1
+_xtal_exchange_version 2
 _xtal_view_direction '0.000000 0.000000 -1.000000'
 _xtal_view_up '0.000000 1.000000 0.000000'
 _xtal_view_projection parallel
@@ -93,9 +116,12 @@ _xtal_cell_atom_fract_x
 _xtal_cell_atom_fract_y
 _xtal_cell_atom_fract_z
 _xtal_cell_atom_site_label
-_xtal_cell_atom_charge
-     1 Zn   0.293367  0.293367  0.206633 Zn1      ?
-     2 Zn   0.706633  0.706633  0.793367 Zn2      ?
+_xtal_cell_atom_oxidation_state
+_xtal_cell_atom_partial_charge
+_xtal_cell_atom_occupancy
+_xtal_cell_atom_disorder_group
+     1 Zn   0.293367  0.293367  0.206633 Zn1        ?         ? 1.0000 .
+     2 Zn   0.706633  0.706633  0.793367 Zn2        ?         ? 1.0000 .
 ...
 
 loop_
@@ -112,9 +138,9 @@ _xtal_cell_bond_kind
 
 It reads part 1. If the cell section is present, it checks that the
 section lists the same atoms as part 1 and, where part 1 stores its
-bond graph, the same bonds. On a mismatch it warns that the section was
-ignored, and opens the structure that part 1 describes. It never
-refuses the file.
+bond graph, the same bonds. On a mismatch, or a version it does not
+read, it warns that the section was ignored, and opens the structure
+that part 1 describes. It never refuses the file.
 
 ## Builds
 

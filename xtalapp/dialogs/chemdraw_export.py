@@ -131,6 +131,12 @@ class ChemDrawExportDialog(QDialog):
         self.fold_hydrogens.setToolTip(
             "NH2, OH: each hydrogen written into its neighbour's "
             "label.  Off, every hydrogen is an atom with its bond")
+        self.oxidation_states = QCheckBox("Oxidation states")
+        self.oxidation_states.setChecked(bool(last.oxidation_states))
+        self.oxidation_states.setToolTip(
+            "Each metal's oxidation state as a superscript Roman "
+            "numeral tied to its atom, as Zn(II) is written.  Charges "
+            "are written either way")
         if last.wedges is not None:
             self._by_hand.add("wedges")
             self.wedges.setChecked(bool(last.wedges))
@@ -154,7 +160,7 @@ class ChemDrawExportDialog(QDialog):
         layout.addWidget(self.depth_cue)
         layout.addWidget(self.cue_note)
         for box in (self.color_by_element, self.wedges, self.cell,
-                    self.fold_hydrogens):
+                    self.fold_hydrogens, self.oxidation_states):
             layout.addWidget(box)
         file_form = QFormLayout()
         file_form.addRow("File name", self.name)
@@ -187,7 +193,8 @@ class ChemDrawExportDialog(QDialog):
             style=self.style(), depth_cue=cue,
             color_by_element=self.color_by_element.isChecked(),
             wedges=wedges, cell=self.cell.isChecked(),
-            fold_hydrogens=self.fold_hydrogens.isChecked())
+            fold_hydrogens=self.fold_hydrogens.isChecked(),
+            oxidation_states=self.oxidation_states.isChecked())
 
     def file_name(self) -> str | None:
         """The name typed, with ``.cdxml`` if it was left off; ``None``

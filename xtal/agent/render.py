@@ -85,7 +85,7 @@ SUFFIXES = (".png", ".cdxml")
 #: keywords -- with the values that write the file as it always was.
 DRAWING = {"draw_style": None, "depth_cue": False,
            "color_by_element": False, "wedges": None, "cell": True,
-           "explicit_hydrogens": False}
+           "explicit_hydrogens": False, "oxidation_states": False}
 
 
 def drawing_chosen(path, **drawing) -> dict:
@@ -131,7 +131,7 @@ def drawing_chosen(path, **drawing) -> dict:
                              "strength, three numbers from 0 to 1")
         chosen["depth_cue"] = cue
     for name in ("color_by_element", "wedges", "cell",
-                 "explicit_hydrogens"):
+                 "explicit_hydrogens", "oxidation_states"):
         if name in chosen:
             chosen[name] = bool(chosen[name])
     return chosen
@@ -165,7 +165,8 @@ def drawing_options(chosen: dict, settings, structure):
         element_colors=colors,
         wedges=chosen.get("wedges"),
         cell=chosen.get("cell", True),
-        fold_hydrogens=not chosen.get("explicit_hydrogens", False))
+        fold_hydrogens=not chosen.get("explicit_hydrogens", False),
+        oxidation_states=chosen.get("oxidation_states", False))
 
 
 def settings_for(view, args):
@@ -190,7 +191,8 @@ def render(structure, path, view="diagonal", size=(800, 600),
            depth_cue: bool | list[float] = False,
            color_by_element: bool = False, wedges: bool | None = None,
            cell: bool = True,
-           explicit_hydrogens: bool = False) -> VerbResult:
+           explicit_hydrogens: bool = False,
+           oxidation_states: bool = False) -> VerbResult:
     """Draw ``structure`` to a PNG, or a ChemDraw ``.cdxml``, at
     ``path``.
 
@@ -210,7 +212,8 @@ def render(structure, path, view="diagonal", size=(800, 600),
     ``draw_style`` ``"acs"`` (the default) or ``"skeletal"``,
     ``depth_cue`` ``True`` or ``[start, end, strength]``,
     ``color_by_element``, ``wedges`` (``None`` is the style's choice),
-    ``cell`` and ``explicit_hydrogens`` -- see :func:`drawing_chosen`;
+    ``cell``, ``explicit_hydrogens`` and ``oxidation_states`` -- see
+    :func:`drawing_chosen`;
     left at their defaults the file is what it always was.  Asked of a
     PNG they are refused.
     """
@@ -223,7 +226,8 @@ def render(structure, path, view="diagonal", size=(800, 600),
     drawing = drawing_chosen(
         path, draw_style=draw_style, depth_cue=depth_cue,
         color_by_element=color_by_element, wedges=wedges, cell=cell,
-        explicit_hydrogens=explicit_hydrogens)
+        explicit_hydrogens=explicit_hydrogens,
+        oxidation_states=oxidation_states)
     args = {"view": as_view(view),
             "size": [int(size[0]), int(size[1])], "style": style,
             "highlight": [int(a) for a in highlight],

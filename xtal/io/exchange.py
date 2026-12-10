@@ -42,14 +42,24 @@ from xtal.core.structure import TOPOLOGY, Structure
 from xtal.io import atomic
 
 #: Bumped only when a tag's meaning changes; a new tag is not a new
-#: version, and a reader ignores tags it does not know.
-VERSION = 1
+#: version, and a reader ignores tags it does not know.  A reader
+#: refuses a version it does not know rather than guess at it.  2
+#: split version 1's ``_xtal_cell_atom_charge``, which had to mean an
+#: oxidation state and a partial charge at once.
+VERSION = 2
+#: The versions :func:`read_cell_section` reads.
+READS = (1, 2)
 
 VERSION_TAG = "_xtal_exchange_version"
 ATOM_TAGS = ("_xtal_cell_atom_id", "_xtal_cell_atom_type_symbol",
              "_xtal_cell_atom_fract_x", "_xtal_cell_atom_fract_y",
              "_xtal_cell_atom_fract_z", "_xtal_cell_atom_site_label",
-             "_xtal_cell_atom_charge")
+             "_xtal_cell_atom_oxidation_state",
+             "_xtal_cell_atom_partial_charge",
+             "_xtal_cell_atom_occupancy",
+             "_xtal_cell_atom_disorder_group")
+#: Version 1's one column for both kinds of charge.
+CHARGE_TAG_V1 = "_xtal_cell_atom_charge"
 BOND_TAGS = ("_xtal_cell_bond_atom_1", "_xtal_cell_bond_atom_2",
              "_xtal_cell_bond_image", "_xtal_cell_bond_order",
              "_xtal_cell_bond_kind")
@@ -118,7 +128,10 @@ class CellAtom:
     element: str
     frac: tuple[float, float, float]
     site_label: str
-    charge: float | None
+    oxidation_state: int | None = None
+    partial_charge: float | None = None
+    occupancy: float = 1.0
+    disorder_group: str = ""
 
 
 @dataclass(frozen=True)
@@ -213,16 +226,29 @@ def cell_section(structure: Structure
     atoms = []
     for k in range(read_back.n_atoms):
         site = labelled.sites[int(read_back.site_idx[k])]
+        state, partial = _charge_kinds(site.charge)
         atoms.append(CellAtom(
             k + 1, read_back.elements[k],
             tuple(float(v) for v in read_back.frac[k]),
-            site.label, site.charge))
+            site.label, state, partial, float(site.occupancy),
+            str(site.props.get("disorder_group", "") or "").strip()))
     bonds = [CellBond(b.i + 1, b.j + 1,
                       tuple(int(t) for t in b.image),
                       float(order),
                       "explicit" if b.explicit else "perceived")
              for b, order in zip(rebased, orders, strict=True)]
     return atoms, bonds
+
+
+def _charge_kinds(charge) -> tuple[int | None, float | None]:
+    """``(oxidation state, partial charge)`` for a site's one charge:
+    a whole number is the file's type symbol (``Zn2+``), a fraction a
+    computed charge (EQeq, DDEC), as the CDXML export reads them."""
+    if charge is None:
+        return None, None
+    if abs(charge - round(charge)) <= 1e-6:
+        return int(round(charge)), None
+    return None, float(charge)
 
 
 def _section_lines(atoms, bonds, view) -> list[str]:
@@ -240,10 +266,16 @@ def _section_lines(atoms, bonds, view) -> list[str]:
     lines += ["", "loop_", *ATOM_TAGS]
     for atom in atoms:
         x, y, z = atom.frac
-        charge = "?" if atom.charge is None else f"{atom.charge: .5f}"
+        state = ("?" if atom.oxidation_state is None
+                 else f"{atom.oxidation_state:d}")
+        partial = ("?" if atom.partial_charge is None
+                   else f"{atom.partial_charge: .5f}")
+        group = _label(atom.disorder_group) if atom.disorder_group \
+            else "."
         lines.append(f"{atom.id:6d} {atom.element:<3s} "
                      f"{x: .6f} {y: .6f} {z: .6f} "
-                     f"{_label(atom.site_label):<8s} {charge}")
+                     f"{_label(atom.site_label):<8s} {state:>3s} "
+                     f"{partial:>9s} {atom.occupancy:.4f} {group}")
     if bonds:
         lines += ["", "loop_", *BOND_TAGS]
         for bond in bonds:
@@ -258,30 +290,60 @@ def _label(text: str) -> str:
     return _quote(text)
 
 
+class UnknownVersion(ValueError):
+    """A section of an exchange version this reader does not know."""
+
+
 def read_cell_section(block) -> tuple[list[CellAtom], list[CellBond]]:
     """The ``_xtal_cell_*`` section of a gemmi block, or ``([], [])``.
 
     The reference reading of the section, quoted by the spec; this
     application reads the symmetric part and uses this only to check
-    the two agree (:func:`check`).
+    the two agree (:func:`check`).  A version not in :data:`READS` is
+    refused (:class:`UnknownVersion`), never guessed at.
     """
     import gemmi
 
-    def column(tag):
+    def column(tag, n=None):
         values = block.find_values(tag)
-        return [gemmi.cif.as_string(v) for v in values] if values else []
+        if values:
+            return [gemmi.cif.as_string(v) for v in values]
+        return [""] * n if n is not None else []
 
     ids = column(ATOM_TAGS[0])
     if not ids:
         return [], []
-    symbols, xs, ys, zs, labels, charges = (column(t)
-                                            for t in ATOM_TAGS[1:])
-    atoms = [CellAtom(int(ids[n]), symbols[n],
-                      (float(xs[n]), float(ys[n]), float(zs[n])),
-                      labels[n],
-                      None if charges[n] in ("", "?", ".")
-                      else float(charges[n]))
-             for n in range(len(ids))]
+    said = block.find_value(VERSION_TAG)
+    try:
+        version = int(gemmi.cif.as_string(said)) if said else None
+    except ValueError:
+        version = None
+    if version not in READS:
+        raise UnknownVersion(
+            f"exchange version {gemmi.cif.as_string(said) if said else '?'}")
+
+    def given(text) -> bool:
+        return text not in ("", "?", ".")
+
+    n = len(ids)
+    symbols, xs, ys, zs, labels = (column(t) for t in ATOM_TAGS[1:6])
+    if version == 1:
+        kinds = [_charge_kinds(float(c) if given(c) else None)
+                 for c in column(CHARGE_TAG_V1, n)]
+        occupancies, groups = [""] * n, [""] * n
+    else:
+        states, partials, occupancies, groups = (
+            column(t, n) for t in ATOM_TAGS[6:])
+        kinds = [(int(s) if given(s) else None,
+                  float(p) if given(p) else None)
+                 for s, p in zip(states, partials, strict=True)]
+    atoms = [CellAtom(int(ids[k]), symbols[k],
+                      (float(xs[k]), float(ys[k]), float(zs[k])),
+                      labels[k], *kinds[k],
+                      float(occupancies[k]) if given(occupancies[k])
+                      else 1.0,
+                      groups[k] if given(groups[k]) else "")
+             for k in range(n)]
     ones = column(BOND_TAGS[0])
     twos, images, orders, kinds = (column(t) for t in BOND_TAGS[1:])
     bonds = [CellBond(int(ones[n]), int(twos[n]),
@@ -306,6 +368,9 @@ def check(block, structure: Structure) -> str:
 
     try:
         atoms, bonds = read_cell_section(block)
+    except UnknownVersion as error:
+        return (f"its ChemDraft section is {error}, which this version "
+                f"of Crystal Builder does not read")
     except (ValueError, IndexError):
         return "its ChemDraft section could not be read"
     if not atoms:

@@ -574,11 +574,12 @@ def test_render_takes_every_option_of_the_chemdraw_dialog(
     assert main(["render", str(source), str(out),
                  "--depth-cue=0.2,0.9,0.5", "--color-by-element",
                  "--no-wedges", "--no-cell",
-                 "--explicit-hydrogens"]) == 0
+                 "--explicit-hydrogens", "--oxidation-states"]) == 0
     options = written[-1]
     assert options.depth_cue == pytest.approx((0.2, 0.9, 0.5))
     assert options.color_by_element and options.wedges is False
     assert not options.cell and not options.fold_hydrogens
+    assert options.oxidation_states
     assert options.style is cdxml.ACS
     assert options.color_of("O") == options.element_colors["O"]
 

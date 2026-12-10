@@ -129,7 +129,8 @@ def cmd_render(args) -> int:
                     depth_cue=cue,
                     color_by_element=args.color_by_element,
                     wedges=args.wedges, cell=args.cell,
-                    explicit_hydrogens=args.explicit_hydrogens)
+                    explicit_hydrogens=args.explicit_hydrogens,
+                    oxidation_states=args.oxidation_states)
     print(answer.to_json() if args.json else answer)
     return 0 if answer.ok else 1
 
@@ -831,6 +832,9 @@ def build_parser() -> argparse.ArgumentParser:
     drawing.add_argument("--explicit-hydrogens", action="store_true",
                          help="each hydrogen an atom of its own, not "
                               "folded into its neighbour's label")
+    drawing.add_argument("--oxidation-states", action="store_true",
+                         help="each metal's oxidation state as a "
+                              "superscript numeral on its atom")
     _json_flag(p)
     p.set_defaults(func=cmd_render)
 
