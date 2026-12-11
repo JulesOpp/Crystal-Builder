@@ -259,6 +259,9 @@ class Summary:
     #: ``(element, state)`` for each element whose coordinated metals
     #: were given its common oxidation state, the file stating none.
     assumed_states: tuple = field(default_factory=tuple)
+    #: Metals left uncharged because their common oxidation state did
+    #: not balance their fragment.
+    unbalanced: int = 0
     #: Single bonds from a donor (N, O, S, P, a halogen) to a metal,
     #: written dative.
     dative_bonds: int = 0
@@ -290,6 +293,12 @@ class Summary:
                         "the file stating none: " + ", ".join(
                             f"{e} {_signed(q)}"
                             for e, q in self.assumed_states))
+        if self.unbalanced:
+            said.append(f"{self.unbalanced} metal"
+                        f"{'s' if self.unbalanced != 1 else ''} left "
+                        "uncharged: the file states no oxidation "
+                        "state, and the common one did not make "
+                        "the drawing neutral")
         if self.along:
             said.append(f"looking straight down {self.along}, so atoms "
                         "behind one another overlap on the page; turn "
@@ -379,9 +388,14 @@ def _document(model, projection, structure, *, bond_length,
     # The orders the screen drew, before Kekule turns an aromatic bond
     # single: a wedge is decided on these, as the window decides it.
     drawn_orders = [order for _a, _b, order in view.bonds]
+    # A coordinated donor is paired last as well as a cut atom: in an
+    # odd ring, imidazolate's, the atom left without a double is then
+    # the nitrogen on the metal, which carries the ring's charge, and
+    # not a carbon with a bond too few.
     view.bonds = _kekule(view.bonds, cut={
         k for k in range(len(view.atoms))
-        if written[k] < folding.degree[on_p1[k]]})
+        if written[k] < folding.degree[on_p1[k]]} | set(
+            _dative(view.bonds, on_p1, elements).values()))
 
     positions = np.asarray(model.positions, float).reshape(-1, 3)
     world = positions[view.atoms]
@@ -432,9 +446,10 @@ def _document(model, projection, structure, *, bond_length,
     begins, display = _wedges(options, world, p1_atoms, view.bonds,
                               drawn_orders, elements, shown, projection)
     donors = _dative(view.bonds, p1_atoms, elements)
-    charges, states, assumed = _formal_charges(
+    charges, states, guessed = _formal_charges(
         graph, orders, elements, p1_atoms, view.bonds, donors,
         shown.hydrogens, stated)
+    assumed, unbalanced = _balance(charges, states, guessed, fragments)
     if not options.oxidation_states:
         states = [None] * len(p1_atoms)
 
@@ -527,7 +542,7 @@ def _document(model, projection, structure, *, bond_length,
         partial_charges=partial,
         charges=sum(bool(c) for c in charges),
         oxidation_states=sum(c is not None for c in states),
-        assumed_states=assumed,
+        assumed_states=assumed, unbalanced=unbalanced,
         dative_bonds=len(donors),
         along=_looking_along(structure, projection),
         left_out=_left_out(model))
@@ -756,12 +771,12 @@ def _kekule(bonds, cut=frozenset()) -> list:
         near.setdefault(b, []).append((a, k))
     mate: dict = {}                 # atom -> (partner, bond)
 
-    def augment(atom, seen) -> bool:
+    def augment(atom, seen, avoid) -> bool:
         # An alternating path from a free atom to another free one,
         # flipped.  Simple paths only, so the result is a matching
         # even where an odd ring makes the search less than complete.
         for other, k in near[atom]:
-            if other in seen:
+            if other in seen or other in avoid:
                 continue
             seen.add(other)
             if other not in mate:
@@ -771,15 +786,26 @@ def _kekule(bonds, cut=frozenset()) -> list:
             if beyond in seen:
                 continue
             seen.add(beyond)
-            if augment(beyond, seen):
+            if augment(beyond, seen, avoid):
                 mate[other] = (atom, k)
                 mate[atom] = (other, k)
                 return True
         return False
 
-    for atom in sorted(near, key=lambda a: (a in cut, a)):
+    # The rest matched among themselves first, then the ``cut`` atoms
+    # only by paths that end in a free atom: augmenting never frees a
+    # matched atom, so a ``cut`` atom left over stays the one left.
+    for atom in sorted(a for a in near if a not in cut):
         if atom not in mate:
-            augment(atom, {atom})
+            augment(atom, {atom}, cut)
+    for atom in sorted(a for a in near if a in cut):
+        if atom not in mate:
+            augment(atom, {atom}, ())
+    # A double still to be had is worth more than which atom goes
+    # without: a free atom of the rest may reach one through them.
+    for atom in sorted(a for a in near if a not in cut):
+        if atom not in mate:
+            augment(atom, {atom}, ())
     doubles = {k for _other, k in mate.values()}
     return [(a, b, (2.0 if k in doubles else 1.0)
              if k in aromatic else order)
@@ -880,10 +906,11 @@ def _dative(bonds, p1_atoms, elements) -> dict:
 
 
 def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
-                    hydrogens, stated) -> tuple[list, list, tuple]:
+                    hydrogens, stated) -> tuple[list, list, list]:
     """Per written atom: its formal ``Charge`` or ``None``, its
-    oxidation state or ``None``, and the ``(element, state)`` pairs
-    given a common state for want of one in the file.
+    oxidation state or ``None``, and the element where that state is
+    a common one given for want of one in the file (see
+    :func:`_balance`), else ``None``.
 
     A dative bond uses none of its donor's valence, so a neutral
     chloride or carboxylate oxygen on a metal is a bond short and
@@ -918,7 +945,7 @@ def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
         for end in (a, b):
             drawn[end] += 1
             used[end] += order
-    charges, states, assumed = [None] * n, [None] * n, {}
+    charges, states, guessed = [None] * n, [None] * n, [None] * n
     for k in range(n):
         atom = int(p1_atoms[k])
         symbol = elements[atom]
@@ -934,7 +961,7 @@ def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
                 from xtal.ff.charges.eqeq import CHARGE_CENTRES
                 state = CHARGE_CENTRES.get(symbol)
                 if state is not None:
-                    assumed[symbol] = state
+                    guessed[k] = symbol
                     states[k] = state
             if whole:
                 charges[k] = state or None
@@ -947,7 +974,36 @@ def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
         short = _DONOR_VALENCE[symbol] - (used[k] + h)
         if abs(short - round(short)) < 1e-6 and 0 < round(short) <= 3:
             charges[k] = -int(round(short))
-    return charges, states, tuple(sorted(assumed.items()))
+    return charges, states, guessed
+
+
+def _balance(charges, states, guessed, fragments) -> tuple[tuple, int]:
+    """Keep a common oxidation state only where its fragment comes out
+    neutral, in place; ``((element, state), ...)`` kept, and how many
+    metals were left uncharged.
+
+    The common state is the EQeq table's, right for zinc and copper
+    and wrong for MIL-88B's chromium(III); a wrong one is a charge the
+    drawing does not balance, as is a right one beside a ligand the
+    view cut (ZIF-8's six Zn2+ came out +12).  The file's own state is
+    never dropped: it was stated.
+    """
+    kept, dropped = {}, 0
+    for members, _bonds in fragments:
+        mine = [int(k) for k in members if guessed[k]]
+        if not mine:
+            continue
+        if sum(charges[int(k)] or 0 for k in members) == 0:
+            for k in mine:
+                if charges[k]:
+                    kept[guessed[k]] = charges[k]
+            continue
+        for k in mine:
+            if charges[k]:
+                dropped += 1
+            charges[k] = None
+            states[k] = None
+    return tuple(sorted(kept.items())), dropped
 
 
 def _signed(charge: int) -> str:

@@ -819,28 +819,57 @@ def test_a_metal_contact_is_written_dative_from_its_donor(mof5):
                for b in bonds(root) if b.get("Order") != "dative")
 
 
-def test_halite_is_drawn_as_its_ions_with_nothing_stated(halite):
+def _charges_by_element(root):
+    charge = {}
+    for n in nodes(root):
+        charge.setdefault(n.get("Element"), set()).add(n.get("Charge"))
+    return charge
+
+
+def test_a_chloride_on_sodium_carries_the_bond_it_is_short(halite):
     """A dative bond uses none of its donor's valence, so a neutral
-    chloride is a bond short and ChemDraft flagged every one.  Cl
-    carries the bond it is short as a charge and Na its common
-    oxidation state, which the summary owns up to."""
+    chloride is a bond short and ChemDraft flagged every one."""
+    _model, _projection, root, _summary = view(
+        halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
+    assert _charges_by_element(root)["17"] == {"-1"}
+    assert {b.get("Order") for b in bonds(root)} == {"dative"}
+
+
+def test_a_common_oxidation_state_is_written_only_where_it_balances(
+        halite):
+    """The common state is a guess -- right for zinc, wrong for
+    MIL-88B's chromium -- and a guess the drawing does not balance is
+    a charge nobody stated: ZIF-8's view came out +12.  This view
+    holds more Na than Cl, so the sodium is left uncharged, and
+    said."""
     _model, _projection, root, summary = view(
         halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
-    charge = {n.get("Element"): set() for n in nodes(root)}
-    for n in nodes(root):
-        charge[n.get("Element")].add(n.get("Charge"))
-    assert charge == {"11": {"1"}, "17": {"-1"}}
-    assert {b.get("Order") for b in bonds(root)} == {"dative"}
-    assert summary.assumed_states == (("Na", 1),)
-    assert "common oxidation state" in summary.text
-    assert summary.charges == len(nodes(root))
+    assert _charges_by_element(root)["11"] == {None}
+    assert summary.assumed_states == ()
+    sodium = [n for n in nodes(root) if n.get("Element") == "11"]
+    assert 2 * len(sodium) > len(nodes(root))
+    assert summary.unbalanced == len(sodium)
+    assert "did not make the drawing neutral" in summary.text
+
+
+def test_an_oxidation_state_the_file_states_is_written_unbalanced_or_not(
+        halite):
+    for site in halite.sites:
+        site.charge = 1.0 if site.element == "Na" else -1.0
+    _model, _projection, root, summary = view(
+        halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
+    assert _charges_by_element(root) == {"11": {"1"}, "17": {"-1"}}
+    assert summary.unbalanced == 0
 
 
 def test_mof5_s_oxygens_carry_the_bonds_their_zinc_does_not_count(mof5):
     """The oxo is O2-, a carboxylate's single-bonded oxygen O-, its
     double-bonded one neutral, and the zinc Zn2+: the drawing
-    balances, and ChemDraft flagged only the atoms cut at the edge."""
-    _model, _projection, root, _summary = view(mof5, boundary="bonded")
+    balances, so the common state stays, and ChemDraft flagged only
+    the atoms cut at the edge."""
+    _model, _projection, root, summary = view(mof5, boundary="bonded")
+    assert summary.assumed_states == (("Zn", 2),)
+    assert sum(int(n.get("Charge") or 0) for n in nodes(root)) == 0
     by_id = {n.get("id"): n for n in nodes(root)}
     orders = {i: [] for i in by_id}
     for b in bonds(root):
@@ -911,3 +940,16 @@ def test_looking_straight_down_an_axis_is_said(halite):
     *_rest, tilted = view(halite, (0.2, 0.3, -1))
     assert down_c.along == "c" and "straight down c" in down_c.text
     assert tilted.along == ""
+
+
+@pytest.mark.parametrize("donor", range(5))
+def test_an_odd_ring_leaves_its_coordinated_nitrogen_without_a_double(
+        donor):
+    """An imidazolate has two doubles for five atoms; the one left out
+    carries the ring's charge, and on ZIF-8 it was a carbon a bond
+    short where it should be the nitrogen on the zinc."""
+    ring = [(k, (k + 1) % 5, 1.5) for k in range(5)]
+    written = cdxml._kekule(ring, cut={donor})
+    doubled = {e for a, b, order in written if order == 2.0
+               for e in (a, b)}
+    assert len(doubled) == 4 and donor not in doubled

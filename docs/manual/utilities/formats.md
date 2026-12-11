@@ -637,10 +637,16 @@ to a metal is written as a dative bond from that donor; a metal's
 bond to carbon or hydrogen stays an ordinary bond. A dative bond uses
 none of the donor's valence, so each donor carries the bonds it is
 short as a charge -- `Cl-` in NaCl, `O-` on a carboxylate, `O2-` for
-an oxo -- and each metal its oxidation state as a charge: the file's
-own, such as the `2+` of `Zn2+` in a CIF, or else the metal's common
-one, which the status bar names. A donor with a bond the view cuts
-gets no charge. A whole-number charge on any other atom is an
+an oxo -- and each metal its oxidation state as a charge, if the file
+gives one, such as the `2+` of `Zn2+` in a CIF. Where the file gives
+none, the metal's common oxidation state is written only if the
+drawing then comes out neutral, and the status bar says which way it
+went: the common state is a guess, wrong for some iron, chromium,
+titanium and vanadium, and a view that cuts a ligand does not balance
+anyway. A donor with a bond the view cuts gets no charge. In an odd
+aromatic ring on a metal, such as an imidazolate, the nitrogen on the
+metal is the atom left without a double bond, so it carries the ring's
+charge. A whole-number charge on any other atom is an
 oxidation state, not a formal charge, and is not written as one. The
 cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
 markers -- is left out, and the status bar counts it.
