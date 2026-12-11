@@ -167,7 +167,8 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
             "xtal.ff.mace", "xtal.ff.orb", "xtal.ff.mattersim",
             "xtal.ff.charges",
             "xtal.modules", "xtal.modules.dftb_runs", "xtal.analysis",
-            "xtal.mof", "xtal.mof.pormake", "xtal.mof.library",
+            "xtal.mof", "xtal.mof.pormake", "xtal.mof.pormake2",
+            "xtal.mof.library",
             "xtal.build", "xtal.build.data", "xtal.carbon", "xtal.nanotube",
             "xtal.fullerene", "xtal.graphene", "xtal.polymer", "xtal.orca",
             "xtal.agent", "xtal.agent.skill", "xtal.powder", "xtal.view",
@@ -211,6 +212,9 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
 # and the record of what was changed travel beside it.
 "xtal.mof.pormake" = ["database/topologies/*.cgd", "database/bbs/*.xyz",
                       "LICENSE.md", "PROVENANCE.md"]
+# PORMAKE2's code, vendored beside PORMAKE's: its licence and the
+# record of what was changed.
+"xtal.mof.pormake2" = ["LICENSE", "PROVENANCE.md"]
 # The four polydentate blocks this application ships of its own.  Four
 # files, and the only ones anywhere whose connection points stand for
 # more than one atom -- without them the builder has 867 blocks and
@@ -359,7 +363,10 @@ line-length = 79
 # a record of a measurement that decided a design rather than code
 # anything ships or imports.  `probes/polydentate/README.md` says what
 # they measured.
-extend-exclude = ["xtal/mof/pormake", "resources/topo/Top2Cif.py",
+# PORMAKE2 beside it, for the same reason as PORMAKE: its
+# `PROVENANCE.md` lists what was changed, and a reformat would bury it.
+extend-exclude = ["xtal/mof/pormake", "xtal/mof/pormake2",
+                  "resources/topo/Top2Cif.py",
                   "xtal/modules/data/pdb_to_printable_stl.py",
                   "probes"]
 
