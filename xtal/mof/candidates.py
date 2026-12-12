@@ -216,10 +216,11 @@ def _fillings(catalog, topology, slot, formula: str, donor: str,
     """The blocks to try for one voted node in one slot, by name."""
     metals = node_metals(formula)
     if donor in tl.ONE_METAL:
-        shape = tl.slot_shape(topology, slot.key) \
-            if _is_lone(formula) else None
-        return [tl.metal_node_name(next(iter(metals)), shape)] \
-            if shape else []
+        if not _is_lone(formula):
+            return []
+        name = tl.metal_node(next(iter(metals)),
+                             tl.slot_shape(topology, slot.key))
+        return [name] if name else []
     found = node_blocks(catalog, metals, slot.coordination, donor)
     if donor != tl.CARBOXYLATE and _is_lone(formula):
         found = sorted(
@@ -237,10 +238,7 @@ def _made_of(catalog, names, formula: str) -> str:
         return formula
     found = []
     for name in names:
-        try:
-            metals = metals_of(catalog.building_block(name).composition)
-        except ValueError:          # a lone metal, not written yet
-            return formula
+        metals = metals_of(catalog.building_block(name).composition)
         label = "".join(f"{s}{n if n > 1 else ''}"
                         for s, n in sorted(metals.items()))
         if label not in found:
@@ -535,13 +533,6 @@ def trial(forecast: precedent.Forecast, catalog_for, folder=None,
         write_linker(linker, folder)
         catalog = catalog_for(Path(folder))
         candidates, skipped = plan(forecast, linker, catalog)
-        if linker.donor in tl.ONE_METAL:
-            # Not the catalogue's, so written beside the linker, where
-            # a catalogue read again finds them and a rebuild does.
-            for name in sorted({n for c in candidates
-                                for _, n in c.nodes} - {linker.name}):
-                tl.write_metal_node(name, folder)
-            catalog = catalog_for(Path(folder))
         attempts, untried = attempt(candidates, catalog, budget=budget,
                                     log=log, cancelled=cancelled,
                                     wanted=wanted)

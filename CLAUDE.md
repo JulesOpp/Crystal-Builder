@@ -11,15 +11,16 @@ bonding, run force field / DFTB+ / Zeo++ calculations on the result.
 | `xtal/core/` | Structure, lattice, symmetry, subgroups, bonding; `limits.py` is how big anything may get (see the invariant) |
 | `xtal/io/` | CIF and project (`.xtalproj`) read/write; a SHELX `.res`/`.ins` is read (`shelx.py`), its sofs times the site's stabiliser and its PARTs left for the window as a CIF's are |
 | `xtal/commands/` | Undoable operations on a structure |
-| `xtal/ff/`, `xtal/modules/` | Calculators (UFF with UFF4MOF, xTB, DFTB+, MACE, ORB-v3, MatterSim) and the module/job registry (Zeo++). The ML engines (MACE, ORB-v3, MatterSim) run in process on `ase_engine.ASECalculator` rather than as a binary; each needs its own extra (`mace`, `orb`, `mattersim`), and `_load_model` is the seam their tests replace. Vibrations: `vibrations.py` (a Gamma Hessian by finite differences, or the engine's own where it `provides` `"hessian"` -- MACE), `phonons.py` (phonopy: a supercell and a q-mesh, the `phonons` extra, bundled), `thermo.py` (harmonic, quasi-RRHO, ideal gas), `infrared.py` and `qha.py` (F(V, T) over a volume scan); the runs are `modules/thermo.py` and `modules/qha.py`, and DFTB+'s modes go through the same table (`thermo.tabulate`). |
+| `xtal/ff/`, `xtal/modules/` | Calculators (UFF with UFF4MOF, xTB, DFTB+, MACE, ORB-v3, MatterSim) and the module/job registry (Zeo++). The ML engines (MACE, ORB-v3, MatterSim) run in process on `ase_engine.ASECalculator` rather than as a binary; `as_ase.py` is the other way round, one of our engines as an ASE calculator (energy only, over stated bonds) for code that asks for one; each needs its own extra (`mace`, `orb`, `mattersim`), and `_load_model` is the seam their tests replace. Vibrations: `vibrations.py` (a Gamma Hessian by finite differences, or the engine's own where it `provides` `"hessian"` -- MACE), `phonons.py` (phonopy: a supercell and a q-mesh, the `phonons` extra, bundled), `thermo.py` (harmonic, quasi-RRHO, ideal gas), `infrared.py` and `qha.py` (F(V, T) over a volume scan); the runs are `modules/thermo.py` and `modules/qha.py`, and DFTB+'s modes go through the same table (`thermo.tabulate`). |
 | `xtal/powder/` | Refinement against a measured `.xy`: peaks, indexing, Pawley, Rietveld (the workbench, `xtalapp/refine/`). **rietx does the physics**, via the `refine` extra pinned below 1.6, and `bridge.py` is the only module that imports it; every fit is told its run folder, never the cwd. A pattern is read by `PowderData.from_file`: two-column text by our own lenient reader, and a diffractometer's own file (`.rasx`, Bruker `.raw`, `.uxd`, `.xrdml`, `xy.VENDOR_EXTENSIONS`) by rietx through `bridge.read_measurement`, whose warnings (scan 0 of 3 taken) become `notes` the workbench says; a file naming another anode than the radiation box is said, never switched. A refinement moves atoms and never adds, removes or bonds them; its live frames are `preview_positions` and its finish one undo step on the document the window was opened over. Rietveld with energies (`energy.py`) is our L-BFGS over rietx's own variables, the pattern's gradient from its private residual and Jacobian (`bridge.PatternTerm`, a test holds it against differences), and **uses the Force Field panel's engine**: the workbench's engine box shares that panel's model and choice, so choosing in either chooses in both, and the engine's options stay in the panel. rietx is bundled (`packaging/bundle.py` collects it with its sources on disk, for numba's cache) and `--selftest` refines rutile inside the build; CI's test job does not install `refine` -- the powder tests are minutes, not seconds -- so they run locally. A Pareto sweep (`pareto.py`) is one `EnergyProblem` minimised at every weight, each point written as it finishes, and returns no structure. **Every fit starts from a `ParameterSet`** (`parameters.py`) **and hands one back** (`.parameters`): its values are handed to rietx, its Refine flags are the plan (`bridge._stages`, McCusker's order), and what rietx holds -- a tie, a locked number, an atom with no free direction -- is read off its own table (`bridge.held_paths`). A Pawley fit takes and gives back no scale and no atoms -- its Le Bail scaffold's dummy atom has a structure's first atom's paths, so they are left out by box (`bridge._PAWLEY_LEAVES`), and the workbench hides those groups on the Pawley step. **A Pawley or Le Bail cell is bounded** (`cell_range`, 2.5 % by default, `bridge.bound_cell`) and a fit that ends on the edge, or with no cell at all, is refused rather than reported as converged; **Pawley runs Le Bail first** unless the form's box is unticked (`lebail_first`), because rietx's free intensities lose a cell started more than ~0.1 % off, and a Pawley fit ending above 1.1 x that Le Bail Rwp is `stalled` (`PAWLEY_STALLED`). **Zero cycles is an evaluation, never a fit**: rietx refuses `max_iter=0`, so `bridge.evaluation()` is a plan of one stage that frees nothing -- rietx's own statistics, nothing moved, no esds, no undo step, and a Pawley evaluation still finds its intensities. Max iterations and Tolerance are every stage's (`bridge.limited`); With energy's are L-BFGS's. A tick under the workbench's plot names its reflection on hover (`RietveldFit.reflections`, the primary line only). With energy fits first only what is flagged beyond the atoms, and with none flagged fits nothing first. The boxes of `xtal run` become flags (`flag_boxes`) when no `parameters=FILE` is given, and a run folder keeps `parameters-start.txt` and `parameters.txt`. In the workbench the set is **one `ParameterTable`** (`xtalapp/refine/parameters.py`) moved into whichever fitting step is in front, and its Refine column replaced the "Refine ..." boxes; an atom's Biso and occupancy there are the site's, so editing one is an undo step on the Document. The tree is updated in place and rebuilt only when its rows change: an edit arrives inside its own `itemChanged`, and clearing it there segfaults. |
-| `xtal/mof/`, `xtal/build/` | PORMAKE frameworks (`orient.py` is which way round a node goes), and SMILES to a molecule: `sketch.py` is a molecule as drawn (no Qt, no RDKit; `chem.py` turns it into CXSMILES and back), `coordination.py` the shapes a metal is built with. **PORMAKE is vendored** at `xtal/mof/pormake/` — MIT, trimmed of `jax`, `pymatgen` and `networkx`; see its `PROVENANCE.md`, and do not reformat it. The MOF builder needs the `ase` extra, the molecule builder the `build` one; the check is `find_spec` and never an import, and the entries grey out naming the extra. `precedent.py` is **From a synthesis** (Modules ▸ MOF builder ▸ From a synthesis…, one form; `xtal run synthesis.forecast` is the vote alone): the nearest published syntheses vote on node and net, over `data/precedents.json.gz` (CoRE MOF 2024 joined with SynMOF-ME by refcode family, written by `scripts/synthesis_precedents.py`, which also prints the held-out accuracy quoted in `BASIS`); a share is not a probability, and another table is another `Source`. `precedent.linker_key` puts back the protons MOFid writes as radicals, so a typed azole matches; change it and run the script with `--rekey`. `candidates.py` builds what it names (`synthesis.build`): the typed linker as a block by its donor (`typed_linker.py`: a carboxylate, pyrazolate or tetrazolate is the node's, and a carboxyl's carbon becomes the point, so a double bond keeps its E/Z; a pyridyl or imidazolate is whole, a point on each N, its node one bare metal of the typed element in the slot's own shape), plain clusters of exactly the voted metals -- or, for a bridging azolate, of a voted lone metal, since MOFid takes those clusters apart -- test builds best-ranked first until *Frameworks to open* (`top`) distinct net-and-node builds come out clean or the time budget is spent, each opened in a tab -- **a build with atoms overlapping is never opened**, only listed (`JobResult.more` carries all but the first, and the CLI and the agent file them too). |
+| `xtal/mof/`, `xtal/build/` | PORMAKE frameworks (`orient.py` is which way round a node goes, `rotation.py` the linkers turned by symmetry and ranked by energy), and SMILES to a molecule: `sketch.py` is a molecule as drawn (no Qt, no RDKit; `chem.py` turns it into CXSMILES and back), `coordination.py` the shapes a metal is built with. **PORMAKE is vendored** at `xtal/mof/pormake/` — MIT, trimmed of `jax`, `pymatgen` and `networkx`; see its `PROVENANCE.md`, and do not reformat it. **PORMAKE2 is vendored beside it** at `xtal/mof/pormake2/` (MIT, commit `6e1ca05f`), trimmed the same way, its unchanged `topology`/`local_structure`/`neighbor_list` re-exported from PORMAKE's; it is not PORMAKE's successor here, since it places free linker turns elsewhere and drops the mirrored re-fit, so **no build of PORMAKE's blocks goes through it** (`test_an_ordinary_build_never_loads_pormake2`). Its 1092 v2 blocks are in `xtal/mof/pormake2/database/bbs/`, copied byte for byte by `scripts/pormake2_blocks.py` and renamed `P2N<n>`/`P2E<n>` (PORMAKE uses `N`/`E` for other blocks; `M<n>` kept), with `aliases.json` for the paper's names (`v2:E40`); a build with one of them or a single metal, and no other, goes through it (`build.needs_pormake2`). `metal_nodes.py` is the single metals with their shape held (`Zn_T4`, `Cu_SP4`), listed without a file and written into the run folder; the catalogue reads each block's roles and stated charge with PORMAKE2's own `metadata.py`, loaded by file so the builder is not imported. The MOF builder needs the `ase` extra, the molecule builder the `build` one; the check is `find_spec` and never an import, and the entries grey out naming the extra. `precedent.py` is **From a synthesis** (Modules ▸ MOF builder ▸ From a synthesis…, one form; `xtal run synthesis.forecast` is the vote alone): the nearest published syntheses vote on node and net, over `data/precedents.json.gz` (CoRE MOF 2024 joined with SynMOF-ME by refcode family, written by `scripts/synthesis_precedents.py`, which also prints the held-out accuracy quoted in `BASIS`); a share is not a probability, and another table is another `Source`. `precedent.linker_key` puts back the protons MOFid writes as radicals, so a typed azole matches; change it and run the script with `--rekey`. `candidates.py` builds what it names (`synthesis.build`): the typed linker as a block by its donor (`typed_linker.py`: a carboxylate, pyrazolate or tetrazolate is the node's, and a carboxyl's carbon becomes the point, so a double bond keeps its E/Z; a pyridyl or imidazolate is whole, a point on each N, its ends stated `donor` in its file, its node the typed element's shape-held metal nearest the slot's shape, `Zn_T4`), plain clusters of exactly the voted metals -- or, for a bridging azolate, of a voted lone metal, since MOFid takes those clusters apart -- test builds best-ranked first until *Frameworks to open* (`top`) distinct net-and-node builds come out clean or the time budget is spent, each opened in a tab -- **a build with atoms overlapping is never opened**, only listed (`JobResult.more` carries all but the first, and the CLI and the agent file them too). |
 | `xtal/carbon/` | The disordered-carbon builder (Modules ▸ Carbon builder ▸ Disordered carbon..., `xtal run carbon.build`): a closed sheet round a net (`surface`), remeshed and given Stone–Wales defects (`mesh`), cut into ribbons (`ribbons`), dualised to carbon and terminated (`lattice`), put together and relaxed (`build`). See the invariant. |
 | `xtal/nanotube/` | The nanotube builder (Modules ▸ Carbon builder ▸ Nanotube..., `xtal run nanotube.build`): (n,m) arithmetic and one period rolled, its bonds from the sheet (`geometry`); periodic or finite ends, H caps at UFF's X–H, the thin-tube refusals (`build`). |
 | `xtal/fullerene/` | Fullerene cages: a face spiral wound up into the dual and read back (`spiral`, the canonical spiral and the order of its point group), the shipped isomers -- every one to C40, IPR from C60 to C100 -- in `data/spirals.json`, written by `scripts/fullerene_spirals.py` and **never enumerated in the app** (`catalogue`; a point group named only where checked by hand), topological coordinates and springs (`geometry`), one element in a box, optionally CnHn, relaxed with UFF over the stated bonds (`build`). The module is `xtal/modules/fullerene.py` (`xtal run fullerene.build`), and its form `xtalapp/dialogs/fullerene_build.py`, because the isomer list follows the size. |
 | `xtal/graphene/` | Honeycomb sheets (Modules ▸ Carbon builder ▸ Graphene..., `xtal run graphene.build`): two atoms a hexagonal cell, any supercell or the rectangular one an integer transform of it, every bond stated with the cell it crosses, AA/AB/ABC/AA' as lateral shifts, bulk (a whole number of the stacking's period) or a slab. **No bond joins two layers.** A twisted stack (`twist.py`) turns every other layer by a commensurate (m, r) about a shared atom, each layer whole in its own integer cell of the twisted one; the angle is read to the precision written (the smallest cell at it, never coarser than 0.005 degrees), and the form lists the nearest under the size limit. |
 | `xtal/polymer/` | Amorphous polymers: a monomer is a starred SMILES with a head and a tail (`monomer.py`), joined by bond length (`chain.py`), all chains grown at once by configurational bias (`pack.py`), pushed off or compressed holding every bond and angle (`pushoff.py`), written by `build.py`. `polymer.build` is the module; it needs the `build` extra. |
 | `xtal/orca/` | An ORCA input for the structure in front (Modules ▸ ORCA ▸ Input file…, `xtal run orca.input`); writes, never runs. `catalogue.py` holds the native functionals (Tables 3.1–3.9 of the 6.1 manual, by hand) and loads `data/tables.json` -- 440 basis sets with the elements each covers, and the solvents -- which `scripts/orca_tables.py` reads off the manual (not shipped; a test re-runs it when `JulesWork/` has it). `input.py` makes the **cluster**: ORCA has no cell, so the cell's atoms (or the selected ones) with each molecule made whole by the stored graph and a framework written as cut; markers are left out there, not by removing sites, which would renumber a selection. A multiplicity the electrons cannot have is refused before anything is written. `*xyzfile` takes its name unquoted and no closing `*`, and the coordinates are `<name>_from_crystal_builder.xyz` because ORCA's Opt writes its last geometry to `<name>.xyz`. **TD-DFT with Opt or Freq is the ground state then the spectrum** (a two-step `%compound`) unless the excited route is chosen: ORCA itself follows excited state IRoot there, and only for `catalogue.EXCITED_GRADIENT`, measured against ORCA 6.1. |
+| `xtal/printing/` | File ▸ Export as STL in 2 to 16 *Colors* (`xtal/modules/print3d.py`, `xtal run print3d.export colors=3`; at 1 the same form runs Blender's export, and an old `two_color=true` is read as 2 by `Action.upgrade`), no Blender: one cell as balls and sticks each in a color (`primitives`; Atomic Blender's radii transcribed in `radii`, so both exports print the same balls), a sparse blocked distance field (`field`), a body per color marched from one labelled grid (`mesh`) and the closed-solid check the run trusts before writing (`check`). Written as a 3MF of a part per color (`xtal/io/threemf.py`, Bambu/Orca and Prusa extruder side files) and an STL per color (`xtal/io/stl.py`). See the invariant. |
 | `xtal/agent/` | The surface an AI assistant (or a script) drives: `Session` (verbs over a `CommandStack`, logged to the entry), `inspect` (closed diagnostic codes, each with its remedy), `render` (a PNG in a subprocess), `capabilities`. The skill the assistant reads ships in `xtal/agent/skill/`, and `tests/test_agent_skill.py` holds every name in it to the code. `mcp.md` and `prompts/` are what an MCP client is served instead, read by `context.py`. `changes.py` reads an assistant's bursts off a history and plans Revert and Restore. |
 | `xtal/agent/tools.py` | The verbs as MCP tools, one per verb with its own keywords, plus `documents`, `switch`, `capabilities` and `help_for`, the `guide` tool, the guides and the current document as resources, three prompts, and `instructions`, over any `Host` that holds the sessions (`build_server(host)`). **Every tool runs on a worker thread**, never the server's event loop. The SDK is the `mcp` extra, imported lazily. |
 | `xtal/agent/serve.py` | `xtal mcp`: the tools over stdio. A proxy to the window when one is serving, else a `HeadlessHost` of its own sessions; `--window` and `--headless` insist on one. |
@@ -494,6 +495,21 @@ stress case).
   machine with it, which is why the field is summed in blocks, a
   Newton step is capped at 0.5 Å, and a remesh past four times the
   triangles its area needs stops with `MeshError`.
+- **A print in colors is a body per color marched from one labelled
+  grid, and nothing is decimated.**  `xtal/printing/mesh.py` labels
+  every grid point outside or the color of the nearest body (a field
+  per color, the lowest color winning a tie) and writes each a|b
+  interface into *both* bodies on the same vertices, welded by what
+  they are (edge, face, tetrahedron) and never by a tolerance -- two
+  meshes made apart, or a boolean, overlap or gap where they meet
+  and a slicer refuses them. A tetrahedron of four labels is real (a
+  space-filling ball scale makes them) and has its own march. Winding
+  is read off the idealised tetrahedron (edge vertices at their
+  middles), because a clamped vertex makes slivers whose normals
+  point anywhere.  The
+  triangle budget coarsens the voxel (`print3d.voxel_for`); a body is
+  checked closed (`check.report`) after float32 rounding and is a
+  failure, never a file, if it is not.
 - **A hidden atom is still in the structure.** View ▸ Show Only
   Selected is `Document.hidden`: view state, never an undo step,
   never saved, read by the scene builder alone -- not drawn, not
@@ -640,6 +656,31 @@ stress case).
   which member it keeps is an accident, so `build._joints_of`
   enumerates them from `info` instead and the enumeration owns the
   joint. MFU-4l on `pcu` goes from 6 joints to 12.
+  **A donor end is the exception**: PORMAKE2's v2 blocks keep their X
+  0.9 A from the donor, as their files say, and the *metal's* point
+  makes up the rest -- `_target_distance(metal, donor, role)` less
+  what the linker brings, set before the cell is scaled (`_reach` in
+  the vendored assembler, off under `as_published`). So a one-metal
+  block's X radius is a placeholder, and what it meets decides it.
+- **Which end of an edge comes first is the geometry's, in a
+  PORMAKE2 build** (`build._ends_in_order`). Both ends are the same
+  distance from the middle, and sorted by that distance the last bit
+  decided it, so ZIF-8 was three different builds on CI's machines.
+  PORMAKE's own builds are left as they were.
+- **A single metal is held to a shape or left to the net, and the
+  report says which.** `Zn_T4` is a rigid block: fitted to its slot,
+  its polyhedron kept. `M1`-`M88` are PORMAKE2's, their angles the
+  net's, and their RMSD is 0 whatever those are -- so the angles and
+  the metal-donor bonds are measured and said
+  (`BuildOutcome.metals`). PORMAKE2 reads which off the *file name*
+  (an `M` first), which is why a template is written as
+  `held-Mn_T4.xyz`. A lone metal has no face, so neither orientation
+  rule turns one; a linker on one is drawn as written and turned only
+  for room, as everywhere.
+  **Its charge is screened, never refused** (`xtal/mof/charge.py`,
+  `BUILD_CHARGE`): PORMAKE2's own sums against its own tables, for a
+  held shape as for an `M` node (its `check` passes the first), and
+  silent where any other block states no charge.
 - **Which way round a symmetric node goes is a tie, and the default
   breaks it so that the faces across every edge agree.** An
   octahedral node fits its slot 24 ways at the same RMSD while its
@@ -722,6 +763,21 @@ stress case).
   built 2-phenyl-BDC with its ring on the other side from
   Accelerate. `test_a_rounding_error_in_a_linker_does_not_turn_it_
   as_found` holds it.
+  **By energy (`orientation="energy"`) is the third choice, and never
+  the default** (`xtal/mof/rotation.py`, since 2026-12-11): the nodes
+  go as `consistent` puts them, then PORMAKE2's `spacegroup_orbit`
+  turns the linkers the net's symmetry relates together, every
+  `angle_step` (15 degrees), and the Force Field panel's engine ranks
+  the unrelaxed candidates; `align_edges` and the turn for room are
+  skipped. PORMAKE2's search is run through a subclass, because as
+  released it added its angles to the turn the fit left and used
+  operations the placed nodes do not have: ZIF-8 came out P1 at
+  0.3-0.9 A, against I-43m at 2.15 A (`consistent` is 1.78). With no
+  engine that can rank them it is PORMAKE2's clearance ranking, and
+  the report says so and why. Sized before the first energy
+  (`limits.check_rotation`). It is not always lower -- where no
+  operation settles a linker (ZIF-8's blocks on `dia`) the report says
+  *Symmetric: no* and `consistent` is better.
 - **A hydrogen is replaced by a whole group, bonded as built.**
   `xtal/build/substitute.py` puts the group's attaching atom
   `bond_distance` out along the old X-H and turns the rest about that
@@ -755,6 +811,21 @@ stress case).
   -- because asking 2400 graphs is ten seconds, and the picker's
   3D / 2D boxes need the answer for every row. The RCSR's layers are
   told the opposite, and re-derived the same way.
+- **A joint pairs carbon with carbon, or donor atoms with a single
+  metal, and nothing else.** `BuildingBlock.ends` is `metal` for a
+  one-metal block, `donor` for a PORMAKE2 v2 block or one whose file
+  states its points' roles as a v2 file does (a pyridyl or imidazolate
+  typed into From a synthesis), and `carbon` for every other --
+  PORMAKE's, ours, the user's -- decided by where the block came from
+  and what it states, never by roles worked out, because PORMAKE ships
+  pyridyl linkers that build against paddlewheels today.
+  `build._check_ends` refuses any other pair by name before anything
+  is built: a donor-ended linker on a carboxylate cluster builds, and
+  is not a framework. **The rule is `xtal/mof/ends.py`**, and the
+  picker greys by it (`barred`), each row by the node rows *above* it
+  only: greyed both ways, a cluster and its carbon linker hold each
+  other there. A chosen block is never taken off a row; Build waits. *Suggest linkers* offers carbon-ended blocks
+  only.
 - **A built framework's bonds are its blocks' own and its joints',
   never perceived.** `build.state_bonds` stores the blocks' bond
   lists as the graph (`set_perceived`, against the structure's own

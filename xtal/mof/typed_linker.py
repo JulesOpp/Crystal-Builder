@@ -16,7 +16,7 @@ the two blocks of a joint have to agree on which of them owns it:
   neutral nitrogens: an N-substituted imidazole's, DABCO's) and an
   :data:`IMIDAZOLATE`.  Each nitrogen meets one metal, so the linker is
   whole with a point on the lone pair, and the node is that one metal
-  (:func:`metal_node`), which no catalogue block is;
+  with its shape held (:mod:`xtal.mof.metal_nodes`);
 * **the ring is shared** for a fused :data:`TRIAZOLATE`, BTDD's:
   MFU-4l's Kuratowski node holds the three nitrogens and the two
   carbons they are fused through, and one point of the linker stands
@@ -27,7 +27,7 @@ since its ends need two different nodes; so is one with a single
 donor, which bridges nothing.  Two carboxylates or more are read as a
 carboxylate linker whatever else is on it, as UiO-67's bipyridine is.
 
-Needs RDKit for everything but :func:`metal_node`.
+Needs RDKit for everything but :func:`slot_shape`.
 """
 
 from __future__ import annotations
@@ -50,6 +50,12 @@ TRIAZOLATE = "triazolate"
 #: The donors that meet a metal one nitrogen at a time, so the node is
 #: the metal alone and the linker is whole.
 ONE_METAL = frozenset({PYRIDYL, IMIDAZOLATE})
+
+#: What a point of such a linker is, in the words of PORMAKE2's own
+#: block files, and the charge it brings the metal.  Written after the
+#: bonds, it is what makes the block's ends ``donor`` ones
+#: (:attr:`xtal.mof.catalog.BuildingBlock.ends`).
+_STATED = {PYRIDYL: ("pyridine_N", 0.0), IMIDAZOLATE: ("azolate", -0.5)}
 
 #: Each kind in the report's sentence about the block.
 WHOSE = {
@@ -297,9 +303,23 @@ def write_linker(linker: LinkerBlock, folder) -> Path | None:
         else:
             molecule = embed_extended(linker.starred, name=linker.name)
             text = block_string(molecule.to_structure())
+            if linker.donor in ONE_METAL:
+                text = _stating(text, linker)
         path.parent.mkdir(parents=True, exist_ok=True)
         write_text(path, text)
     return path
+
+
+def _stating(text: str, linker: LinkerBlock) -> str:
+    """A block's text with what its points are, as a v2 file says it:
+    one role, oxidation state and donor count each, then the charge."""
+    role, state = _STATED[linker.donor]
+    n = linker.topicity
+    return text.rstrip("\n") + "\n" + "\n".join((
+        f"# x_roles = {','.join([role] * n)}",
+        f"# x_oxidation_states = {','.join([f'{state:g}'] * n)}",
+        f"# x_donor_counts = {','.join(['1'] * n)}",
+        f"# charge = {state * n:g}")) + "\n"
 
 
 def _without_triazolates(smiles: str):
@@ -341,59 +361,6 @@ def _without_triazolates(smiles: str):
 #  ONE METAL AS A NODE
 # ======================================================================
 
-#: Metal to nitrogen, A, for a node of up to four nitrogens and one of
-#: more.  The four- and six-coordinate nodes PORMAKE cut from crystals
-#: (Zn 2.02-2.16 and 2.14-2.18, Cu 1.97-2.12 and 2.12, Cd 2.30-2.40,
-#: Ag 2.25-2.34), with imidazolate's shorter 1.99 in ZIF-8 and ZIF-67
-#: taken for tetrahedral Zn and Co.  Any other metal is
-#: :data:`~xtal.mof.attach.DATIVE_MN`'s, or the sum of the radii.
-_M_N = {"Zn": (2.00, 2.15), "Co": (2.00, 2.15), "Cu": (2.03, 2.10),
-        "Ni": (2.05, 2.10), "Cd": (2.25, 2.35), "Ag": (2.28, 2.45)}
-
-_PREFIX = "SYN-"
-
-
-def metal_node_name(metal: str, shape: str) -> str:
-    """What a lone metal's block is called: ``SYN-Zn-tetrahedral``."""
-    return f"{_PREFIX}{metal}-{shape}"
-
-
-def metal_node(metal: str, shape: str):
-    """One metal with a connection point along each bond of a shape of
-    :data:`xtal.build.coordination.SHAPES`.
-
-    Its points are not 0.75 A out: a joint is two points made one, so
-    the bond it leaves is both ends' reach, and the nitrogen's is 0.75
-    of it (:func:`xtal.mof.attach.dative_point`)."""
-    from xtal.build.coordination import SHAPES, bond_length
-    from xtal.mof.attach import DATIVE_MN
-    from xtal.mof.block import CONNECTION_DISTANCE
-    from xtal.mof.trimer import Block
-
-    directions = SHAPES[shape][1]
-    n = len(directions)
-    if metal in _M_N:
-        length = _M_N[metal][n > 4]
-    else:
-        length = DATIVE_MN.get(metal) or bond_length(metal, "N")
-    return Block([metal] + ["X"] * n,
-                 np.vstack([np.zeros(3), directions
-                            * (length - CONNECTION_DISTANCE)]),
-                 [(0, k + 1, "S") for k in range(n)],
-                 list(range(1, n + 1)))
-
-
-def write_metal_node(name: str, folder) -> Path:
-    """Write the block :func:`metal_node_name` names."""
-    from xtal.io.atomic import write_text
-
-    metal, shape = name.removeprefix(_PREFIX).split("-", 1)
-    path = Path(folder) / f"{name}.xyz"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_text(path, metal_node(metal, shape).text())
-    return path
-
-
 #: How far a slot's angles may be from a shape's, in degrees, root
 #: mean square.  A net is drawn at its highest symmetry and not as any
 #: framework holds it: sod's corners are 14 out of a tetrahedron, and
@@ -434,6 +401,18 @@ def slot_shape(topology, key: int) -> str | None:
                              .mean())) for s in shapes}
     best = min(shapes, key=away.get)
     return best if away[best] <= np.radians(SHAPE_SLACK) else None
+
+
+def metal_node(metal: str, shape: str | None) -> str | None:
+    """The catalogue's name for one ``metal`` held to ``shape``,
+    ``Zn_T4``, or ``None`` where it lists no such node."""
+    from xtal.mof.metal_nodes import CODES, named
+
+    for code, known in CODES.items():
+        if known == shape:
+            block = named(f"{metal}_{code}")
+            return block.name if block is not None else None
+    return None
 
 
 def _angles(vectors) -> np.ndarray:

@@ -276,12 +276,13 @@ def test_the_vendored_licence_and_provenance_are_collected(
     good one: it is the only record of what was changed and why, and a
     copy of the code without it is a fork nobody can diff.
     """
-    root = ROOT / "xtal" / "mof" / "pormake"
-    for name in ("LICENSE.md", "PROVENANCE.md"):
-        path = root / name
-        assert path.is_file()
-        assert path in destinations
-        assert destinations[path] == "xtal/mof/pormake"
+    for tree, names in (("pormake", ("LICENSE.md", "PROVENANCE.md")),
+                        ("pormake2", ("LICENSE", "PROVENANCE.md"))):
+        for name in names:
+            path = ROOT / "xtal" / "mof" / tree / name
+            assert path.is_file()
+            assert path in destinations
+            assert destinations[path] == f"xtal/mof/{tree}"
 
 
 def test_pormake_is_no_longer_excluded_from_the_bundle():

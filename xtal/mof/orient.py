@@ -101,8 +101,12 @@ AS_FOUND = "as-found"
 #: alternating.
 CONSISTENT = "consistent"
 
+#: The nodes as :data:`CONSISTENT` puts them, and every linker turned
+#: to the lowest energy, by symmetry (:mod:`xtal.mof.rotation`).
+ENERGY = "energy"
+
 #: The rules, in the order a form should offer them: the default first.
-RULES = (CONSISTENT, AS_FOUND)
+RULES = (CONSISTENT, ENERGY, AS_FOUND)
 
 #: How nearly a candidate rotation has to be a rotation.
 #:
@@ -473,7 +477,8 @@ def choose_permutations(topology, blocks, rule: str = AS_FOUND,
     cost of the fit itself -- and ``edges``, which is what the build
     reports as the twist left over.
 
-    Under :data:`CONSISTENT` the sum of
+    Under :data:`CONSISTENT`, and :data:`ENERGY`, which differs only
+    in the linkers, the sum of
     :func:`xtal.mof.attach.pair_cost` over every edge of the net is
     minimised -- the two nodes an edge joins, scored on the *unit*
     laterals their attachments present across that edge, which is

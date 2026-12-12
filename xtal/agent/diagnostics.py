@@ -168,6 +168,13 @@ CODES: dict[str, Code] = {
                  "another; they are not bonded, and the message names "
                  "the blocks. Rebuild with the other orientation, a "
                  "larger repeat or a different block before relaxing."),
+    "BUILD_CHARGE": Code(
+        WARNING, "PORMAKE2's tables do not allow a single metal the "
+                 "charge or the donor atoms its linkers give it. The "
+                 "framework was built all the same, and the tables are "
+                 "a screen from occurrence statistics, not proof. "
+                 "Report it with the states the message names; to "
+                 "clear it, change the metal, the linker or the net."),
     "PAWLEY_STALLED": Code(
         WARNING, "The Pawley fit ended clearly worse than the Le Bail "
                  "fit it started from, so it stopped with its lines "

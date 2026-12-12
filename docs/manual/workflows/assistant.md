@@ -292,7 +292,7 @@ raised -- each with a level and a remedy:
   `WINDOW_BUSY`, `DOCUMENT_CHANGED`);
 - **warning**: something to fix or to tell you (`DISORDER`,
   `OPEN_TRIMERS`, `CLOSE_CONTACT`, `NOT_CONVERGED`, `BUILD_OVERLAP`,
-  `BONDING_WOULD_CHANGE`, `CHEMISTRY_CHANGED`);
+  `BUILD_CHARGE`, `BONDING_WOULD_CHANGE`, `CHEMISTRY_CHANGED`);
 - **info**: context, reported where it matters (`PREPARE_STEP`,
   `BONDS_NOT_RECALCULATED`, `SCAN_SIZE`, `WORKSPACE_IGNORED`).
 

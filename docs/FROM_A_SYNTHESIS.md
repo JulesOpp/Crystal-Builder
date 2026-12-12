@@ -160,17 +160,19 @@ cluster drawn twice). Three steps:
   catalogue draws no node for. Embedded arms-out as the isoreticular
   series is, written as `SYN-<hash>.xyz` into the workspace's
   `blocks/`, where the MOF builder reads the blocks a person draws.
-- **A lone metal as a node.** No catalogue block is one metal, so it
-  is written beside the linker (`SYN-Zn-tetrahedral.xyz`): a point
-  along each bond of the coordination shape nearest the slot's own
-  angles, at the M-N length less the nitrogen's 0.75 A. The slot
+- **A lone metal as a node.** The catalogue's shape-held single metal
+  (`Zn_T4`, `xtal/mof/metal_nodes.py`) of the coordination shape
+  nearest the slot's own angles, built by PORMAKE2, which sets the M-N
+  length. The linker's file states its ends as a v2 block's does
+  (`# x_roles = azolate,azolate`, with the charge), which is what lets
+  it meet a metal and not a cluster (`xtal/mof/ends.py`). The slot
   decides the shape, not the element -- Cu is square on `sql` and a
   tetrahedron on `dia` -- and a slot over 28 degrees (RMS) from every
   shape is skipped. The metal is the one typed: ZIF-8's precedents
   vote Zn for ZIF-67's synthesis. Only the linkers are drawn on it, and
   the report says the counter-ions and other ligands are not. A bent
-  imidazolate on a straight edge leaves Zn-N at 1.86-1.90 A for 2.00
-  and ZIF-8's cell at 16.55 A for 16.99; UFF or better closes that.
+  imidazolate on a straight edge leaves Zn-N at 1.89-1.94 A for 2.00
+  and ZIF-8's cell at 16.71 A for 16.99; UFF or better closes that.
 - **A lone metal voted for a bridging azolate is a cluster.** MOFid
   takes apart what only azolates hold together, so MFU-4l's Zn5Cl4 is
   `Cl[Zn]` and `[Zn]` in the table. For a pyrazolate, tetrazolate or
@@ -286,8 +288,8 @@ PubChem, not what the molecule forms with a metal.
   by hand): carboxylates to points (BDC, BTC, fumarate trans and
   maleate cis, NH2-BDC), the acid and anion one block; every other
   donor's points, typed BTDD the block our library ships, and each
-  refusal with its reason; a lone metal's shape on six nets, its bond
-  length, the typed metal rather than the precedents', and each
+  refusal with its reason; a lone metal's shape on six nets, the
+  ends a typed linker states, the typed metal rather than the precedents', and each
   azolate's own clusters; only plain clusters offered; a ditopic
   linker in the edges, a tritopic one a node beside Cu2 on tbo; best
   first; each skip said once; a candidate's rebuild line parsed back

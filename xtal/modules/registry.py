@@ -156,6 +156,12 @@ class Action:
     #: :class:`xtal.references.Reference` -- what its dialog links,
     #: for an entry that hands its work to somebody else's program.
     references: tuple = ()
+    #: Rewrites values given under a parameter's old name into its
+    #: new one, ``(dict) -> dict``, before anything reads them: a
+    #: remembered form, an old log line and an old command line name
+    #: what the entry took when they were written, and ``coerce``
+    #: would drop the old name in silence.
+    upgrade: Callable[[dict], dict] | None = None
 
     def availability(self) -> Availability:
         if self.check is None:
@@ -178,8 +184,12 @@ class Action:
     def defaults(self) -> dict:
         return defaults(self.params)
 
+    def upgraded(self, values: dict | None) -> dict:
+        values = dict(values or {})
+        return self.upgrade(values) if self.upgrade else values
+
     def coerce(self, values: dict | None) -> dict:
-        return coerce(self.params, values)
+        return coerce(self.params, self.upgraded(values))
 
 
 @dataclass(frozen=True)

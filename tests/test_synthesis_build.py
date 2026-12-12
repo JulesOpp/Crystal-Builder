@@ -278,14 +278,41 @@ def test_a_lone_metal_takes_the_shape_of_its_slot(catalog):
     assert shape("acs") is None and shape("fcu") is None
 
 
-def test_a_joint_to_a_lone_metal_is_a_coordination_bond_long():
-    """Both points make the bond, and the nitrogen's is 0.75 A of it;
-    the usual 0.75 on the metal would leave Zn-N at 1.5."""
-    block = typed_linker.metal_node("Zn", "tetrahedral")
-    reach = float((block.positions[1] ** 2).sum() ** 0.5)
+def test_a_lone_metal_is_the_catalogues_own_with_its_shape_held(
+        catalog):
+    """Every shape a slot can ask for has a node, so a synthesis and
+    the picker name one tetrahedral zinc the same way; past six bonds
+    only a metal PORMAKE2's table lets take them."""
+    from xtal.build.coordination import shapes_for
 
-    assert reach + 0.75 == pytest.approx(2.00)
-    assert len(block.connections) == 4
+    for n in range(3, 7):
+        for shape in shapes_for(n):
+            name = typed_linker.metal_node("Zn", shape)
+            assert catalog.building_block(name).n_connections == n
+    assert typed_linker.metal_node("Zn", "tetrahedral") == "Zn_T4"
+    assert typed_linker.metal_node("Zn", "cubic") is None
+    assert typed_linker.metal_node("Zn", None) is None
+
+
+@needs_rdkit
+@pytest.mark.parametrize("smiles, ends, charge", [
+    ("Cc1ncc[nH]1", "donor", -1.0),
+    ("c1cnccn1", "donor", 0.0),
+    ("OC(=O)c1ccc(cc1)C(=O)O", "carbon", None),
+    (BDP, "carbon", None),
+])
+def test_a_typed_linker_states_the_ends_a_joint_is_allowed_by(
+        smiles, ends, charge, tmp_path):
+    """Read as carbon, a 2-methylimidazole is refused on the zinc it
+    binds; read as a donor, a terephthalate is refused on its
+    cluster."""
+    from xtal.mof.catalog import read_building_block
+
+    block = read_building_block(typed_linker.write_linker(
+        typed_linker.linker_block(smiles), tmp_path))
+
+    assert block.ends == ends
+    assert block.stated_charge == charge
 
 
 def test_a_lone_metal_is_the_one_typed_not_the_precedents(catalog):
@@ -296,7 +323,7 @@ def test_a_lone_metal_is_the_one_typed_not_the_precedents(catalog):
         IMIDAZOLATE, catalog)
 
     assert [(c.nodes, c.node, c.score) for c in found] == [
-        (((0, "SYN-Co-tetrahedral"),), "Co", 1.0)]
+        (((0, "Co_T4"),), "Co", 1.0)]
 
 
 def test_a_cluster_is_not_offered_to_a_linker_that_takes_one_metal(
@@ -628,11 +655,11 @@ def test_a_linker_that_cannot_be_built_with_fails_before_any_vote():
 @needs_builder
 @pytest.mark.slow
 @pytest.mark.parametrize("metal, linker, net, node, pair, length", [
-    ("zinc nitrate", "2-methylimidazole", "sod", "SYN-Zn-tetrahedral",
+    ("zinc nitrate", "2-methylimidazole", "sod", "Zn_T4",
      ("N", "Zn"), 2.0),
-    ("cobalt nitrate", "2-methylimidazole", "sod", "SYN-Co-tetrahedral",
+    ("cobalt nitrate", "2-methylimidazole", "sod", "Co_T4",
      ("Co", "N"), 2.0),
-    ("copper nitrate", "pyrazine", "sql", "SYN-Cu-square_planar",
+    ("copper nitrate", "pyrazine", "sql", "Cu_SP4",
      ("Cu", "N"), 2.03),
     ("nickel acetate", BDP, "fcu", "N439", ("C", "C"), 1.5),
     ("zinc chloride", BTDD, "pcu", "MFU4l_Kuratowski", ("N", "Zn"),
@@ -644,7 +671,7 @@ def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
     and node each is known for, with every metal bonded at the length
     it should be and nothing overlapping.  Within 0.15 A: an
     imidazolate is bent and a net's edge is straight, so ZIF-8 comes
-    out at 1.86 to 1.90 and its cell 3 % short."""
+    out at 1.89 to 1.94 and its cell 2 % short."""
     from xtal.core import bonding, p1
 
     action = synthesis.SYNTHESIS.action("build")
@@ -661,16 +688,16 @@ def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
                if tuple(sorted((cell.elements[b.i],
                                 cell.elements[b.j]))) == pair]
     assert min(abs(x - length) for x in lengths) < 0.15
-    if "SYN-" in node:
+    if node in ("Zn_T4", "Co_T4", "Cu_SP4"):
         assert max(abs(x - length) for x in lengths) < 0.15
 
 
 @needs_rdkit
 @needs_builder
 @pytest.mark.slow
-def test_a_lone_metal_node_is_kept_where_a_rebuild_finds_it(tmp_path):
-    """The row's parameters name it, and it is in no catalogue but the
-    workspace's own blocks."""
+def test_a_row_of_a_lone_metal_rebuilds_from_its_parameters(tmp_path):
+    """Its linker is in no catalogue but the workspace's own blocks,
+    and read from there it still has to say its ends are donors."""
     from xtal.mof.build import BuildRequest, build
     from xtal.workspace import Workspace
 
@@ -689,7 +716,6 @@ def test_a_lone_metal_node_is_kept_where_a_rebuild_finds_it(tmp_path):
                            params["edges"]), tmp_path,
         Catalog.default(also_blocks=(str(workspace.blocks),)))
 
-    assert (workspace.blocks / "SYN-Zn-tetrahedral.xyz").is_file()
     assert again.n_atoms == int(row[5])
     assert "counter-ions" in result.report.tables[0].note
 
