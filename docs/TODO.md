@@ -490,16 +490,19 @@ gives every centred cell written conventionally the simple-cubic
 path.  Nor does anything reach the formats of Phase 2
 (`kpath_formats`, 2026-12-12): all seven are written, with the
 primitive cell beside a primitive-basis export, and wait for R4's
-*Export…* and R5's `xtal kpath`.  What R3 to R5 hold to is the
-invariant in CLAUDE.md: a k-point's coordinates are written together
-with the cell they belong to, so every table and export names its
-basis.  The primitive cell is `kpath_formats.primitive_structure`'s
+*Export…* and R5's `xtal kpath`.  The zone view of Phase 3
+(`xtalapp/widgets/brillouin.py`, 2026-12-12) draws a `KPath` with the
+cell's own zone folded inside the crystal's, and its path is built by
+clicking once `set_editable(True)` is said; the band dialog and the
+results block share it and are still handed a cell alone.  What R4 and
+R5 hold to is the invariant in CLAUDE.md: a k-point's coordinates are
+written together with the cell they belong to, so every table and
+export names its basis.  The primitive cell is `kpath_formats.primitive_structure`'s
 and not `symmetry.standardize`'s, which has other axes for mC, oA and
 aP; R4's *Open primitive cell* opens the same one.
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **R3 — The zone view** | Shaded faces, b1-b3, the folded zone of a non-primitive cell, hover coordinates, click to build the path (shift-click a new run) | `xtalapp/widgets/brillouin.py` | M |
 | **R4 — The window** | Cell ▸ Reciprocal space…: lattice, symmetry and notes, path editor and custom points, points table with a basis box, Export / Copy / Open primitive cell (a new tab; this one untouched) | `xtalapp/reciprocal/window.py`, `xtalapp/menus.py` | L |
 | **R5 — One path everywhere** | The DFTB+ band dialog on `special_path` with the convention box; `xtal kpath`; a read-only agent verb `band_path` (`READ_ONLY`, codes `SYMMETRY_UNREADABLE`, `FOLDED_CELL`, skill updated) | `xtalapp/dialogs/dftb_run.py`, `xtal/cli.py`, `xtal/agent/` | M |
 | **R6 — Layers** | A 2D zone and path for a layer (Gamma-M-K-Gamma on a hexagonal sheet); seekpath has no 2D convention | `xtal/analysis/kpath.py` | M |

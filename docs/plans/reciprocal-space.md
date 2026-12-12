@@ -433,3 +433,35 @@ CASTEP's `.cell` page), and the plan had all of them right. The rest:
    gets mathtext. A prime is spelled out for CP2K, where a quote opens
    a string, and for phonopy, whose `band.yaml` puts labels between
    single quotes.
+
+## What Phase 3 found different
+
+Shipped 2026-12-12.
+
+1. **Clicking edits the path only where the view was made editable**
+   (`set_editable`, off by default). The band dialog's path is its
+   text box and the results block's is what was run, and neither
+   listens to `pathEdited` yet. Phase 4 and 5 turn it on.
+2. **The zone is turned into the frame of the cell in front**: the
+   primitive vectors are `inv(to_cell).T @ cell`, not
+   `KPath.primitive`, which is in the convention's frame. The arrows
+   b₁ b₂ b₃ are the cell's, like the a b c triad.
+3. **`brillouin_zone` was wrong for a strongly sheared cell**: it looked
+   for neighbours within two steps of the cell's own vectors, and the
+   zone of a cell sheared three edges over came out 1.6 times too
+   large, five edges 6.8 times. Such a cell's folded zone would have
+   stuck out of its crystal's. It reduces the vectors first now
+   (spglib's Niggli reduction).
+4. **No fixed view suits every crystal**, since a path's points are
+   all in one wedge of the zone. The first view is chosen to keep the
+   points and arrows apart on the near side; a view turned by hand is
+   never changed, and `reset_view` goes back to the chosen one.
+5. **"Along b₁" has the viewport's sense**, as *Along a* has: b₁ runs
+   away from the eye. Γ→a point is the same, the point behind Γ.
+6. The views, the two ticks and *Save the picture…* are on the view's
+   right-click menu, so the band dialog and the results have them too.
+7. **Two of HPKOT's names can be one point** (ZIF-8's mC3 has I₂ and
+   K₄ together); the one the path visits is drawn on top and is the
+   one clicked.
+8. A picture somebody saves is on white in any theme; a run folder's
+   keeps the window's colours, as the plots beside it do.

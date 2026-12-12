@@ -44,6 +44,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import spglib
 from scipy.spatial import ConvexHull, Voronoi
 
 from xtal import install
@@ -551,8 +552,20 @@ class Zone:
     edges: tuple
 
 
+def _near_vectors(b) -> np.ndarray:
+    """The reciprocal lattice ``b`` spans, in its shortest vectors.
+
+    The zone's neighbours are within two steps of those.  They are not
+    within two steps of a sheared cell's own -- an oblique supercell's
+    are many apart -- and the zone came out too large, silently.
+    """
+    size = np.linalg.norm(b, axis=1).max()     # spglib's eps is for A
+    found = spglib.niggli_reduce(b / size)
+    return b if found is None else found * size
+
+
 def brillouin_zone(lattice) -> Zone:
-    b = reciprocal(lattice)
+    b = _near_vectors(reciprocal(lattice))
     shifts = np.array(list(itertools.product(range(-2, 3), repeat=3)))
     points = shifts @ b
     origin = int(np.flatnonzero(~shifts.any(axis=1))[0])

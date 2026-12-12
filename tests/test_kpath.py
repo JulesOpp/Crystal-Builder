@@ -40,6 +40,20 @@ def test_a_sheared_cell_still_closes_its_zone(quartz):
     assert len(zone.vertices) == 12
 
 
+def test_a_cell_sheared_by_many_edges_has_the_zone_of_its_lattice():
+    """The neighbours were looked for within two steps of the cell's
+    own vectors, and those of a cell sheared three edges over are not
+    the near ones: its zone came out 1.6 times too large."""
+    from scipy.spatial import ConvexHull
+    for shear in (3, 5, 40):
+        lattice = Lattice(np.array([[4.0, 0, 0], [4.0 * shear, 5, 0],
+                                    [0, 0, 6]]))
+        zone = kpath.brillouin_zone(lattice)
+        assert (ConvexHull(zone.vertices).volume
+                == pytest.approx((2 * np.pi) ** 3 / lattice.volume))
+        assert len(zone.faces) == 6
+
+
 @needs_ase
 def test_gamma_is_the_origin_and_the_path_is_the_cells_own():
     path = kpath.band_path(FCC)
