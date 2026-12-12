@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import itertools
 import re
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -826,27 +827,28 @@ def trial(net, blocks, log=None) -> Placed:
     33.9 A with BTC and 55.7 A with TATB, against In-sod-ZMOF-102's
     33.75 and -320's 57.31.
     """
-    from xtal.mof.build import MofError, _Logging, import_pormake
+    from xtal.mof.build import (
+        _Builder2,
+        _Logging,
+        import_pormake,
+        import_pormake2,
+        needs_pormake2,
+    )
 
-    # PORMAKE's reader fails on PORMAKE2's "# x_roles" lines; the same
-    # refusal build._resolve makes, before anything is read.
-    v2 = sorted(b.name for b in blocks.values() if b.ends != "carbon")
-    if v2:
-        raise MofError(
-            f"{', '.join(v2)} {'is' if len(v2) == 1 else 'are'} "
-            f"PORMAKE2's, and building with PORMAKE2's blocks is not "
-            f"available yet")
-    key = (net.name, tuple(sorted((k, str(b.path))
+    key = (net.name, tuple(sorted((k, str(b.path or b.name))
                                   for k, b in blocks.items())))
     if key in _TRIALS:
         return _TRIALS[key]
-    pormake = import_pormake()
+    second = needs_pormake2(blocks, {})
+    pormake = import_pormake2() if second else import_pormake()
+    builder = _Builder2(pormake) if second else pormake.Builder()
     topology = net.topology()
     before = topology.expanded()
-    nodes = {int(k): pormake.BuildingBlock(str(b.path))
-             for k, b in blocks.items()}
+    with tempfile.TemporaryDirectory(prefix="xtal-trial-") as folder:
+        nodes = {int(k): pormake.BuildingBlock(
+            str(b.on_disk(folder).path)) for k, b in blocks.items()}
     with _Logging(log):
-        framework = pormake.Builder().build_by_type(
+        framework = builder.build_by_type(
             topology=before, node_bbs=nodes)
     _TRIALS[key] = placed_from(net, before, framework.info["topology"])
     return _TRIALS[key]

@@ -283,7 +283,36 @@ Measured: the first catalogue read goes from about 0.45-0.77 s to
     checkout).
 - **Size:** S-M.
 
-## Phase 2 — single-metal nodes, both kinds (`xtal/mof/metal_nodes.py`, `build.py`)
+## Phase 2 — single-metal nodes, both kinds — SHIPPED 2026-12-11
+
+Measured, `P2E27` (imidazolate) on `sod`, against ZIF-8's 16.99 A and
+Zn-N 1.99 A:
+
+| Node | a (A) | Zn-N (A) | N-Zn-N (deg) |
+|---|---|---|---|
+| `Zn_T4`, shape held | 16.895 | 1.885-1.939 | 87-131 |
+| `M2`, net decides | 16.897 | 1.899-1.902 | 78-136 |
+| `M2`, as published | 15.640 | 1.680-1.682 | -- |
+
+`Zn_T4` + `P2E27` on `dia`, which strains nothing: Zn-N 2.00 A. tbo
+(N10 + N12, E14) through PORMAKE2 keeps PORMAKE's cubic 61.96 A.
+
+What differs from the plan below:
+- **Zn-N is aimed at 2.03 A, not 1.98.** `_target_distance` has
+  `azole` and the files say `azolate`, so it takes the default offset.
+  Mapped to 1.98, ZIF-8 is 2.2 % short (16.62 A, Zn-N 1.85).
+- **sod is 48 Zn-N bonds, not 192**: twelve zincs of four. 192 is the
+  2x2x1, and both are tested.
+- A template's file is `held-<name>.xyz`: `Mn_T4.xyz` would be read as
+  one of PORMAKE2's `M` nodes and lose its shape.
+- No two-connected shape (`linear`): PORMAKE2 sizes a single metal on
+  a node slot only.
+- The orientation rules are unchanged and find nothing to turn at a
+  lone metal; a linker is drawn as written, then turned for room. On
+  sod that leaves a closest contact of 1.5-1.6 A between rings. The
+  symmetric answer is Phase 4's.
+
+### As planned
 
 - Builds with any v2 block or metal node route to PM2. Every other
   build stays on PORMAKE (`test_an_ordinary_build_never_loads_pormake2`).

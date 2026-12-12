@@ -40,6 +40,72 @@ class _GlobalAngleCandidate:
     site_sym_dev: float = 0.0   # max fractional deviation from edge site-symmetry
 
 
+def _target_distance(metal_symbol, donor_symbol, donor_role='unknown'):
+    """Target M-donor distance for initial geometry scoring.
+
+    This is not intended as a chemically exact bond length model.  It is
+    a robust initial-structure filter for UFF4MOF/LAMMPS relaxation:
+    covalent-radius sum plus a small donor-role dependent offset.
+    """
+    role = str(donor_role or 'unknown')
+    offset_by_role = {
+        'carboxylate': 0.10,
+        'carboxylate_bidentate': 0.10,
+        'pyridine': 0.05,
+        'pyridine_N_ring6': 0.05,
+        'azole': 0.05,
+        'azole_N_ring5': 0.05,
+        'chain_n': 0.05,
+        'chain_N': 0.05,
+        'unknown': 0.10,
+    }
+    try:
+        rm = covalent_radii[atomic_numbers[metal_symbol]]
+        rd = covalent_radii[atomic_numbers[donor_symbol]]
+        if rm > 0 and rd > 0:
+            return float(rm + rd + offset_by_role.get(role, 0.10))
+    except Exception:
+        pass
+    return 2.0 if donor_symbol in ('N', 'O') else 2.1
+
+
+def _reach(metal_symbol, bb, x_local):
+    """How far from a single metal the connection point meeting ``bb``'s
+    point ``x_local`` goes, so the M-donor distance is _target_distance.
+
+    The donors are the atoms that will be bonded (``p1_direct``): the
+    real atoms on the X.  Several of them (a chelating carboxylate) are
+    met at their mean, nearer by their spread, as
+    _metal_target_for_endpoint does.  ``None`` when the point stands for
+    no atom.  Never under 0.1 A, which the placement after scaling reads
+    as no radius at all.
+    """
+    x_local = int(x_local)
+    donors = []
+    for a, b in (bb.bonds if bb.bonds is not None else []):
+        a, b = int(a), int(b)
+        if b == x_local:
+            a, b = b, a
+        if a == x_local and bb.atoms[b].symbol != 'X' and b not in donors:
+            donors.append(b)
+    if not donors:
+        return None
+    pos = bb.atoms.positions[donors]
+    anchor = pos.mean(axis=0)
+    role = bb.atoms.info.get('x_role_map', {}).get(x_local, 'unknown')
+    # The role as the file states it.  A v2 linker says 'azolate' or
+    # 'pyridine_N', which the table does not have, so those get the 0.10
+    # offset and not the 0.05 of 'azole' and 'pyridine'.  See PROVENANCE.md.
+    target = _target_distance(
+        metal_symbol, bb.atoms[donors[0]].symbol, role)
+    if len(donors) > 1:
+        spread = float(np.mean(np.linalg.norm(pos - anchor, axis=1)))
+        target = max(0.8 * target,
+                     float(np.sqrt(max(target**2 - spread**2, 1e-8))))
+    gap = float(np.linalg.norm(bb.atoms.positions[x_local] - anchor))
+    return max(target - gap, 0.11)
+
+
 class FrameworkAssembler:
     def __init__(self, locator=None, scaler=None):
         self.locator = locator if locator else Locator()
@@ -122,6 +188,10 @@ class FrameworkAssembler:
         debug_dir              = Path(kwargs['debug_dir']) if kwargs.get('debug_dir') else None
         collision_mode         = kwargs.get('collision_mode', 'strict')
         metal_donor_placement  = bool(kwargs.get('metal_donor_placement', True))
+        # Crystal Builder's two behavioural changes, off: no reach for a
+        # single metal and no re-fit of a badly fitted node.
+        as_published           = bool(kwargs.get('as_published', False))
+        accuracy               = int(kwargs.get('accuracy', 6))
         # Low-level assembly controls retained for explicit framework-building
         # strategies and reproducible construction behavior.
         explicit_edge_angles   = kwargs.get('edge_angles', None)
@@ -216,6 +286,7 @@ class FrameworkAssembler:
         for i, perm in permutations.items():
             perm_full[i] = np.array(perm)
         permutations = perm_full
+        perm_full_given = [perm is not None for perm in perm_full]
         located_bbs  = [None] * topology.n_slots
 
         # ── helper: single metal node detection (used in Step 1 and beyond) ───
@@ -266,6 +337,7 @@ class FrameworkAssembler:
         # nodes are passed through the same Locator/Kabsch + permutation machinery
         # as rigid N/cluster nodes.  M-specific topology-direction X placement is
         # still applied after scaling below, matching the historical Builder flow.
+        slot_min_rmsd = {}
         for i in topology.node_indices:
             node_bb  = bbs[i]
             target   = topology.local_structure(i)
@@ -274,17 +346,43 @@ class FrameworkAssembler:
                          and _single_metal_local_index(node_bb) is not None)
 
             if permutations[i] is not None:
-                located_node, _ = locator.locate_with_permutation(
+                located_node, rmsd = locator.locate_with_permutation(
                     target, node_bb, permutations[i])
             elif is_m_node:
                 # Historical single-metal behavior: locate M exactly like a rigid
                 # node before scaling.  The fitted/permuted M-template connection
                 # geometry therefore participates in the scaler target.
-                located_node, perm, _ = locator.locate(target, node_bb)
+                located_node, perm, rmsd = locator.locate(target, node_bb)
                 permutations[i] = perm
             else:
-                located_node, perm, _ = locator.locate(target, node_bb)
+                located_node, perm, rmsd = locator.locate(target, node_bb)
                 permutations[i] = perm
+            if perm_full_given[i] or as_published:
+                located_bbs[i] = located_node
+                continue
+
+            # PORMAKE 0.2.3's re-fit, which PORMAKE2 dropped: a node over
+            # 1 % above its slot's best is located again with more trial
+            # orientations, then mirrored.  See PROVENANCE.md.
+            key = (topology.get_node_type(i), node_bb.name)
+            if key not in slot_min_rmsd:
+                chiral_node_bb = node_bb.make_chiral_building_block()
+                slot_min_rmsd[key] = min(
+                    locator.calculate_rmsd(
+                        target, node_bb, max_n_slices=accuracy),
+                    locator.calculate_rmsd(target, chiral_node_bb))
+            least = slot_min_rmsd[key]
+            if rmsd > 1.01 * least:
+                located_node, perm, rmsd = locator.locate(
+                    target, node_bb, max_n_slices=accuracy)
+            if rmsd > 1.01 * least:
+                node_bb = node_bb.make_chiral_building_block()
+                located_node, perm, rmsd = locator.locate(
+                    target, node_bb, max_n_slices=accuracy)
+            logger.info(
+                "Pre-location at node slot %d, (node type: %s, node bb: %s), "
+                "RMSD: %.2E", i, *key, rmsd)
+            permutations[i] = perm
             located_bbs[i] = located_node
         self._debug_dump(debug_dir, 'step1_nodes_oriented.xyz',
                          located_bbs, topology, topology.node_indices)
@@ -299,12 +397,45 @@ class FrameworkAssembler:
                      else [1, 0])
                 permutations[e] = np.array(p)
 
+        # ── Step 2a: a single metal reaches its donors ─────────────────────────
+        # The files put a donor's X at 0.9 A and the metal's at 0.9 A, so as
+        # published every M-donor bond is 1.8 A and the cell is sized from it.
+        # The metal's X takes up what is left of _target_distance instead.
+        if not as_published:
+            for e in topology.edge_indices:
+                ends = []
+                for n in topology.neighbor_list[e]:
+                    bb = located_bbs[n.index]
+                    for o, m in enumerate(topology.neighbor_list[n.index]):
+                        if np.linalg.norm(m.distance_vector + n.distance_vector) < 0.01:
+                            break
+                    ends.append((n.index, int(
+                        bb.connection_point_indices[permutations[n.index]][o])))
+                if bbs[e]:
+                    meets = [(bbs[e], int(x)) for x in
+                             bbs[e].connection_point_indices[permutations[e]]]
+                else:
+                    meets = [(located_bbs[i], x) for i, x in reversed(ends)]
+                for (i, x), (other, other_x) in zip(ends, meets):
+                    metal = _single_metal_local_index(located_bbs[i])
+                    if metal is None:
+                        continue
+                    radius = _reach(
+                        located_bbs[i].atoms[metal].symbol, other, other_x)
+                    if radius is None:
+                        continue
+                    pos = located_bbs[i].atoms.positions.copy()
+                    d = pos[x] - pos[metal]
+                    pos[x] = pos[metal] + radius * d / np.linalg.norm(d)
+                    located_bbs[i].atoms.set_positions(pos)
+
         original_topology = topology
-        topology, _ = self.scaler.scale(
+        topology, scaling_result = self.scaler.scale(
             topology, located_bbs, permutations, return_result=True)
         self._debug_dump(debug_dir, 'step2_scaled_nodes.xyz',
                          located_bbs, topology, topology.node_indices)
 
+        rmsd_values = []
         for i in topology.node_indices:
             target = topology.local_structure(i)
             bb_name = getattr(located_bbs[i], 'name', '') or ''
@@ -313,10 +444,13 @@ class FrameworkAssembler:
             if is_m_node:
                 located_bbs[i] = _place_single_metal_node_on_topology_slot(
                     located_bbs[i], i, permutations[i], topology)
+                # Its points are put on the net's own directions.
+                rmsd_values.append(0.0)
             else:
-                located_bbs[i], _ = locator.locate_with_permutation(
+                located_bbs[i], rmsd = locator.locate_with_permutation(
                     target, located_bbs[i], permutations[i])
                 located_bbs[i].set_centroid(topology.atoms.positions[i])
+                rmsd_values.append(rmsd)
         self._debug_dump(debug_dir, 'step3_nodes_placed.xyz',
                          located_bbs, topology, topology.node_indices)
 
@@ -406,34 +540,6 @@ class FrameworkAssembler:
             syms = [edge_bb.atoms[i].symbol for i in donors]
             ref  = 'O' if 'O' in syms else ('N' if 'N' in syms else syms[0])
             return pos, ref
-
-        def _target_distance(metal_symbol, donor_symbol, donor_role='unknown'):
-            """Target M-donor distance for initial geometry scoring.
-
-            This is not intended as a chemically exact bond length model.  It is
-            a robust initial-structure filter for UFF4MOF/LAMMPS relaxation:
-            covalent-radius sum plus a small donor-role dependent offset.
-            """
-            role = str(donor_role or 'unknown')
-            offset_by_role = {
-                'carboxylate': 0.10,
-                'carboxylate_bidentate': 0.10,
-                'pyridine': 0.05,
-                'pyridine_N_ring6': 0.05,
-                'azole': 0.05,
-                'azole_N_ring5': 0.05,
-                'chain_n': 0.05,
-                'chain_N': 0.05,
-                'unknown': 0.10,
-            }
-            try:
-                rm = covalent_radii[atomic_numbers[metal_symbol]]
-                rd = covalent_radii[atomic_numbers[donor_symbol]]
-                if rm > 0 and rd > 0:
-                    return float(rm + rd + offset_by_role.get(role, 0.10))
-            except Exception:
-                pass
-            return 2.0 if donor_symbol in ('N', 'O') else 2.1
 
         def _distance_tolerances(donor_role='unknown'):
             role = str(donor_role or 'unknown')
@@ -1755,6 +1861,11 @@ class FrameworkAssembler:
             'topology':            topology,
             'located_bbs':         located_bbs,
             'applied_edge_angles': applied_edge_angles,
+            # What PORMAKE 0.2.3 records, for what reads a build.
+            'permutations':        permutations,
+            'relax_obj':           scaling_result.fun,
+            'max_rmsd':            np.max(rmsd_values),
+            'mean_rmsd':           np.mean(rmsd_values),
         }
         framework = Framework(
             framework_atoms, np.array(final_bonds),

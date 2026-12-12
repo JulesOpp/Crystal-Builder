@@ -60,7 +60,7 @@ defaults), compared site for site after periodic matching:
 Where the fit is unique the two agree to rounding. Where a linker's
 turn about its own axis is free, PORMAKE2's edge placement leaves it
 at another angle. The application settles that angle itself anyway
-(`orient.as_drawn`, `align_edges`). `tbo` is a real difference.
+(`orient.as_drawn`, `align_edges`). `tbo` is a real difference (as published; see the re-fit below).
 0.2.3 re-fits a node with more trial orientations, and then with its
 mirror image, when its RMSD exceeds the slot's best by 1 %
 (`xtal/mof/pormake/builder.py`, the `ratio > 1.01` branches), and
@@ -68,13 +68,61 @@ mirror image, when its RMSD exceeds the slot's best by 1 %
 `FrameworkAssembler.build`, step 1, does neither. The scaler is not the
 cause: swapping either tree's `Scaler` into the other's assembler gives
 the same cells. PORMAKE2's `framework.info` also carries no
-`max_rmsd` or `mean_rmsd`.
+`max_rmsd` or `mean_rmsd` as published.
 
 So **every existing build stays on `xtal.mof.pormake`**, byte for byte,
 and this tree is used only for what only it can do. Replacing PORMAKE
 would have moved every MOF the application has ever built.
 
 ## What was changed
+
+### `_framework_assembler.py`: three changes of behaviour
+
+`build(as_published=True)` turns the first two off, and the result is
+then the assembler's of the pristine commit to the last digit (ZIF-8 on
+`M2` + `P2E27`: a = 15.640 A, Zn-N 1.680-1.682 A, in both).
+
+**PORMAKE 0.2.3's re-fit is back in step 1.** A node whose RMSD is more
+than 1 % above its slot's best is located again with more trial
+orientations (`accuracy`, default 6), then mirrored. Without it tbo
+(N10 + N12, E14) is 51.67, 66.07, 66.07 A; with it, 0.2.3's cubic
+61.96 A. 0.2.3's exception for a node *better* than its slot's best is
+not ported: it guards its own cache.
+
+**A single metal reaches its donors (step 2a, `_reach`), before the
+cell is scaled.** The files put a donor's X at 0.9 A and a metal's at
+0.9 A, so as published every M-donor bond is 1.8 A or less and the cell
+is sized from it. The metal's X radius becomes
+`_target_distance(metal, donor, role)` less the meeting block's X-donor
+distance. Several donors on one X (a chelating carboxylate) are met at
+their mean, nearer by their spread, with the arithmetic upstream's
+`_metal_target_for_endpoint` uses. The meeting block is the linker, or
+the node across an empty edge. It applies to PORMAKE2's `M` nodes and
+to any other one-metal node (`xtal/mof/metal_nodes.py`).
+
+`_target_distance` was lifted out of `build` to module level for this,
+its code unchanged. **Its table does not have the roles the v2 linkers
+state**: they say `azolate` and `pyridine_N`, it has `azole` and
+`pyridine`, so those take the 0.10 A default offset and not 0.05.
+Zn-N(azolate) is therefore 2.03 A and not 1.98. It was left so,
+because it measures better:
+
+| ZIF, `P2E27` | 1.98 (role mapped) | 2.03 (as shipped) | Crystal |
+|---|---|---|---|
+| sod, `M2`: a / Zn-N | 16.62 / 1.85 | 16.90 / 1.90 | 16.99 / 1.99 |
+| sod, tetrahedral held | 16.62 / 1.83-1.89 | 16.90 / 1.88-1.94 | same |
+
+On dia, where a tetrahedron fits the net exactly, 2.03 builds Zn-N
+at 2.00 A: the donor is a little off the line between the metals, so
+the bond is shorter than the two radii in a row. On sod the scaler
+also shortens every edge by 3.4 %, trading length against angles the
+net cannot have (90 and 120 against 109.5), which is the rest of the
+gap.
+
+**`framework.info` carries what 0.2.3's does**: `permutations`,
+`relax_obj`, `max_rmsd` and `mean_rmsd`, which `xtal/mof/build.py`
+reads. An `M` node counts as 0: its points are put on the net's own
+directions, so its fit says nothing about its angles.
 
 ### `jax`, in `scaler.py`: the same hand-written gradient as PORMAKE's
 
@@ -174,6 +222,8 @@ differences, a fresh interpreter that builds with it and loads none of
 jax, jaxlib, pymatgen or networkx, an ordinary build that never loads
 this tree, the shared `Topology`, unambiguous builds against PORMAKE
 site for site, and this file and the licence.
+`tests/test_mof_metal_nodes.py`: ZIF-8 both ways, the reach, the
+re-fit on tbo, and `as_published` against the pristine numbers.
 `tests/test_mof_pormake2_library.py`: the blocks, their names, their
 roles and ends, and the joint rule they meet.
 `tests/test_packaging.py` collects both into a bundle.

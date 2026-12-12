@@ -316,7 +316,12 @@ def _report(outcome) -> Report:
                     "one another"),
             Row("Node orientation", outcome.request.orientation, "",
                 "which way round a symmetric node was turned -- see "
-                "the MOF builder's own settings"),
+                "the MOF builder's own settings" if not outcome.metals
+                else "a lone metal has no face, so there is nothing to "
+                     "turn at one under either rule.  Each linker is "
+                     "drawn the way round it was written, and turned "
+                     "about its own axis only where its atoms had no "
+                     "room"),
             Row("Atoms", str(outcome.n_atoms)),
             Row("Joints bonded", str(outcome.joints), "",
                 "the node-to-linker and node-to-node joins, stored as "
@@ -324,7 +329,7 @@ def _report(outcome) -> Report:
                 "criterion would draw"),
             Row("Cell", f"{a:.3f} x {b:.3f} x {c:.3f} A",
                 "", f"{alpha:.2f}, {beta:.2f}, {gamma:.2f} deg"),
-        ))
+        ) + _metal_rows(outcome))
     # Appended rather than always present: a build of single-point
     # blocks has one bond per joint and nothing to choose between, so
     # it never measures this and a row reading 0.000 A would be a
@@ -420,6 +425,18 @@ def _partition(outcome) -> tuple:
         note="The prediction is arithmetic on the blocks; the build "
              "is PORMAKE's cell relaxation.  Relax the framework "
              "before reading the cell as a material's."),)
+
+
+def _metal_rows(outcome) -> tuple:
+    """A row per kind of single-metal node: its bonds, and the angles
+    the fit's RMSD does not say."""
+    return tuple(
+        Row(f"{metal.block} ({metal.shape})", metal.bonds_said(), "",
+            f"{metal.nodes} node(s), {metal.angles[0]:.0f} to "
+            f"{metal.angles[1]:.0f} deg between the donors -- placed by "
+            f"PORMAKE2, the distance from the covalent radii and the "
+            f"cell sized to it")
+        for metal in outcome.metals)
 
 
 def _overlap_rows(outcome) -> tuple:

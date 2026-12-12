@@ -450,9 +450,9 @@ the code, trimmed of jax and pymatgen, at `xtal/mof/pormake2/`,
 **beside** PORMAKE rather than in its place: it places free linker
 turns elsewhere and drops 0.2.3's mirrored re-fit (tbo goes
 non-cubic), so every existing build stays on PORMAKE. Phase 1
-shipped the v2 library, its roles and the ends rule; until Phase 2 a
-build with a v2 block is refused as "not available yet". Decided with
-Julius:
+shipped the v2 library, its roles and the ends rule, and Phase 2 the
+single-metal nodes, both kinds (ZIF-8 on `sod`: a = 16.90 A against
+16.99). Decided with Julius:
 - both PORMAKE2's `M1`-`M88` (the net decides) and shape-held
   templates, shape held by default;
 - the copied block files stay byte for byte, and the metal makes up
@@ -462,7 +462,6 @@ Julius:
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **2 — Single-metal nodes** | Routing to PORMAKE2, the reach patch, the re-fit ported, shape-held templates, the ends rule | `xtal/mof/build.py`, `xtal/mof/metal_nodes.py` | M |
 | **3 — Charge check** | `OxidationChecker` shown as `BUILD_CHARGE` | `xtal/mof/build.py`, `xtal/agent/diagnostics.py` | S |
 | **4 — By energy (symmetric)** | `spacegroup_orbit` ranked by the Force Field panel's engine | `xtal/ff/as_ase.py`, `xtal/mof/orient.py` | M |
 | **5 — Window and agent** | Single metal group, Ends column, `orientation="energy"` | `xtalapp/`, `xtal/agent/` | M |

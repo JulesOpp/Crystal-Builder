@@ -266,18 +266,42 @@ class BuildingBlock:
     ``bonds`` is the block's fourth section, ``(i, j, letter)``.  It is
     read because it is the only thing that says which atoms a
     connection point stands for -- see :mod:`xtal.mof.attach`.
+
+    ``path`` is ``None`` for a block no file holds, a single metal with
+    its shape held (:mod:`xtal.mof.metal_nodes`); ``text`` is then the
+    ``.xyz`` a build writes (:meth:`on_disk`).
     """
 
     name: str
-    path: Path
+    path: Path | None
     symbols: tuple[str, ...]
     positions: np.ndarray
     connections: tuple[int, ...]
     bonds: tuple[tuple[int, int, str], ...] = ()
+    text: str = field(default="", repr=False)
 
     @property
     def n_connections(self) -> int:
         return len(self.connections)
+
+    def on_disk(self, directory) -> BuildingBlock:
+        """This block as a file a builder can read: itself, unless it
+        is a template, which is written into ``directory``.
+
+        **The file is ``held-Mn_T4.xyz`` and not ``Mn_T4.xyz``**,
+        because PORMAKE2 takes any one-metal block whose file name
+        starts with ``M`` for one of its own nodes and lets the net
+        decide its angles.  Manganese, magnesium and molybdenum would
+        lose the shape they were asked to hold, in silence.
+        """
+        if self.path is not None:
+            return self
+        path = Path(directory) / f"held-{self.name}.xyz"
+        path.write_text(self.text, encoding="utf-8")
+        return replace(self, path=path)
+
+    def _lines(self) -> list[str]:
+        return (self.text or _text(self.path)).splitlines()
 
     @property
     def members(self) -> dict[int, tuple[int, ...]]:
@@ -380,7 +404,7 @@ class BuildingBlock:
         meta = _pormake2_metadata()
         bonds = (np.array([(i, j) for i, j, _ in self.bonds])
                  if self.bonds else None)
-        stated = meta.parse_metadata_lines(_text(self.path).splitlines())
+        stated = meta.parse_metadata_lines(self._lines())
         return meta.infer_endpoint_metadata(
             list(self.symbols), np.asarray(self.positions), bonds, None,
             stated)
@@ -400,8 +424,7 @@ class BuildingBlock:
         guess (``# charge = -1`` on an imidazolate is a fact; a sum of
         role guesses over PORMAKE's clusters is not).
         """
-        stated = _pormake2_metadata().parse_metadata_lines(
-            _text(self.path).splitlines())
+        stated = _pormake2_metadata().parse_metadata_lines(self._lines())
         return stated.get("charge")
 
     @property
@@ -1049,8 +1072,19 @@ class _Merged:
 #: The one :class:`_Merged` a catalogue's ``topology_dirs`` holds.
 MERGED_NETS = _Merged()
 
+class _SingleMetals:
+    """Where :class:`Catalog` reads the single metals with their shape
+    held (:mod:`xtal.mof.metal_nodes`), in ``bb_dirs``."""
+
+    def __str__(self) -> str:
+        return "the shape-held single metals"
+
+
+#: The one :class:`_SingleMetals` a catalogue's ``bb_dirs`` holds.
+SINGLE_METALS = _SingleMetals()
+
 #: The stand-ins for a source that is not a folder.
-_SOURCES = (RCSR_LAYERS, RCSR_NETS, MERGED_NETS)
+_SOURCES = (RCSR_LAYERS, RCSR_NETS, MERGED_NETS, SINGLE_METALS)
 
 
 def taken_names() -> frozenset:
@@ -1170,7 +1204,9 @@ class Catalog:
         self.topology_dirs = tuple(
             p if any(p is s for s in _SOURCES) else Path(p)
             for p in self.topology_dirs if p)
-        self.bb_dirs = tuple(Path(p) for p in self.bb_dirs if p)
+        self.bb_dirs = tuple(
+            p if any(p is s for s in _SOURCES) else Path(p)
+            for p in self.bb_dirs if p)
         self._topologies: dict[str, Topology] | None = None
         self._blocks: dict[str, BuildingBlock] | None = None
         self._made: dict[str, Topology] = {}
@@ -1196,13 +1232,14 @@ class Catalog:
         for the same reason.  PORMAKE2's v2 blocks
         (:func:`pormake2_blocks`) come straight after PORMAKE's; they
         were renamed on the way in, so they replace none of them.
+        The shape-held single metals (:data:`SINGLE_METALS`) follow.
         """
         root = database_root()
         ours = library_root()
         topologies = [root / "topologies"] if root else []
         blocks = [root / "bbs"] if root else []
         if pormake2_blocks():
-            blocks.append(pormake2_blocks())
+            blocks += [pormake2_blocks(), SINGLE_METALS]
         topologies.append(RCSR_LAYERS)
         topologies.append(RCSR_NETS)
         topologies.append(MERGED_NETS)
@@ -1303,6 +1340,14 @@ class Catalog:
         name = str(name)
         if name.startswith("v2:"):
             name = pormake2_aliases().get(name[3:], name[3:])
+        if (name not in self._blocks
+                and any(d is SINGLE_METALS for d in self.bb_dirs)):
+            # A metal the list leaves out: ``Pd_SP4``.
+            from xtal.mof.metal_nodes import named
+
+            made = named(name)
+            if made is not None:
+                return made
         try:
             return self._blocks[name]
         except KeyError:
@@ -1339,6 +1384,10 @@ class Catalog:
     def _read(self, directories, pattern: str, reader) -> dict:
         out: dict = {}
         for directory in directories:
+            if directory is SINGLE_METALS:
+                from xtal.mof.metal_nodes import templates
+                out.update((b.name, b) for b in templates())
+                continue
             if any(directory is s for s in _SOURCES):
                 from xtal.analysis.rcsr import RcsrError
                 made = (rcsr_layers if directory is RCSR_LAYERS

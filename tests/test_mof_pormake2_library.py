@@ -87,7 +87,7 @@ def test_every_block_from_before_reads_as_carbon_ended(catalog):
     PORMAKE's pyridyl linkers on paddlewheels."""
     v2 = pormake2_blocks().resolve()
     before = [b for b in catalog.building_blocks()
-              if b.path.parent.resolve() != v2]
+              if b.path is not None and b.path.parent.resolve() != v2]
 
     assert len(before) >= 879
     assert {b.ends for b in before} == {"carbon"}
@@ -97,7 +97,8 @@ def test_every_block_from_before_reads_as_carbon_ended(catalog):
 @needs_library
 def test_pormake2s_single_metal_nodes_read_as_metal_ended(catalog):
     v2 = pormake2_blocks().resolve()
-    metal = [b for b in catalog.building_blocks() if b.ends == "metal"]
+    metal = [b for b in catalog.building_blocks()
+             if b.ends == "metal" and b.path is not None]
 
     assert len(metal) == 88
     assert all(b.path.parent.resolve() == v2 for b in metal)
@@ -189,17 +190,4 @@ def test_a_carbon_linker_on_a_metal_node_is_refused_by_name(catalog):
 
     with pytest.raises(MofError, match="E14.*M2.*single metal"):
         build(BuildRequest.parse("sod", "M2", "E14"), tempfile.mkdtemp(),
-              catalog)
-
-
-@needs_library
-def test_a_build_with_pormake2s_blocks_is_refused_until_it_can_be_built(
-        catalog):
-    """PORMAKE's reader fails on the ``# x_roles`` lines with a
-    ValueError from deep inside it; until PORMAKE2 builds these, the
-    answer is a sentence."""
-    from xtal.mof.build import BuildRequest, MofError, build
-
-    with pytest.raises(MofError, match="not available yet"):
-        build(BuildRequest.parse("sod", "M2", "P2E27"), tempfile.mkdtemp(),
               catalog)
