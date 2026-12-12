@@ -192,7 +192,7 @@ This goes into CLAUDE.md next to the other invariants.
   - CASTEP: `BREAK`;
   - CP2K: one `KPOINT_SET` per run;
   - DFTB+: the existing `KLines` (one point that starts the run).
-- `write_with_cell(path_format, kpath, basis, out_dir)`. In the
+- `write_with_cell(path_format, structure, kpath, basis, out_dir)`. In the
   primitive basis it also writes the primitive cell, through
   `export.for_export` so that markers and net edges are cleaned out.
 - Tests (`tests/test_kpath_formats.py`): golden text for halite's
@@ -395,3 +395,41 @@ What was wrong or missing:
    spglib's version, so the bundle carries spglib's `dist-info`.
 6. seekpath's `EdgeCaseWarning`, for a lattice on the border between
    two shapes of zone, becomes a note beside the folded one.
+
+## What Phase 2 found different
+
+Shipped 2026-12-12. Each jump was checked against the code's own
+reader (QE's `generate_k_along_lines`, DFTB+'s `parser.F90`, CP2K's
+`bs_build_kpath`, phonopy's settings parser) or manual (VASP's wiki,
+CASTEP's `.cell` page), and the plan had all of them right. The rest:
+
+1. **`write_with_cell` takes the structure as well**, since a `KPath`
+   holds no atoms, and returns `Written(path, cell)`. The cell is
+   `None` in the cell's own basis. `primitive_structure(structure,
+   path)` is the cell by itself, for Phase 4's *Open primitive cell*;
+   a structure edited since the path was read is refused.
+2. **The proof is a band structure in miniature**: a Gaussian hopping
+   between every two atoms, whose levels in the primitive cell at its
+   own k have to be levels of the given cell at the k the path gives
+   that one. It passes for all of seekpath's example lattices, and
+   *fails* for spglib's primitive cell of a C-centred monoclinic
+   crystal, so it tells the two apart.
+3. **ASE does not read line-mode `KPOINTS`** (it takes "Reciprocal",
+   the fourth line, for a k-point). The round trip is pymatgen's, and
+   phonopy's for `BAND`; both run in a subprocess.
+4. **phonopy reads `BAND` in its own primitive cell**, which it may
+   put on other axes, so the file says `PRIMITIVE_AXES = 1 0 0 0 1 0
+   0 0 1` and the cell beside it is the unit cell to give it.
+5. **VASP, phonopy and CP2K take one count for many segments.** They
+   get the longest segment's, so nothing is coarser than asked.
+   CASTEP takes a spacing in units of 2π/Å, by its current manual;
+   older pages say 1/Å, which would make the path finer.
+6. **A CSV has no comments**, so its basis is a column.
+7. **No file is called `KPOINTS` or `POSCAR`**: an export into a
+   calculation's folder would replace the one it ran with. They are
+   `<stem>_KPOINTS` and `<stem>_primitive.vasp`. VASP and phonopy get
+   a POSCAR, DFTB+ a `.gen`, the others a CIF.
+8. Files are ASCII. Γ is `GAMMA` and HPKOT's own G is `G`; phonopy
+   gets mathtext. A prime is spelled out for CP2K, where a quote opens
+   a string, and for phonopy, whose `band.yaml` puts labels between
+   single quotes.
