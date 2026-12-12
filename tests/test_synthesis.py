@@ -571,6 +571,49 @@ def test_the_shipped_linker_bits_are_what_a_typed_linker_gets_today():
 
 
 @needs_rdkit
+@pytest.mark.parametrize("written, typed", [
+    ("CC1=NC=C[N]1", "2-methylimidazole"),
+    ("CC1=N[CH]C=N1", "2-methylimidazole"),
+    ("C1=Nc2ccccc2[N]1", "benzimidazole"),
+    ("O=C(O)[C]1C=NN=C1", "OC(=O)c1cn[nH]c1"),
+    ("c1cc(C2=N[N]N=N2)ccn1", "c1cc(ccn1)-c1nnn[nH]1"),
+    ("c1nn[nH]n1", "c1nnn[nH]1"),                   # 2H and 1H
+    ("[O]P([O])(=O)c1ccccc1", "OP(O)(=O)c1ccccc1"),
+])
+def test_a_linker_mofid_wrote_without_its_proton_is_the_one_typed(
+        written, typed):
+    """MOFid writes the nitrogen a metal deprotonated as a radical.
+    Left so, ZIF-8's linker was in the table 95 times and typing
+    2-methylimidazole was told nobody had ever used it."""
+    assert precedent.linker_key(written) == precedent.linker_key(typed)
+
+
+@needs_rdkit
+def test_zif_8s_synthesis_votes_for_sod():
+    answer = precedent.forecast(precedent.Query.read(
+        "Zn(NO3)2·6H2O", ["2-methylimidazole"], ["DMF"], 140))
+
+    assert answer.novelty.metal_with_linker_seen
+    assert answer.nets[0].value == "sod" and answer.nets[0].share > 0.8
+    assert answer.nodes[0].value == "Zn"
+
+
+@needs_rdkit
+def test_rekeying_makes_two_linkers_that_are_now_one_one():
+    table = {"version": 1, "linkers": [
+        {"smiles": "CC1=NC=C[N]1", "bits": [1]},
+        {"smiles": "c1cnccn1", "bits": [2]},
+        {"smiles": "CC1=N[CH]C=N1", "bits": [3]}],
+        "records": [{"refcode": "A", "linkers": [0, 2]},
+                    {"refcode": "B", "linkers": [2, 1]}]}
+    again = _script().rekeyed(table)
+
+    assert [x["smiles"] for x in again["linkers"]] == [
+        "Cc1ncc[nH]1", "c1cnccn1"]
+    assert [r["linkers"] for r in again["records"]] == [[0], [0, 1]]
+
+
+@needs_rdkit
 @pytest.mark.slow
 def test_the_held_out_accuracy_is_what_the_answer_quotes():
     """BASIS tells every person who runs it how often the net that

@@ -54,8 +54,10 @@ PARAMS = (
           help="One to three, separated by commas or semicolons: a "
                "SMILES, or a common name (BDC, BTC, NH2-BDC, BPDC, "
                "dobdc, 2-methylimidazole, 4,4'-bipyridine, DABCO).  "
-               "The acid or its anion, either is read.  Draw... "
-               "sketches the first.",
+               "The acid or its anion, either is read.  The first is "
+               "built with: carboxylates, pyridyls, imidazolates, "
+               "pyrazolates, tetrazolates and fused triazolates.  "
+               "Draw... sketches it.",
           sketch=(lambda text: first_linker(text),
                   lambda text, smiles: with_first_linker(text, smiles))),
     Param("solvents", "Solvents", kind="text", default="DMF",
@@ -202,9 +204,9 @@ def build_likely(job) -> JobResult:
         answer = _vote(job)
         candidates.linker_block(answer.query.linkers[0][0])
     except ValueError as exc:
-        # PrecedentError and CandidateError are both ValueErrors: a
-        # query that cannot be read and a linker that is not a
-        # carboxylate are both the person's to change.
+        # PrecedentError and LinkerError are both ValueErrors: a query
+        # that cannot be read and a linker whose donors no node here
+        # takes are both the person's to change.
         return JobResult.failure(str(exc))
     job.say(f"voted {len(answer.neighbours)} precedents; building what "
             f"they name")
@@ -268,6 +270,21 @@ def _names(attempts) -> str:
                      for a in attempts)
 
 
+def _as_block(linker) -> str:
+    from xtal.mof.typed_linker import ONE_METAL, WHOSE
+
+    if linker.is_nothing:
+        return (f"The linker is all donor, {WHOSE[linker.donor]}, so "
+                f"the nodes join directly.")
+    said = (f"The linker as block {linker.name}: {linker.starred}, "
+            f"{WHOSE[linker.donor]}.")
+    if linker.donor in ONE_METAL:
+        said += ("  Each node is one bare metal: the counter-ions, "
+                 "solvent and other ligands it also holds are not "
+                 "drawn.")
+    return said
+
+
 def _tried(tried, chosen=()) -> tuple[Table, ...]:
     opened = {id(a) for a in chosen}
     rows = [Row.of(
@@ -289,8 +306,7 @@ def _tried(tried, chosen=()) -> tuple[Table, ...]:
         columns=("Net", "Nodes", "Edges", "Score", "Result", "Atoms",
                  "Rebuild with xtal run mof.build"),
         rows=tuple(rows),
-        note=(f"The linker as block {linker.name}: {linker.starred}, "
-              f"its carboxylates the nodes'.  Score is the net's share "
+        note=(f"{_as_block(linker)}  Score is the net's share "
               f"times the node's.  A build is a starting geometry on a "
               f"net the precedents formed, not the phase that forms."))
     if not tried.skipped:

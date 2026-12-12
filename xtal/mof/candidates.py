@@ -8,19 +8,20 @@ catalogue and tried with the builder.
 published syntheses formed; this turns that into builds.  Three steps,
 each a function a test can call alone:
 
-* **the linker as a block** (:func:`linker_block`): the typed
-  linker's carboxylic acids become connection points on the carbon
-  they hung off, because in this catalogue the carboxylate is the
-  node's -- PORMAKE's N16 is Zn4O(CO2)6 and its E14 is the phenylene
-  between.  Two carboxylates make an edge; three or more make an
-  organic node, as BTC is in HKUST-1, joined to the metal directly.
-  Only carboxylates: a pyridyl or an azolate donor is a different
-  node chemistry the catalogue writes differently, and is refused by
-  name rather than built wrong;
+* **the linker as a block** (:mod:`xtal.mof.typed_linker`): its
+  connection points where its donors meet the metal.  A carboxylate is
+  the node's in this catalogue -- PORMAKE's N16 is Zn4O(CO2)6 and its
+  E14 is the phenylene between -- and so are a pyrazolate and a
+  tetrazolate ring; a pyridyl or an imidazolate is the linker's own,
+  with a point on each nitrogen.  Two points make an edge; three or
+  more make an organic node, as BTC is in HKUST-1, joined to the metal
+  directly;
 * **the candidates** (:func:`plan`): each voted net the catalogue has,
-  with each voted node, filled with catalogue blocks whose metals are
-  exactly the node's (``Zr6``) and whose connections are the slot's,
-  plain carboxylate clusters first.  Ranked by the product of the two
+  with each voted node, filled with catalogue clusters whose metals are
+  exactly the node's (``Zr6``), whose connections are the slot's and
+  whose every donor is the linker's -- or, for a donor that meets one
+  metal at a time, with that metal alone in the slot's own shape, a
+  tetrahedron on sod and a square on sql.  Ranked by the product of the two
   shares, which is the vote's own estimate of the pair;
 * **the trial** (:func:`attempt`): each built in rank order until the
   time runs out, and kept only if the builder reads back the net it
@@ -33,13 +34,14 @@ the phase that forms, and the report says so.
 
 from __future__ import annotations
 
-import hashlib
 import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from xtal.mof import precedent
+from xtal.mof import typed_linker as tl
+from xtal.mof.typed_linker import LinkerBlock, linker_block, write_linker
 
 #: Voted nets and nodes considered, best first.  Past five of either
 #: the shares are a few percent each, and the product of two is noise.
@@ -55,97 +57,6 @@ BLOCKS = 2
 #: build is about a second on pcu, fcu or tbo; naming what came out is
 #: the slow half on an unusual net.
 BUDGET = 30.0
-
-
-class CandidateError(ValueError):
-    """The linker cannot be made into a block for this catalogue."""
-
-
-# ======================================================================
-#  THE LINKER
-# ======================================================================
-
-@dataclass(frozen=True)
-class LinkerBlock:
-    """A typed linker, ready to go in a slot."""
-
-    smiles: str             # the linker as typed, uncharged
-    starred: str            # carboxylates replaced by connection points
-    topicity: int
-    name: str               # the block's file name, without .xyz
-
-    @property
-    def is_edge(self) -> bool:
-        return self.topicity == 2
-
-
-#: A carboxylic acid or carboxylate and the carbon it hangs off.
-_CARBOXYL = "[#6:1]-[CX3](=[OX1])-[OX2H1,OX1-]"
-
-
-def starred(smiles: str) -> tuple[str, int]:
-    """The linker with each carboxyl swapped for ``*``, and how many.
-
-    ``OC(=O)c1ccc(cc1)C(=O)O`` is ``*c1ccc(*)cc1``, 2.  Needs RDKit.
-    """
-    from rdkit import Chem
-
-    molecule = Chem.MolFromSmiles(smiles)
-    if molecule is None:
-        raise CandidateError(f"{smiles!r} is not a molecule")
-    pattern = Chem.MolFromSmarts(_CARBOXYL)
-    matches = molecule.GetSubstructMatches(pattern)
-    if not matches:
-        raise CandidateError(
-            f"{smiles} has no carboxylate, and only carboxylate "
-            f"linkers are test-built for now: a pyridyl or an azolate "
-            f"meets its metal in a node this catalogue draws "
-            f"differently")
-    # The carboxyl carbon *becomes* the point rather than a new atom
-    # standing in for a deleted one: a double bond's E or Z is stored
-    # against its neighbours, and deleting them took fumarate's trans
-    # with it -- *C=C*, which embeds as maleate as readily.
-    editable = Chem.RWMol(molecule)
-    gone = set()
-    for _carbon, carboxyl, oxo, hydroxyl in matches:
-        atom = editable.GetAtomWithIdx(carboxyl)
-        atom.SetAtomicNum(0)
-        atom.SetFormalCharge(0)
-        atom.SetNoImplicit(True)
-        atom.SetIsAromatic(False)
-        gone.update((oxo, hydroxyl))
-    for index in sorted(gone, reverse=True):
-        editable.RemoveAtom(index)
-    result = editable.GetMol()
-    Chem.SanitizeMol(result)
-    return Chem.MolToSmiles(result), len(matches)
-
-
-def linker_block(text: str) -> LinkerBlock:
-    """The first linker of a query, as a block to be written."""
-    smiles, _ = precedent.linker_key(text)
-    star, topicity = starred(smiles)
-    digest = hashlib.sha1(smiles.encode("utf-8")).hexdigest()[:8]
-    return LinkerBlock(smiles, star, topicity, f"SYN-{digest}")
-
-
-def write_linker(linker: LinkerBlock, folder) -> Path:
-    """Embed the linker arms-out and write it as ``<name>.xyz``.
-
-    The same embedding the isoreticular series uses
-    (:func:`xtal.mof.linkers.embed_extended`), so a typed BDC is the
-    shape a drawn one is.  Needs RDKit.
-    """
-    from xtal.io.atomic import write_text
-    from xtal.mof.block import block_string
-    from xtal.mof.linkers import embed_extended
-
-    path = Path(folder) / f"{linker.name}.xyz"
-    if not path.is_file():
-        molecule = embed_extended(linker.starred, name=linker.name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        write_text(path, block_string(molecule.to_structure()))
-    return path
 
 
 # ======================================================================
@@ -199,19 +110,67 @@ def node_metals(formula: str) -> dict:
             for s, n in re.findall(r"([A-Z][a-z]?)(\d*)", formula)}
 
 
-def _plain_carboxylate(block) -> bool:
-    """Whether a cluster is metals, oxygens and one carboxylate carbon
-    per connection -- the node a carboxylate linker meets.  Others
+#: What a plain cluster holds of each donor, per connection: the atoms
+#: of the ring or the carboxylate carbon, and where its point hangs --
+#: an atom, or two for a fused triazolate's.  A carboxylate's oxygens
+#: are not counted, being indistinguishable from the cluster's own.
+_HELD = {
+    tl.CARBOXYLATE: ({"C": 1}, 1),
+    tl.PYRAZOLATE: ({"C": 3, "N": 2}, 1),
+    tl.TETRAZOLATE: ({"C": 1, "N": 4}, 1),
+    tl.TRIAZOLATE: ({"C": 2, "N": 3}, 2),
+}
+
+
+def is_plain(block, donor: str = tl.CARBOXYLATE) -> bool:
+    """Whether a cluster is metals, what bridges them, and one
+    ``donor`` per connection -- the node such a linker meets.  Others
     with the right metals carry pyridines or porphyrins of their own,
     which the typed linker is not."""
-    composition = block.composition
-    return composition.get("C", 0) == block.n_connections \
-        and "N" not in composition
+    held, members = _HELD[donor]
+    n, composition = block.n_connections, block.composition
+    if any(composition.get(s, 0) != n * held.get(s, 0)
+           for s in ("C", "N")):
+        return False
+    found = block.members.values()
+    if any(len(m) != members for m in found):
+        return False
+    if donor == tl.CARBOXYLATE or members == 2:
+        return True
+    # C3N2 is an imidazole as well, and C1N4 could be four cyanamides:
+    # the point hangs off the carbon its ring says.
+    return all(_hangs_off(block, m[0]) == donor for m in found)
 
 
-def node_blocks(catalog, metals: dict, coordination: int) -> list:
-    """Catalogue carboxylate clusters with exactly these metals and
-    connections, by name.
+def _hangs_off(block, atom: int) -> str:
+    """The azolate ring whose outermost carbon ``atom`` is, read off
+    the block's bonds."""
+    symbols = block.symbols
+    near: dict[int, set] = {}
+    for i, j in block.bond_pairs():
+        near.setdefault(i, set()).add(j)
+        near.setdefault(j, set()).add(i)
+
+    def ring(i):
+        return sorted(k for k in near.get(i, ())
+                      if symbols[k] in ("C", "N"))
+
+    flanks = ring(atom)
+    beside = "".join(symbols[f] for f in flanks)
+    # One step past the flanks, the two atoms that close a five-ring.
+    far = [[k for k in ring(f) if k != atom and symbols[k] == "N"]
+           for f in flanks]
+    closed = len(far) == 2 and any(
+        b in near.get(a, ()) for a in far[0] for b in far[1])
+    if not closed:
+        return ""
+    return {"NN": tl.TETRAZOLATE, "CC": tl.PYRAZOLATE}.get(beside, "")
+
+
+def node_blocks(catalog, metals: dict, coordination: int,
+                donor: str = tl.CARBOXYLATE) -> list:
+    """Catalogue clusters of exactly these metals and connections that
+    a ``donor`` linker meets, by name.
 
     Only plain ones.  Preferring them and falling back on the rest
     put a zinc porphyrin (N2) and a tris-pyridyl zinc (N151) on the
@@ -221,9 +180,86 @@ def node_blocks(catalog, metals: dict, coordination: int) -> list:
     """
     found = [b for b in catalog.fitting(coordination)
              if b.has_metal and metals_of(b.composition) == metals
-             and _plain_carboxylate(b)]
+             and is_plain(b, donor)]
     found.sort(key=lambda b: b.name)
     return found
+
+
+def _voted_nodes(forecast: precedent.Forecast, donor: str) -> list:
+    """The voted nodes as ``(formula, share)``, best first, with every
+    lone metal read for what it is when a nitrogen meets it.
+
+    Two things are true of a lone metal there and not of a
+    carboxylate's.  It is the typed one: ZIF-8's precedents voted Zn
+    for ZIF-67's synthesis, where a single Co takes the same place.
+    And for an azolate that bridges, it is a cluster MOFid took apart:
+    a ring between two metals is the linker's, so nothing is left to
+    hold them together, and MFU-4l's Zn5Cl4 is written as ``Cl[Zn]``
+    and ``[Zn]``.
+    """
+    if donor == tl.CARBOXYLATE:
+        return [(n.value, n.share) for n in forecast.nodes]
+    shares: dict[str, float] = {}
+    for node in forecast.nodes:
+        value = forecast.query.salt.metal if _is_lone(node.value) \
+            else node.value
+        shares[value] = shares.get(value, 0.0) + node.share
+    return sorted(shares.items(), key=lambda kv: (-kv[1], kv[0]))
+
+
+def _is_lone(formula: str) -> bool:
+    return sum(node_metals(formula).values()) == 1
+
+
+def _fillings(catalog, topology, slot, formula: str, donor: str,
+              blocks: int) -> list[str]:
+    """The blocks to try for one voted node in one slot, by name."""
+    metals = node_metals(formula)
+    if donor in tl.ONE_METAL:
+        shape = tl.slot_shape(topology, slot.key) \
+            if _is_lone(formula) else None
+        return [tl.metal_node_name(next(iter(metals)), shape)] \
+            if shape else []
+    found = node_blocks(catalog, metals, slot.coordination, donor)
+    if donor != tl.CARBOXYLATE and _is_lone(formula):
+        found = sorted(
+            (b for b in catalog.fitting(slot.coordination)
+             if set(metals_of(b.composition)) == set(metals)
+             and is_plain(b, donor)), key=lambda b: b.name)
+    return [b.name for b in found[:blocks]]
+
+
+def _made_of(catalog, names, formula: str) -> str:
+    """What a candidate's metal blocks are: the voted formula, or for
+    a lone metal the clusters it was filled with -- Zn5, not the Zn
+    MOFid left of it -- since two of those are two frameworks."""
+    if not _is_lone(formula):
+        return formula
+    found = []
+    for name in names:
+        try:
+            metals = metals_of(catalog.building_block(name).composition)
+        except ValueError:          # a lone metal, not written yet
+            return formula
+        label = "".join(f"{s}{n if n > 1 else ''}"
+                        for s, n in sorted(metals.items()))
+        if label not in found:
+            found.append(label)
+    return "/".join(found)
+
+
+def _unfit(node: str, donor: str, where) -> str:
+    """Why a voted node has nothing to try on the nets ``where``."""
+    nets = ", ".join(where)
+    if donor in tl.ONE_METAL:
+        if _is_lone(node):
+            return f"no shape of one metal's bonds fits {nets}"
+        return (f"a cluster, and a node is built as one bare metal for "
+                f"a linker that binds by {donor} nitrogens")
+    exactly = "" if donor != tl.CARBOXYLATE and _is_lone(node) \
+        else "exactly "
+    return (f"no {donor} cluster of {exactly}{node} in the catalogue "
+            f"for {nets}")
 
 
 def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
@@ -232,13 +268,14 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
     """Every candidate the vote names, best first, and what was not.
 
     A net gets the linker in its two-connected edges when the linker
-    has two carboxylates, and in its node slots of the linker's
+    has two points, and in its node slots of the linker's
     topicity otherwise; every other node slot gets a metal block.  A
     net with no slot for the linker, or a node with no block, is
     *skipped* with the reason -- said, because a voted net that cannot
     be tried is something the person should know was not.
     """
     have = {t.name for t in catalog.topologies()}
+    voted = _voted_nodes(forecast, linker.donor)
     out, skipped = [], []
     # One row per node, not per net and node: "Zr" missing from five
     # nets is one fact, and five rows of it buried the builds.
@@ -248,7 +285,8 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
         if net not in have:
             skipped.append(Skipped(net, "not in the builder's nets"))
             continue
-        slots = catalog.topology(net).slots()
+        topology = catalog.topology(net)
+        slots = topology.slots()
         node_slots = [s for s in slots if not s.is_edge]
         edge_slots = [s for s in slots if s.is_edge]
         if linker.is_edge:
@@ -266,33 +304,32 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
                     net, f"has no {linker.topicity}-connected node "
                          f"beside a metal one for this linker"))
                 continue
-        for node_share in forecast.nodes[:nodes]:
-            metals = node_metals(node_share.value)
+        for formula, share in voted[:nodes]:
             options = {}
             for slot in metal_slots:
-                found = node_blocks(catalog, metals, slot.coordination)
+                found = _fillings(catalog, topology, slot, formula,
+                                  linker.donor, blocks)
                 if not found:
                     break
-                options[slot.key] = [b.name for b in found[:blocks]]
+                options[slot.key] = found
             if len(options) < len(metal_slots):
                 needs = sorted({s.coordination for s in metal_slots})
-                unfit.setdefault(node_share.value, []).append(
+                unfit.setdefault(formula, []).append(
                     f"{net} ({'/'.join(map(str, needs))}-c)")
                 continue
             for choice in _choices(options):
                 assigned = dict(choice)
+                made_of = _made_of(catalog, assigned.values(), formula)
                 for slot in organic:
                     assigned[slot.key] = linker.name
                 out.append(Candidate(
                     net=net,
                     nodes=tuple(sorted(assigned.items())),
-                    edge=linker.name if linker.is_edge else "",
-                    node=node_share.value,
-                    score=round(net_share.share * node_share.share, 4)))
+                    edge=linker.edge,
+                    node=made_of,
+                    score=round(net_share.share * share, 4)))
     for node, where in unfit.items():
-        skipped.append(Skipped(
-            node, f"no carboxylate cluster of exactly {node} in the "
-                  f"catalogue for {', '.join(where)}"))
+        skipped.append(Skipped(node, _unfit(node, linker.donor, where)))
     out.sort(key=lambda c: (-c.score, c.net, c.nodes))
     return out, skipped
 
@@ -498,6 +535,13 @@ def trial(forecast: precedent.Forecast, catalog_for, folder=None,
         write_linker(linker, folder)
         catalog = catalog_for(Path(folder))
         candidates, skipped = plan(forecast, linker, catalog)
+        if linker.donor in tl.ONE_METAL:
+            # Not the catalogue's, so written beside the linker, where
+            # a catalogue read again finds them and a rebuild does.
+            for name in sorted({n for c in candidates
+                                for _, n in c.nodes} - {linker.name}):
+                tl.write_metal_node(name, folder)
+            catalog = catalog_for(Path(folder))
         attempts, untried = attempt(candidates, catalog, budget=budget,
                                     log=log, cancelled=cancelled,
                                     wanted=wanted)

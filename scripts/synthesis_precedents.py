@@ -14,6 +14,12 @@ fetched by this script; download them and name them:
     python scripts/synthesis_precedents.py ASR_mofid.csv \\
         Synmof_Me_210618.csv
 
+When only how a linker is read has changed
+(:func:`xtal.mof.precedent.linker_key`), the shipped table can be read
+again without the downloads::
+
+    python scripts/synthesis_precedents.py --rekey
+
 Then it holds the table to itself: a sample of the syntheses with
 conditions and a named net, each voted on with its own record taken
 out, and how often the net that was made is among the first five.
@@ -158,6 +164,24 @@ def build(core_csv: Path, synmof_csv: Path) -> dict:
             "linkers": linkers, "records": unique}
 
 
+def rekeyed(table: dict) -> dict:
+    """The table with every linker read afresh by ``linker_key``, and
+    two that are now one linker made one."""
+    linkers, index, moved = [], {}, []
+    for row in table["linkers"]:
+        canonical, bits = precedent.linker_key(row["smiles"])
+        if canonical not in index:
+            index[canonical] = len(linkers)
+            linkers.append({"smiles": canonical, "bits": sorted(bits)})
+        moved.append(index[canonical])
+    records = [{**record, "linkers": list(dict.fromkeys(
+        moved[i] for i in record["linkers"]))}
+        for record in table["records"]]
+    print(f"{len(table['linkers'])} linkers read again as "
+          f"{len(linkers)}")
+    return {**table, "linkers": linkers, "records": records}
+
+
 def held_out(source, sample: int = 300, seed: int = 1,
              neighbours: int = precedent.NEIGHBOURS):
     """How often the made net is first, and in the first five.
@@ -205,11 +229,16 @@ class _Without:
 
 
 def main(argv) -> int:
-    if len(argv) != 2:
+    start = time.perf_counter()
+    if list(argv) == ["--rekey"]:
+        with gzip.open(precedent.TABLE, "rt",
+                       encoding="utf-8") as handle:
+            table = rekeyed(json.load(handle))
+    elif len(argv) == 2:
+        table = build(Path(argv[0]), Path(argv[1]))
+    else:
         print(__doc__, file=sys.stderr)
         return 2
-    start = time.perf_counter()
-    table = build(Path(argv[0]), Path(argv[1]))
     precedent.TABLE.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(precedent.TABLE, "wt", encoding="utf-8",
                    compresslevel=9) as handle:

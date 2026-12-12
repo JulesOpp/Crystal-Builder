@@ -747,13 +747,20 @@ syntheses on node and net (`xtal run synthesis.forecast`) and, ticked,
 builds the top n of what the vote names (`synthesis.build`)
 (`xtal/mof/precedent.py`, `xtal/mof/candidates.py`; the design is
 `docs/FROM_A_SYNTHESIS.md`). Owed:
-- **Linkers that are not carboxylates**: a pyridyl, an azolate or a
-  phosphonate is refused by name. Each meets its metal in a node the
-  catalogue draws differently (a ZIF's Zn is a single atom with the
-  imidazolate as the edge's own ends), so each needs its own rule for
-  where the connection point goes and which clusters are plain.
-- **Rod nodes**: MIL-53 and MOF-74 are rod frameworks, built by
-  `xtal/mof/rodbuild.py` and not by PORMAKE, so a vote for them has
+- **Donors still refused by name** (`xtal/mof/typed_linker.py`): a
+  linker of two kinds (isonicotinic acid, 670 of the precedents'
+  structures), which needs a different node at each end; a
+  phosphonate, a catecholate, a 1,2,4-triazolate; a pyrazole with
+  anything beside its nitrogens, which the catalogue's clusters draw
+  as hydrogens.
+- **A pyridyl on a cluster**: a pyridyl linker is built on one bare
+  metal, so Cu4I4 cubanes and Cu2I2 dimers are skipped, though the
+  catalogue draws both (N700, N454, N195) with the rings in the node.
+- **The other ligands of a lone metal**: Cu(bipy)2 on `sql` is drawn
+  without the two anions over and under its copper, and the run only
+  says so.
+- **Rod nodes**: MIL-53, MOF-74 and Co(BDP) are rod frameworks, built
+  by `xtal/mof/rodbuild.py` and not by PORMAKE, so a vote for them has
   nothing to try. MOFid gives no rod token to vote on either.
 - **Analogue clusters**: a node whose metals no catalogue cluster
   has exactly (Hf6 on fcu) is skipped; the Zr6 cluster with the metal

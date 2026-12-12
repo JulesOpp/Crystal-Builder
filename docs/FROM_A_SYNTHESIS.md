@@ -68,7 +68,14 @@ votes for one paper's `fcu` before they were folded. The kept
 determination is one MOFid could name a net for. MOFid's own words for
 "no net" (`UNKNOWN`, `ERROR`, `NA`, `MISMATCH`, `TIMEOUT`) are not
 nets. Linkers are stored once each, uncharged and canonical, with
-their Morgan bits (radius 2, 2048), so loading costs no RDKit. 7870
+their Morgan bits (radius 2, 2048), so loading costs no RDKit. MOFid
+writes a nitrogen its metal deprotonated as a radical, with the double
+bonds where they fell: 949 of 2363 linkers, ZIF-8's under two
+spellings. `linker_key` puts the proton back, on the same nitrogen for
+every tautomer, and leaves 2122; before it, typing 2-methylimidazole
+was told nobody had used it and `sod` had 41 % of the vote, now 94 %.
+`--rekey` re-reads the shipped table when `linker_key` changes,
+without the downloads. 7870
 precedents, 323 with conditions, 4336 with a named net, 200 KB.
 
 **The similarity**, 0 to 1, a weighted mean:
@@ -127,23 +134,51 @@ connection count (chosen: the catalogue's carboxylate clusters are
 few enough per metal that the first two tried are nearly always one
 cluster drawn twice). Three steps:
 
-- **The linker as a block.** The typed linker's carboxylic acids
-  become connection points: the carboxyl carbon *becomes* the `X`
-  and its two oxygens go, because in this catalogue the carboxylate
-  is the node's (N16 is Zn4O(CO2)6, E14 the phenylene between).
-  Turning the carbon rather than deleting it keeps a double bond's
-  E or Z, which is stored against its neighbours -- deleting them
-  made fumarate `*C=C*`, as happy to embed cis. Two carboxylates make
-  an edge; three or more an organic node (BTC in tbo), joined to the
-  metal directly. A linker with none is refused by name: a pyridyl or
-  azolate meets its metal in a node the catalogue draws differently.
-  Embedded arms-out as the isoreticular series is, written as
-  `SYN-<hash>.xyz` into the workspace's `blocks/`, where the MOF
-  builder reads the blocks a person draws.
+- **The linker as a block** (`xtal/mof/typed_linker.py`). Where the
+  connection points go depends on the donor, because the two blocks of
+  a joint must agree which of them owns it:
+
+  | Donor | The linker keeps | The node |
+  |---|---|---|
+  | carboxylate | what it hung off | the catalogue's clusters (Zr6, Zn4O, Cu2) |
+  | pyrazolate, tetrazolate | what the ring hung off | the catalogue's clusters that draw those rings (Ni8, Mn4Cl, Cu4Cl) |
+  | fused triazolate (BTDD) | all but the N3C2 ring; one point per two carbons | MFU-4l's Kuratowski node, from our library |
+  | imidazolate | all of it, a point on each nitrogen | the metal alone |
+  | pyridyl, pyrazine, N-substituted imidazole, DABCO | all of it, a point on each nitrogen | the metal alone |
+
+  A carboxyl's carbon *becomes* the `X` and its two oxygens go,
+  because in this catalogue the carboxylate is the node's (N16 is
+  Zn4O(CO2)6, E14 the phenylene between). Turning the carbon rather
+  than deleting it keeps a double bond's E or Z, which is stored
+  against its neighbours -- deleting them made fumarate `*C=C*`, as
+  happy to embed cis. Two points make an edge; three or more an
+  organic node (BTC in tbo), joined to the metal directly; a linker
+  that is all donor (4,4'-bipyrazole) leaves the nodes joined to each
+  other. Two carboxylates make a carboxylate linker whatever else is
+  on it (UiO-67's bipyridine). Refused with the reason: two kinds of
+  donor (isonicotinic acid), one donor alone, and an azole the
+  catalogue draws no node for. Embedded arms-out as the isoreticular
+  series is, written as `SYN-<hash>.xyz` into the workspace's
+  `blocks/`, where the MOF builder reads the blocks a person draws.
+- **A lone metal as a node.** No catalogue block is one metal, so it
+  is written beside the linker (`SYN-Zn-tetrahedral.xyz`): a point
+  along each bond of the coordination shape nearest the slot's own
+  angles, at the M-N length less the nitrogen's 0.75 A. The slot
+  decides the shape, not the element -- Cu is square on `sql` and a
+  tetrahedron on `dia` -- and a slot over 28 degrees (RMS) from every
+  shape is skipped. The metal is the one typed: ZIF-8's precedents
+  vote Zn for ZIF-67's synthesis. Only the linkers are drawn on it, and
+  the report says the counter-ions and other ligands are not. A bent
+  imidazolate on a straight edge leaves Zn-N at 1.86-1.90 A for 2.00
+  and ZIF-8's cell at 16.55 A for 16.99; UFF or better closes that.
+- **A lone metal voted for a bridging azolate is a cluster.** MOFid
+  takes apart what only azolates hold together, so MFU-4l's Zn5Cl4 is
+  `Cl[Zn]` and `[Zn]` in the table. For a pyrazolate, tetrazolate or
+  triazolate a voted `Zn` offers every plain zinc cluster of that ring.
 - **The plan.** Each of the first five voted nets the builder has,
   with each of the first five voted nodes, filled with **plain**
-  carboxylate clusters -- metals, oxygens and one carbon per
-  connection, no nitrogen -- of exactly the voted metals and the
+  clusters of the linker's donor -- for a carboxylate metals, oxygens
+  and one carbon per connection, no nitrogen -- of exactly the voted metals and the
   slot's connection count, two per slot at most. Plain only: falling
   back on any cluster with the right metal put a zinc porphyrin on the
   first row of Zn + BDC. Ranked by net share times node share. What
@@ -181,7 +216,7 @@ first / in the first five --
 
 | voters | 5 | 10 | 25 | 50 |
 |---|---|---|---|---|
-| | 31 / 42 % | 25 / 47 % | 25 / 56 % | 24 / 62 % |
+| | 31 / 42 % | 25 / 48 % | 25 / 56 % | 25 / 62 % |
 
 Fifty: one point of the first place for six of the list, and the list
 is what a person reads. Generous, because a paper's series of related
@@ -249,8 +284,11 @@ PubChem, not what the molecule forms with a metal.
   name, and `xtal run synthesis.forecast` end to end in a subprocess.
 - **Building** (`tests/test_synthesis_build.py`, on forecasts written
   by hand): carboxylates to points (BDC, BTC, fumarate trans and
-  maleate cis, NH2-BDC), the acid and anion one block, pyridyl,
-  azolate and ester refused; only plain clusters offered; a ditopic
+  maleate cis, NH2-BDC), the acid and anion one block; every other
+  donor's points, typed BTDD the block our library ships, and each
+  refusal with its reason; a lone metal's shape on six nets, its bond
+  length, the typed metal rather than the precedents', and each
+  azolate's own clusters; only plain clusters offered; a ditopic
   linker in the edges, a tritopic one a node beside Cu2 on tbo; best
   first; each skip said once; a candidate's rebuild line parsed back
   to its request; a failed build (PORMAKE's own assertion included)
@@ -261,7 +299,8 @@ PubChem, not what the molecule forms with a metal.
   a crowded build opens only when too few are clean, and never
   beside a clean drawing of itself; fewer than asked is not padded.
   Unticked never reaches the builder; without ase the run says how to
-  vote without it. UiO-66 and HKUST-1 from
+  vote without it. UiO-66, HKUST-1, ZIF-8,
+  ZIF-67, copper pyrazine, Ni8(BDP)6 and MFU-4l from
   their syntheses end to end, the top two from UiO-66's as two
   frameworks, `xtal run --workspace top=2` filing two entries, and
   the window opens the UiO-66 build in a new tab with its BDC block

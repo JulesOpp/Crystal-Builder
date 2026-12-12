@@ -16,7 +16,7 @@ from xtal import install
 from xtal.build import MISSING, installed
 from xtal.modules import Job, synthesis
 from xtal.modules.registry import Availability
-from xtal.mof import candidates, precedent
+from xtal.mof import candidates, precedent, typed_linker
 from xtal.mof.candidates import Attempt, Candidate, LinkerBlock, Trial
 from xtal.mof.catalog import Catalog
 from xtal.mof.catalog import installed as builder_installed
@@ -81,15 +81,84 @@ def test_the_acid_and_its_anion_are_one_block():
 
 
 @needs_rdkit
-@pytest.mark.parametrize("text", [
-    "4,4'-bipyridine",                  # pyridyl donors
-    "2-methylimidazole",                # an azolate
-    "COC(=O)c1ccc(cc1)C(=O)OC",         # an ester is not a carboxylate
+@pytest.mark.parametrize("text, why", [
+    # An ester is not a carboxylate, and 2,2'-bipyridine chelates.
+    ("COC(=O)c1ccc(cc1)C(=O)OC", "no donor"),
+    ("c1ccc(nc1)-c1ccccn1", "no donor"),
+    ("c1ccnnc1", "no donor"),           # pyridazine: both one way
+    ("OC(=O)c1ccncc1", "two different nodes"),      # isonicotinic
+    ("c1ccncc1", "joins nothing"),
+    ("OC(=O)c1ccccc1", "joins nothing"),
+    ("1,2,4-triazole", "azole no block"),
+    # Methyls beside the nitrogens, which the catalogue's pyrazolate
+    # clusters would drop without a word.
+    ("Cc1n[nH]c(C)c1-c1c(C)n[nH]c1C", "azole no block"),
 ])
-def test_a_linker_with_no_carboxylate_is_refused_by_name(text):
-    with pytest.raises(candidates.CandidateError,
-                       match="only carboxylate"):
+def test_a_linker_no_node_takes_is_refused_with_the_reason(text, why):
+    with pytest.raises(typed_linker.LinkerError, match=why):
         candidates.linker_block(text)
+
+
+BDP = "c1cc(-c2cn[nH]c2)ccc1-c1cn[nH]c1"
+BDT = "c1cc(-c2nnn[nH]2)ccc1-c1nnn[nH]1"
+BTDD = "c1c2c(cc3[nH]nnc13)Oc1cc3[nH]nnc3cc1O2"
+TPT = "c1cc(ccn1)-c1nc(-c2ccncc2)nc(n1)-c1ccncc1"
+
+
+@needs_rdkit
+@pytest.mark.parametrize("text, donor, points, star", [
+    ("4,4'-bipyridine", "pyridyl", 2,
+     "*[n+]1ccc(-c2cc[n+](*)cc2)cc1"),
+    ("pyrazine", "pyridyl", 2, "*[n+]1cc[n+](*)cc1"),
+    ("DABCO", "pyridyl", 2, "*[N+]12CC[N+](*)(CC1)CC2"),
+    ("c1cn(-c2ccc(-n3ccnc3)cc2)cn1", "pyridyl", 2, None),
+    (TPT, "pyridyl", 3, None),          # not its triazine's three
+    ("2-methylimidazole", "imidazolate", 2, "*n1cc[n+](*)c1C"),
+    (BDP, "pyrazolate", 2, "*c1ccc(*)cc1"),
+    (BDT, "tetrazolate", 2, "*c1ccc(*)cc1"),
+    (BTDD, "triazolate", 2, None),
+    # UiO-67's bipyridine: the carboxylates make the framework.
+    ("O=C(O)c1ccc(nc1)-c1ccc(cn1)C(=O)O", "carboxylate", 2, None),
+])
+def test_a_linker_gets_its_points_where_its_donors_meet_the_metal(
+        text, donor, points, star):
+    """A pyridyl keeps its nitrogen and points along the lone pair; a
+    pyrazolate ring is the node's, as a carboxylate is.  Swapped, the
+    joint has the donor twice or not at all."""
+    block = candidates.linker_block(text)
+
+    assert (block.donor, block.topicity) == (donor, points)
+    if star:
+        assert block.starred == star
+
+
+@needs_rdkit
+def test_a_linker_that_is_all_donor_leaves_the_nodes_joined_directly(
+        tmp_path):
+    """4,4'-bipyrazole is its two rings and both are the nodes'."""
+    block = candidates.linker_block("c1n[nH]cc1-c1cn[nH]c1")
+
+    assert block.is_edge and block.is_nothing and block.edge == ""
+    assert candidates.write_linker(block, tmp_path) is None
+
+
+@needs_rdkit
+def test_a_fused_triazolates_point_stands_for_two_atoms(tmp_path):
+    """MFU-4l's: typed, H2BTDD is the block our library ships, atom for
+    atom, each point hanging off the two carbons the node's triazolate
+    is fused beside."""
+    from xtal.mof.catalog import read_building_block
+
+    typed = read_building_block(candidates.write_linker(
+        candidates.linker_block(BTDD), tmp_path))
+    ours = Catalog.default().building_block("MFU4l_BTDD")
+
+    assert typed.composition == ours.composition
+    assert sorted(len(m) for m in typed.members.values()) == [2, 2]
+    for block in (typed, ours):
+        a, b = (block.positions[x] for x in block.connections)
+        assert float(((a - b) ** 2).sum() ** 0.5) == pytest.approx(
+            6.3, abs=0.15)
 
 
 @needs_rdkit
@@ -187,6 +256,104 @@ def test_a_candidate_spells_the_build_that_makes_it_again():
     assert BuildRequest.parse(params["topology"], params["nodes"],
                               params.get("edges", "")) \
         == candidate.request()
+
+
+# ------------------------------------------------ nodes of nitrogen
+
+IMIDAZOLATE = LinkerBlock("mim", "*n1cc[n+](*)c1C", 2, "MIM",
+                          "imidazolate")
+
+
+def test_a_lone_metal_takes_the_shape_of_its_slot(catalog):
+    """The net was voted for and the shape is what makes it: a square
+    on sql and a tetrahedron on sod, whose corners are 90 and 120
+    degrees.  A trigonal prism (acs) is no octahedron, and twelve
+    bonds are no single metal's here."""
+    def shape(net):
+        return typed_linker.slot_shape(catalog.topology(net), 0)
+
+    assert [shape(n) for n in ("sod", "zni", "dia", "sql", "pcu")] == [
+        "tetrahedral", "tetrahedral", "tetrahedral", "square_planar",
+        "octahedral"]
+    assert shape("acs") is None and shape("fcu") is None
+
+
+def test_a_joint_to_a_lone_metal_is_a_coordination_bond_long():
+    """Both points make the bond, and the nitrogen's is 0.75 A of it;
+    the usual 0.75 on the metal would leave Zn-N at 1.5."""
+    block = typed_linker.metal_node("Zn", "tetrahedral")
+    reach = float((block.positions[1] ** 2).sum() ** 0.5)
+
+    assert reach + 0.75 == pytest.approx(2.00)
+    assert len(block.connections) == 4
+
+
+def test_a_lone_metal_is_the_one_typed_not_the_precedents(catalog):
+    """ZIF-67 from a cobalt salt: its nearest precedents are ZIF-8's,
+    and came out as zinc."""
+    found, _ = candidates.plan(
+        forecast([("sod", 1.0)], [("Zn", 0.9), ("Co", 0.1)], "Co"),
+        IMIDAZOLATE, catalog)
+
+    assert [(c.nodes, c.node, c.score) for c in found] == [
+        (((0, "SYN-Co-tetrahedral"),), "Co", 1.0)]
+
+
+def test_a_cluster_is_not_offered_to_a_linker_that_takes_one_metal(
+        catalog):
+    _, skipped = candidates.plan(
+        forecast([("pcu", 1.0)], [("Zn4", 1.0)], "Zn"), IMIDAZOLATE,
+        catalog)
+
+    assert [s.what for s in skipped] == ["Zn4"]
+    assert "one bare metal" in skipped[0].why
+
+
+def test_each_azolate_finds_the_clusters_that_carry_its_ring(catalog):
+    """By the ring the point hangs off, not the count of atoms: N234
+    is a zinc with two pyridines and N89 four, and neither is a
+    tetrazolate's."""
+    def names(metals, n, donor):
+        return [b.name for b in candidates.node_blocks(
+            catalog, metals, n, donor)]
+
+    assert names({"Ni": 8}, 12, "pyrazolate") == ["N439", "N706"]
+    assert names({"Mn": 4}, 8, "tetrazolate") == ["N26", "N642"]
+    assert names({"Zn": 5}, 6, "triazolate") == ["MFU4l_Kuratowski"]
+    assert names({"Ni": 8}, 12, "carboxylate") == []
+    # N708 is cobalt with four imidazoles: a pyrazole's atoms, C3N2
+    # each, hung from the wrong carbon.
+    assert "N708" not in names({"Co": 1}, 4, "pyrazolate")
+
+
+def test_a_triazolate_node_has_two_atoms_to_a_point(catalog):
+    """A drawing of the Kuratowski node with each point on one carbon
+    has the same atoms, and would leave half of every joint unbonded."""
+    from dataclasses import replace
+
+    node = catalog.building_block("MFU4l_Kuratowski")
+    seen, bonds = set(), []
+    for bond in node.bonds:
+        point = set(bond[:2]) & set(node.connections)
+        if not point & seen:
+            bonds.append(bond)
+        seen |= point
+
+    assert candidates.is_plain(node, "triazolate")
+    assert not candidates.is_plain(replace(node, bonds=tuple(bonds)),
+                                   "triazolate")
+
+
+def test_a_lone_metal_voted_for_an_azolate_is_any_cluster_of_it(catalog):
+    """MOFid takes a cluster held together by azolates apart -- MFU-4l
+    is ``Cl[Zn]`` and ``[Zn]`` in the table -- so its own synthesis
+    voted Zn, and no single zinc has six triazolates."""
+    found, _ = candidates.plan(
+        forecast([("pcu", 1.0)], [("Zn", 1.0)], "Zn"),
+        LinkerBlock("btdd", "", 2, "MFU4l_BTDD", "triazolate"), catalog)
+
+    assert [(c.nodes, c.edge, c.node) for c in found] == [
+        (((0, "MFU4l_Kuratowski"),), "MFU4l_BTDD", "Zn5")]
 
 
 # ----------------------------------------------------------- the trial
@@ -451,10 +618,80 @@ def test_unticked_the_entry_is_the_vote_and_never_reaches_the_builder(
 def test_a_linker_that_cannot_be_built_with_fails_before_any_vote():
     action = synthesis.SYNTHESIS.action("build")
     result = action.run(Job(params=action.coerce({
-        "metal": "Zn", "linkers": "2-methylimidazole"})))
+        "metal": "Zn", "linkers": "1,2,4-triazole"})))
 
     assert not result.ok
-    assert "only carboxylate" in result.message
+    assert "azole no block" in result.message
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+@pytest.mark.parametrize("metal, linker, net, node, pair, length", [
+    ("zinc nitrate", "2-methylimidazole", "sod", "SYN-Zn-tetrahedral",
+     ("N", "Zn"), 2.0),
+    ("cobalt nitrate", "2-methylimidazole", "sod", "SYN-Co-tetrahedral",
+     ("Co", "N"), 2.0),
+    ("copper nitrate", "pyrazine", "sql", "SYN-Cu-square_planar",
+     ("Cu", "N"), 2.03),
+    ("nickel acetate", BDP, "fcu", "N439", ("C", "C"), 1.5),
+    ("zinc chloride", BTDD, "pcu", "MFU4l_Kuratowski", ("N", "Zn"),
+     2.1),
+])
+def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
+        metal, linker, net, node, pair, length):
+    """ZIF-8, ZIF-67, copper pyrazine, Ni8(BDP)6 and MFU-4l: the net
+    and node each is known for, with every metal bonded at the length
+    it should be and nothing overlapping.  Within 0.15 A: an
+    imidazolate is bent and a net's edge is straight, so ZIF-8 comes
+    out at 1.86 to 1.90 and its cell 3 % short."""
+    from xtal.core import bonding, p1
+
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(params=action.coerce({
+        "metal": metal, "linkers": linker, "solvents": "DMF",
+        "budget": 30.0})))
+
+    assert result.ok, result.message
+    title = result.structure.meta["title"]
+    assert title.startswith(f"{net}-{node}")
+    cell = p1.expand(result.structure)
+    lengths = [b.distance for b in
+               bonding.graph(result.structure).bonds
+               if tuple(sorted((cell.elements[b.i],
+                                cell.elements[b.j]))) == pair]
+    assert min(abs(x - length) for x in lengths) < 0.15
+    if "SYN-" in node:
+        assert max(abs(x - length) for x in lengths) < 0.15
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_a_lone_metal_node_is_kept_where_a_rebuild_finds_it(tmp_path):
+    """The row's parameters name it, and it is in no catalogue but the
+    workspace's own blocks."""
+    from xtal.mof.build import BuildRequest, build
+    from xtal.workspace import Workspace
+
+    workspace = Workspace.create(tmp_path / "ws")
+    entry = workspace.add_document("synthesis")
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(
+        params=action.coerce({"metal": "Zn(NO3)2",
+                              "linkers": "2-methylimidazole"}),
+        folder=entry.next_run("synthesis", "build")))
+    row = result.report.tables[0].rows[0].texts
+    params = dict(p.split("=", 1)
+                  for p in row[6].replace("-p ", "").split())
+    again = build(
+        BuildRequest.parse(params["topology"], params["nodes"],
+                           params["edges"]), tmp_path,
+        Catalog.default(also_blocks=(str(workspace.blocks),)))
+
+    assert (workspace.blocks / "SYN-Zn-tetrahedral.xyz").is_file()
+    assert again.n_atoms == int(row[5])
+    assert "counter-ions" in result.report.tables[0].note
 
 
 @needs_rdkit

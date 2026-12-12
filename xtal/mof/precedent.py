@@ -15,7 +15,7 @@ the nearest of them, so a person can see what the vote stood on.
 ``scripts/synthesis_precedents.py`` measures how often the net that
 was actually made is in the first five, each synthesis held out of
 the table in turn: 62 % of the 146 with conditions and a named net,
-first in 24 % (:data:`BASIS` says so).  One refcode family is held
+first in 25 % (:data:`BASIS` says so).  One refcode family is held
 out at a time -- a compound's re-determinations go with it -- but a
 paper's series of related structures stays in, and the table has no
 DOI for a CSD entry to hold out a paper by, so the number is
@@ -71,7 +71,7 @@ TABLE = Path(__file__).with_name("data") / "precedents.json.gz"
 #: in the first five:
 #:
 #:     voters    5        10       25       50
-#:              31/42 %  25/47 %  25/56 %  24/62 %
+#:              31/42 %  25/48 %  25/56 %  25/62 %
 #:
 #: Fewer voters win the first place and lose the list; the list is
 #: what a person reads, and fifty costs one point of the first place
@@ -106,7 +106,7 @@ BASIS = ("A vote of the most similar published syntheses, each "
          "weighted by its similarity.  Shares are fractions of that "
          "weight, not calibrated probabilities.  With each synthesis "
          "left out in turn, the net that was made was among the first "
-         "five in 62 % of 146 and first in 24 %.")
+         "five in 62 % of 146 and first in 25 %.")
 
 #: Not metals, for reading a node's SMILES.  B, Si, Ge, As, Sb and Te
 #: are left out: MOFid writes a metalloid in a node only when it is
@@ -361,6 +361,105 @@ def linker_smiles(text: str) -> str:
     return _LINKER_BY_KEY.get(_name_key(text), str(text).strip())
 
 
+#: Azole rings whose proton is tried on every nitrogen together; a
+#: linker with more is settled a ring at a time.
+_AZOLES_AT_ONCE = 4
+
+
+def _with_its_protons(molecule):
+    """The molecule with the protons its metal took put back, and an
+    azole's on the same nitrogen however it was written.
+
+    MOFid writes a deprotonated nitrogen as a radical, and the double
+    bonds round it where they fell: ZIF-8's linker is ``CC1=NC=C[N]1``
+    in 48 entries and ``CC1=N[CH]C=N1`` in 47 more, and neither is the
+    ``Cc1ncc[nH]1`` a person types -- so ZIF-8's own synthesis was told
+    nobody had ever used its linker.  Every radical gets its hydrogen;
+    a five-membered ring of carbon and two or more nitrogens, with one
+    proton to place, is made aromatic and its proton put on whichever
+    nitrogen gives the first SMILES, which also makes the 1H and 2H
+    tautomers of a tetrazole one linker.
+    """
+    import itertools
+
+    from rdkit import Chem
+
+    rings = [r for r in molecule.GetRingInfo().AtomRings()
+             if is_azole(molecule, r)]
+    bare = Chem.RWMol(molecule)
+    for atom in bare.GetAtoms():
+        radicals = atom.GetNumRadicalElectrons()
+        if radicals:
+            atom.SetNumRadicalElectrons(0)
+            atom.SetNumExplicitHs(atom.GetNumExplicitHs() + radicals)
+    for ring in rings:
+        for i, j in zip(ring, ring[1:] + ring[:1], strict=True):
+            bond = bare.GetBondBetweenAtoms(i, j)
+            bond.SetBondType(Chem.BondType.AROMATIC)
+            bond.SetIsAromatic(True)
+        for i in ring:
+            atom = bare.GetAtomWithIdx(i)
+            atom.SetIsAromatic(True)
+            atom.SetNoImplicit(True)
+            atom.SetNumExplicitHs(
+                1 if atom.GetSymbol() == "C" and atom.GetDegree() == 2
+                else 0)
+    places = [[i for i in ring
+               if molecule.GetAtomWithIdx(i).GetSymbol() == "N"
+               and molecule.GetAtomWithIdx(i).GetDegree() == 2]
+              for ring in rings]
+
+    def protonated(chosen):
+        made = Chem.RWMol(bare)
+        for i in chosen:
+            made.GetAtomWithIdx(i).SetNumExplicitHs(1)
+        try:
+            Chem.SanitizeMol(made)
+        except Exception:                           # noqa: BLE001
+            return None
+        # Read back, so the hydrogen counts are the SMILES' own and
+        # not how this molecule came to have them.
+        return Chem.MolFromSmiles(Chem.MolToSmiles(made))
+
+    if len(rings) <= _AZOLES_AT_ONCE:
+        tried = [protonated(c) for c in itertools.product(*places)]
+    else:
+        tried = [protonated([p[0] for p in places])]
+    tried = [m for m in tried if m is not None]
+    return min(tried, key=Chem.MolToSmiles) if tried else molecule
+
+
+def is_azole(molecule, ring) -> bool:
+    """Whether a ring is an azole with one proton to place: five
+    carbons and nitrogens, two or more of them nitrogen, one of those
+    free to carry it, nothing doubly bonded outside the ring, and one
+    hydrogen or radical beyond an aromatic ring's."""
+    from rdkit import Chem
+
+    atoms = [molecule.GetAtomWithIdx(i) for i in ring]
+    if len(ring) != 5 or {a.GetSymbol() for a in atoms} - {"C", "N"} \
+            or sum(a.GetSymbol() == "N" for a in atoms) < 2 \
+            or any(a.GetDegree() > 3 or a.GetFormalCharge()
+                   for a in atoms):
+        return False
+    inside = set(ring)
+    for atom in atoms:
+        for bond in atom.GetBonds():
+            if bond.GetOtherAtomIdx(atom.GetIdx()) not in inside \
+                    and bond.GetBondType() not in (
+                        Chem.BondType.SINGLE, Chem.BondType.AROMATIC):
+                return False
+    nitrogens = [a for a in atoms if a.GetSymbol() == "N"]
+    if not any(a.GetDegree() == 2 for a in nitrogens) \
+            or any(a.GetDegree() == 3 for a in nitrogens):
+        return False
+    spare = sum(a.GetNumRadicalElectrons() for a in atoms) \
+        + sum(a.GetTotalNumHs() for a in nitrogens)
+    return spare == 1 and all(
+        a.GetTotalNumHs() <= 3 - a.GetDegree() for a in atoms
+        if a.GetSymbol() == "C")
+
+
 @lru_cache(maxsize=512)
 def linker_key(text: str) -> tuple[str, frozenset]:
     """A linker's canonical SMILES and fingerprint bits.
@@ -382,6 +481,7 @@ def linker_key(text: str) -> tuple[str, frozenset]:
             f"{text!r} is neither a SMILES nor a linker this knows by "
             f"name ({', '.join(sorted(LINKER_NAMES)[:6])}, ...).")
     molecule = rdMolStandardize.Uncharger().uncharge(molecule)
+    molecule = _with_its_protons(molecule)
     canonical = Chem.MolToSmiles(molecule)
     generator = rdFingerprintGenerator.GetMorganGenerator(
         radius=FP_RADIUS, fpSize=FP_BITS)
