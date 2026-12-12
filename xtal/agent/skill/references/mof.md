@@ -236,11 +236,11 @@ detect Fm-3m), coordination of the metal.
   That is what makes MOF-5's clusters alternate. `as-found` is PORMAKE
   byte for byte; use it only to compare with PORMAKE.
 - **Try `orientation="energy"` when linkers crowd one another**, as
-  ZIF-8's do (`sod`, `Zn_T4`, `P2E27`: closest contact 1.63 Å by
+  ZIF-8's do (`sod`, `Zn_T4`, `P2E27`: closest contact 1.78 Å by
   `consistent`, 2.15 Å by `energy`). Linkers the net's symmetry relates
   turn together, every `angle_step` degrees, and the lowest energy of
   the unrelaxed cell is kept. It is slower, and it is not always
-  better: where the report says *Symmetric: no* (`Zn_T4` + `P2E27` on
+  better: where the report says *Symmetric: no* (`Zn_T4` + `P2E12` on
   `dia`), build `consistent` too and compare. *Linkers ranked by* names
   the engine; "the clearance between linkers" there means no engine
   could rank them, and the row says why. Too many candidates is

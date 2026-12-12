@@ -438,3 +438,35 @@ def test_pormake2_builds_tbo_with_pormakes_cell():
         first.atoms.cell.cellpar(), abs=0.02)
     assert ported.info["max_rmsd"] == pytest.approx(
         first.info["max_rmsd"], abs=1e-3)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("orientation", ["consistent", "energy"])
+def test_which_end_of_an_edge_is_first_is_not_left_to_rounding(
+        catalog, tmp_path, monkeypatch, orientation):
+    """Both ends are the same distance from an edge's middle, and the
+    net's reader put them in whichever order the last bit fell.  An
+    imidazolate is not the same both ways round, so ZIF-8's closest
+    contact was 1.52, 1.63 or 1.65 A depending on the machine."""
+    from xtal.mof import catalog as catalog_module
+
+    read = catalog_module.Topology.expanded
+    built = []
+    for seed in (None, 1, 2):
+        def shuffled(self, *repeat, seed=seed):
+            net = read(self, *repeat)
+            if seed is not None:
+                rng = np.random.default_rng(seed)
+                for slot in net.edge_indices:
+                    rng.shuffle(net.neighbor_list[slot])
+            return net
+
+        monkeypatch.setattr(catalog_module.Topology, "expanded", shuffled)
+        folder = tmp_path / str(seed)
+        folder.mkdir()
+        built.append(build(BuildRequest.parse(
+            "sod", "Zn_T4", "P2E27", orientation=orientation,
+            angle_step="45" if orientation == "energy" else ""),
+            folder, catalog).structure)
+    for other in built[1:]:
+        np.testing.assert_allclose(other.frac, built[0].frac, atol=1e-4)

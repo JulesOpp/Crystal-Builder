@@ -662,6 +662,11 @@ stress case).
   what the linker brings, set before the cell is scaled (`_reach` in
   the vendored assembler, off under `as_published`). So a one-metal
   block's X radius is a placeholder, and what it meets decides it.
+- **Which end of an edge comes first is the geometry's, in a
+  PORMAKE2 build** (`build._ends_in_order`). Both ends are the same
+  distance from the middle, and sorted by that distance the last bit
+  decided it, so ZIF-8 was three different builds on CI's machines.
+  PORMAKE's own builds are left as they were.
 - **A single metal is held to a shape or left to the net, and the
   report says which.** `Zn_T4` is a rigid block: fitted to its slot,
   its polyhedron kept. `M1`-`M88` are PORMAKE2's, their angles the
@@ -767,7 +772,7 @@ stress case).
   skipped. PORMAKE2's search is run through a subclass, because as
   released it added its angles to the turn the fit left and used
   operations the placed nodes do not have: ZIF-8 came out P1 at
-  0.3-0.9 A, against I-43m at 2.15 A (`consistent` is 1.63). With no
+  0.3-0.9 A, against I-43m at 2.15 A (`consistent` is 1.78). With no
   engine that can rank them it is PORMAKE2's clearance ranking, and
   the report says so and why. Sized before the first energy
   (`limits.check_rotation`). It is not always lower -- where no

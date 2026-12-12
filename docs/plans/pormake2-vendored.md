@@ -309,7 +309,7 @@ What differs from the plan below:
   a node slot only.
 - The orientation rules are unchanged and find nothing to turn at a
   lone metal; a linker is drawn as written, then turned for room. On
-  sod that leaves a closest contact of 1.5-1.6 A between rings. The
+  sod that leaves a closest contact of 1.6-1.8 A between rings. The
   symmetric answer is Phase 4's.
 
 ### As planned
@@ -421,16 +421,22 @@ Against `consistent`, UFF at the geometry built, kcal/mol a cell:
 
 | Build | `consistent` | By energy | Candidates, time |
 |---|---|---|---|
-| sod `Zn_T4` `P2E27` (ZIF-8) | 1.63 A, 1497.2, P1 | 2.15 A, 860.9, I-43m | 48, 3.4 s |
-| sod `M2` `P2E27` | 1.50 A, 1684.7, P1 | 2.15 A, 919.4, I-43m | 48, 3.7 s |
-| sod 2x1x1, 30 deg | 1.52 A, 4096.7 | 2.15 A, 1728.9, I-43m | 288, 38.4 s |
+| sod `Zn_T4` `P2E27` (ZIF-8) | 1.78 A, 1731.5, P1 | 2.15 A, 860.9, I-43m | 48, 3.4 s |
+| sod `M2` `P2E27` | 1.65 A, 2855.7, P1 | 2.15 A, 919.4, I-43m | 48, 3.7 s |
+| sod 2x1x1, 30 deg | 1.71 A, 3654.2 | 2.15 A, 1728.9, I-43m | 288, 38.4 s |
 | tbo N10+N12 E14 | 1.89 A, 22549.0, Fm-3m | 1.98 A, 21661.6, F432 | 24, 10.5 s |
 | pcu N16 E14 2x2x2 | 2.33 A, 6133.6, Fm-3m | the same | 12, 1.6 s |
 | pcu N16 E14 | 2.33 A, 837.2 | 2.33 A, 837.3 | 12, 0.3 s |
 | fcu N419 E14 | 1.77 A, 19063.2 | 1.77 A, 19030.5, not symmetric | 12, 2.2 s |
 | hcb N10 E14, stacked at 3.4 A | 1.90 A, 470.9, P6/mmm | 2.25 A, 452.3, C2/m, not symmetric | 12, 0.4 s |
-| dia `Zn_T4` `P2E27` | 1.82 A, **754.6** | 2.00 A, 795.0, not symmetric | |
-| dia `Zn_T4` `P2E12` | **1.57 A**, 1079.0 | 1.41 A, 908.0 | |
+| dia `Zn_T4` `P2E27` | 1.54 A, 3493.0 | 2.00 A, 795.0, not symmetric | |
+| dia `Zn_T4` `P2E12` | **1.75 A, 579.4** | 1.41 A, 1234.4 | |
+
+The `consistent` column for imidazolates was remeasured after CI found
+it differed by machine (ZIF-8 1.52, 1.63 and 1.65 A): which end of an
+edge came first was a rounding error, and a linker that is not the same
+both ways round went in end for end. `build._ends_in_order` settles it
+for PORMAKE2's builds. PORMAKE's keep the old order, and the fault.
 
 ORB-v3 through the adapter picks the same ZIF-8 (2.15 A; 16 candidates
 at 45 deg, 34 s with the model's load, 2.3 GB).
@@ -440,7 +446,7 @@ What differs from the plan below:
   45 a cubic net's linkers sit at: MOF-5 2x2x2 at 30 is R-3, 70 kcal/mol
   higher.
 - **It is not always lower.** On dia no operation settles the linkers,
-  and `consistent` wins by 40 kcal/mol. The report has a *Symmetric: no*
+  and with `P2E12` `consistent` wins by 655 kcal/mol. The report has a *Symmetric: no*
   row, and nothing falls back on its own.
 - A candidate with unbonded atoms under 1.0 A is given no energy.
 - The choice is in the form, `xtal run` and the agent's build already;

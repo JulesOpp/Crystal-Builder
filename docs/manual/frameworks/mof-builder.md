@@ -468,7 +468,7 @@ Zn_T4 (tetrahedral, held)  48 Zn-N bond(s) 1.93-1.93 A
 
 The RMSD of 0.170 Å is the zinc keeping its tetrahedron on a net whose
 angles are not quite tetrahedral.  Under the default orientation the
-same blocks come out with a closest contact of 1.63 Å, because the
+same blocks come out with a closest contact of 1.78 Å, because the
 rings crowd one another; {doc}`orientation` says what the energy
 ranking does about it.
 

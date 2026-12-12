@@ -99,7 +99,7 @@ def consistent(catalog, tmp_path_factory):
 def test_zif8_by_energy_has_more_room_than_consistent_gives_it(
         ranked, consistent):
     """The reason the option exists.  Nothing in the other two rules
-    chooses the imidazolates' angle, and the rings came 1.63 A from
+    chooses the imidazolates' angle, and the rings come 1.78 A from
     one another."""
     outcome = ranked[0]
 
@@ -199,8 +199,8 @@ def test_a_net_that_does_not_settle_its_linkers_says_so(catalog,
                                                         tmp_path):
     """On ``dia`` three operations turn a linker about its own axis,
     so no angle is the symmetric one.  The energies are still right
-    and the framework is not symmetric, which the report must say: it
-    is 40 kcal/mol above what ``consistent`` builds there."""
+    and the framework is not symmetric, which the report must say:
+    what it found need not be the best there is."""
     outcome = _build(catalog, tmp_path, ("dia", "Zn_T4", "P2E27"),
                      orientation="energy", angle_step="60")
 
@@ -325,7 +325,7 @@ def test_the_other_orientations_never_search_for_an_energy(
 
     assert outcome.request.orientation == "consistent"
     assert outcome.rotation is None and found.rotation is None
-    assert outcome.closest == pytest.approx(1.63, abs=0.02)
+    assert outcome.closest == pytest.approx(1.78, abs=0.02)
 
 
 # ----------------------------------------------------------- the halves

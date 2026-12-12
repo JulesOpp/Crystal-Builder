@@ -255,8 +255,8 @@ the default rule says how neighbouring rings should share the space:
 
 | ZIF-8: **sod**, **Zn_T4**, **P2E27** | Consistent | By energy |
 |---|---|---|
-| Closest contact (Å) | 1.63 | 2.15 |
-| UFF energy as built (kcal/mol a cell) | 1497 | 861 |
+| Closest contact (Å) | 1.78 | 2.15 |
+| UFF energy as built (kcal/mol a cell) | 1731 | 861 |
 | Space group found | *P*1 | *I*-43*m* |
 
 It took 48 candidates and about three seconds.  MOF-5 comes out the
@@ -278,7 +278,7 @@ things to look for there:
   ranked by how much room the linkers have.
 - *Symmetric* **no** means the net's symmetry does not say which way
   each linker goes.  The arrangement found need not be the best one:
-  the same blocks on **dia** are 40 kcal/mol lower by *consistent*.
+  `P2E12` on **dia** is 655 kcal/mol lower by *consistent*.
 - A small *Next arrangement* is a choice the ranking hardly made.
 
 ## Settings

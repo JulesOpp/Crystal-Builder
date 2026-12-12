@@ -119,9 +119,13 @@ def test_pormake2_and_pormake_share_one_topology_class():
 def test_where_the_fit_is_unique_pormake2_builds_what_pormake_builds(
         net, node, edge):
     """The code PORMAKE2 inherited, and our trims of it, still place
-    every atom where PORMAKE does.  These are the builds with no free
-    turn and no mirror re-fit, so any difference is a fault in the
-    copy rather than PORMAKE2's own change (PROVENANCE.md)."""
+    every atom where PORMAKE does.  These are the builds with no
+    mirror re-fit, so any difference is a fault in the copy rather
+    than PORMAKE2's own change (PROVENANCE.md).
+
+    A linker's atoms are left out: its turn about its own axis is the
+    SVD's, and the two agreed on it on Apple's Accelerate and on no
+    other machine of CI's."""
     import warnings
 
     import xtal.mof.pormake as pm1
@@ -136,8 +140,14 @@ def test_where_the_fit_is_unique_pormake2_builds_what_pormake_builds(
         theirs.atoms.get_chemical_symbols()
     np.testing.assert_allclose(ours.atoms.cell.cellpar(),
                                theirs.atoms.cell.cellpar(), atol=1e-6)
-    np.testing.assert_allclose(ours.atoms.positions,
-                               theirs.atoms.positions, atol=1e-6)
+    settled = sum(len(block.atoms) - block.n_connection_points
+                  for slot, block in enumerate(ours.info["located_bbs"])
+                  if block is not None
+                  and slot in ours.info["topology"].node_indices)
+    assert settled
+    np.testing.assert_allclose(ours.atoms.positions[:settled],
+                               theirs.atoms.positions[:settled],
+                               atol=1e-6)
     assert len(ours.bonds) == len(theirs.bonds)
 
 

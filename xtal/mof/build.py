@@ -917,7 +917,7 @@ def _build(topology, node_bbs, edge_bbs, log, repeat=(1, 1, 1),
     framework = _place(topology, node_bbs, edge_bbs, log, repeat,
                        orient.CONSISTENT, second=True)
     return rotation.by_energy(
-        framework, topology.expanded(*repeat),
+        framework, _ends_in_order(topology.expanded(*repeat)),
         engine or rotation.Engine(), step or rotation.DEFAULT_STEP,
         structure_of, log, cancel)
 
@@ -966,6 +966,8 @@ def _place(topology, node_bbs, edge_bbs, log, repeat=(1, 1, 1),
     # ``expanded`` is the net's half of that, and the only place a
     # vendored ``Topology`` is made.
     topo = topology.expanded(*repeat)
+    if second:
+        topo = _ends_in_order(topo)
     nodes = {int(k): pormake.BuildingBlock(str(v.path))
              for k, v in node_bbs.items()}
     edges = {tuple(int(i) for i in k): pormake.BuildingBlock(
@@ -1128,6 +1130,29 @@ def needs_pormake2(node_bbs, edge_bbs) -> bool:
     ``PROVENANCE.md``)."""
     return any(block.ends != "carbon"
                for block in (*node_bbs.values(), *edge_bbs.values()))
+
+
+def _ends_in_order(topology):
+    """A copy of this vendored ``Topology`` in which which end of each
+    edge comes first is the geometry's.
+
+    The first end is where a linker's first connection point goes, and
+    both are the same distance from the edge's middle, so the last bit
+    of that distance decided it.  Imidazolate is not the same both ways
+    round: ZIF-8 came out with a closest contact of 1.52 A on one
+    machine, 1.63 on another and 1.65 on a third.  The first is now the
+    one whose direction is positive along the first axis it has any of.
+
+    Only for PORMAKE2, whose builds are new.  PORMAKE's are left as
+    they were, where it can turn an unsymmetric linker end for end.
+    """
+    topology = topology.copy()
+    for slot in topology.edge_indices:
+        # Rounded: a component that is zero by symmetry has a sign too.
+        topology.neighbor_list[slot].sort(
+            key=lambda end: tuple(np.round(end.distance_vector, 3) + 0.0),
+            reverse=True)
+    return topology
 
 
 class _Builder2:
