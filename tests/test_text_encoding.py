@@ -18,8 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-#: The vendored PORMAKE is kept as it came -- see its PROVENANCE.md.
-SKIPPED = ("pormake",)
+#: The vendored PORMAKE and PORMAKE2 are kept as they came -- see
+#: their PROVENANCE.md.
+SKIPPED = ("pormake", "pormake2")
 
 #: numpy's text-file functions, which open a path in the locale's
 #: encoding unless told otherwise.

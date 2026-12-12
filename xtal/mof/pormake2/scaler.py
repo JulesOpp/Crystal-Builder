@@ -1,8 +1,6 @@
 from collections import defaultdict
 from itertools import product
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 import scipy as sp
 import scipy.optimize
@@ -214,47 +212,76 @@ class Scaler:
         target_dots /= max_dot
 
         # Helper functions for calculation of objective function.
-        def calc_dots(s, c):
+        #
+        # The objective and its gradient are one function, differentiated
+        # by hand.  Upstream had ``jax.jit(jax.grad(fun))`` supply the
+        # jacobian, which cost 554 MB of jax and jaxlib for this single
+        # derivative; scipy was already doing the optimising.  See
+        # PROVENANCE.md.
+        #
+        # Writing ``i``, ``j``, ``k`` for the three slots of a triple and
+        # ``w`` for its weight, the objective is
+        #
+        #     L = mean_a  w_a (d_a - t_a)^2,
+        #     d_a = u_a . v_a,
+        #     u_a = (s_j - s_i + n_ij) C,   v_a = (s_k - s_i + n_ik) C
+        #
+        # over the fractional offsets f_a = s_j - s_i + n_ij and
+        # h_a = s_k - s_i + n_ik.  With g_a = dL/dd_a the two derivatives
+        # are
+        #
+        #     dL/dC = sum_a g_a (f_a (x) v_a + h_a (x) u_a)
+        #     dL/df_a = g_a C v_a,   dL/dh_a = g_a C u_a
+        #
+        # and the second is scattered onto s by the chain rule, each
+        # triple contributing +/- to s_j, s_k and twice to s_i.
+        n_triples = len(ij)
+
+        def value_and_gradient(x):
+            """Objective and its gradient, for ``scipy``'s ``jac=True``.
+
+            Returns
+            -------
+            tuple of (float, numpy.ndarray)
+                The weighted mean-squared dot-product error, and its
+                derivative with respect to the flat parameter vector
+                (scaled positions followed by the nine cell entries).
             """
-            Inputs:
-                s: scaled positions.
-                c: cell matrix (row is a lattice vector).
-            External variables:
-                topology, pairs, image, ij, ik, ij_image, ik_image.
-            """
-            # diff becames n x n x 3 tensor with element of
-            # diff[i, j, :] = si - sj.
-            diff = s[jnp.newaxis, :, :] - s[:, jnp.newaxis, :]
-
-            ij_vecs = (diff[ij[:, 0], ij[:, 1], :] + ij_image) @ c
-            ik_vecs = (diff[ik[:, 0], ik[:, 1], :] + ik_image) @ c
-
-            dots = jnp.sum(ij_vecs * ik_vecs, axis=-1)
-
-            return dots
-
-        def objective(s, c):
-            dots = calc_dots(s, c)
-            return jnp.mean(jnp.square(dots - target_dots) * weights)
-
-        # Functions for scipy interface.
-        def fun(x):
             n = topology.n_slots
 
-            s = jnp.reshape(x[:-9], (n, 3))
-            c = jnp.reshape(x[-9:], (3, 3))
+            s = x[:-9].reshape(n, 3)
+            c = x[-9:].reshape(3, 3)
 
-            v = objective(s, c)
+            # Fractional offsets of each triple's two edge vectors.
+            f = s[ij[:, 1]] - s[ij[:, 0]] + ij_image
+            h = s[ik[:, 1]] - s[ik[:, 0]] + ik_image
 
-            return v
+            u = f @ c
+            v = h @ c
 
-        jac = jax.jit(jax.grad(fun))
+            dots = np.sum(u * v, axis=-1)
 
-        def fun_numpy(x):
-            return np.array(fun(x), dtype=np.float64)
+            residual = dots - target_dots
+            value = np.mean(np.square(residual) * weights)
 
-        def jac_numpy(x):
-            return np.array(jac(x), dtype=np.float64)
+            # dL/d(dots).
+            g = (2.0 / n_triples) * weights * residual
+
+            gc = f.T @ (g[:, None] * v) + h.T @ (g[:, None] * u)
+
+            # dL/df and dL/dh, then scattered onto the positions.
+            gf = (g[:, None] * v) @ c.T
+            gh = (g[:, None] * u) @ c.T
+
+            gs = np.zeros((n, 3))
+            np.add.at(gs, ij[:, 1], gf)
+            np.add.at(gs, ij[:, 0], -gf)
+            np.add.at(gs, ik[:, 1], gh)
+            np.add.at(gs, ik[:, 0], -gh)
+
+            gradient = np.concatenate([gs.reshape(-1), gc.reshape(-1)])
+
+            return float(value), gradient
 
         # Prepare geometry optimization.
         # Make initial value.
@@ -277,11 +304,11 @@ class Scaler:
         # Perform optimization.
         result = sp.optimize.minimize(
             x0=x0,
-            fun=fun_numpy,
-            jac=jac_numpy,
+            fun=value_and_gradient,
+            jac=True,
             method="L-BFGS-B",
             bounds=bounds,
-            options={"maxiter": 1000, "disp": False},
+            options={"maxiter": 1000},
         )
 
         n = topology.n_slots

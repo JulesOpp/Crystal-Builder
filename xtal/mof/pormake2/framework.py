@@ -6,7 +6,6 @@ from pathlib import Path
 
 import ase
 import ase.neighborlist
-import ase.visualize
 import numpy as np
 
 from .log import logger
@@ -115,7 +114,7 @@ class Framework:
                 alpha,
                 beta,
                 gamma,
-            ) = self.atoms.get_cell_lengths_and_angles()
+            ) = self.atoms.cell.cellpar()
 
             f.write("_cell_length_a     {:.3f}\n".format(a))
             f.write("_cell_length_b     {:.3f}\n".format(b))
@@ -223,5 +222,3 @@ class Framework:
                         )
                     )
 
-    def view(self, *args, **kwargs):
-        ase.visualize.view(self.atoms, *args, **kwargs)

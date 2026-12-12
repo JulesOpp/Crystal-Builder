@@ -1,0 +1,156 @@
+# PORMAKE2, vendored
+
+Upstream: **PORMAKE2 2.2.0**, https://github.com/Timeout-99/PORMAKE2,
+commit `6e1ca05f1463243cc8d15f96b43d8a378bdad893` (2026-10-22, "Release
+PORMAKE2 v2.2.0 with revision updates").
+Licence: **MIT**, "Copyright (c) 2026 PORMAKE2 contributors". It is in
+`LICENSE`, unchanged.
+
+There is no wheel to check against: as of 2026-12-11 the repository has
+no releases or tags, and `pormake2` is not on PyPI. The commit hash is
+the record. The modules were first committed here byte for byte
+(`Vendor PORMAKE2 2.2.0 as published`), so
+
+    git diff <that commit> -- xtal/mof/pormake2
+
+is every change this file describes.
+
+Lee, Kim, Lee & Kim, *Chem. Mater.* 2026, doi
+10.1021/acs.chemmater.6c02674.
+
+## Why it is here, and why beside PORMAKE rather than in place of it
+
+PORMAKE2 adds single-metal nodes (ZIF- and CALF-20-type frameworks),
+donor-ended blocks with their roles and charges, an oxidation-state
+check, and linker rotation coupled by the net's symmetry and ranked by
+energy. We copy that code rather than rebuild it.
+
+**What PORMAKE2 is, measured.** Docstrings and formatting were stripped
+by `ast.unparse` and the result compared module by module with PORMAKE
+0.2.3:
+
+| Module | 0.2.3 → PORMAKE2 | What changed |
+|---|---|---|
+| `topology.py`, `local_structure.py` | **identical** | -- |
+| `neighbor_list.py` | 1 line | exception type |
+| `locator.py` | +5 | count checks with a readable message |
+| `scaler.py` | +9, -2 | each block's connection direction normalised |
+| `building_block.py` | +18, -2 | `find_furthest_atom_index`; reader renamed |
+| `framework.py` | +38, -23 | CIF bond images by rounding fractional differences |
+| `utils.py` | +86, -27 | an `.xyz` reader that reads `# key = value` metadata |
+| `database.py` | rewritten | v1 / v2 libraries |
+| `builder.py` | replaced | a new `Builder` with three rotation modes; the old `Builder.build` is `_framework_assembler.py` |
+| new | | `symmetry`, `edge_rotation`, `metadata`, `checker`, `node_selection` |
+
+**It does not build what 0.2.3 builds.** Both vendored trees, run in one
+process on the same expanded net and the same blocks (PORMAKE2's
+`Builder` in `no_rotation`, which is also `FrameworkAssembler` with its
+defaults), compared site for site after periodic matching:
+
+| Build | Atoms | Cell | Worst site |
+|---|---|---|---|
+| pcu N59 E32 | 98 = 98 | same | 5e-15 A |
+| pcu N59 (no linker) | 20 = 20 | same | 0 |
+| sny N59 (no linker) | 120 = 120 | same | 1e-8 A |
+| pcu N16 E14 (MOF-5) | 53 = 53 | same | 1.1 A |
+| fcu N419 E14 (UiO-66) | 440 = 440 | same | 2.3 A |
+| dia N12 E32 | 752 = 752 | same | 4.8 A |
+| tbo N10 + N12, E14 | 2256 = 2256 | **61.96 cubic → 51.67, 66.07, 66.07** | -- |
+
+Where the fit is unique the two agree to rounding. Where a linker's
+turn about its own axis is free, PORMAKE2's edge placement leaves it
+at another angle. The application settles that angle itself anyway
+(`orient.as_drawn`, `align_edges`). `tbo` is a real difference.
+0.2.3 re-fits a node with more trial orientations, and then with its
+mirror image, when its RMSD exceeds the slot's best by 1 %
+(`xtal/mof/pormake/builder.py`, the `ratio > 1.01` branches), and
+`xtal.mof.orient.substitute_mirrored` depends on that. PORMAKE2's
+`FrameworkAssembler.build`, step 1, does neither. The scaler is not the
+cause: swapping either tree's `Scaler` into the other's assembler gives
+the same cells. PORMAKE2's `framework.info` also carries no
+`max_rmsd` or `mean_rmsd`.
+
+So **every existing build stays on `xtal.mof.pormake`**, byte for byte,
+and this tree is used only for what only it can do. Replacing PORMAKE
+would have moved every MOF the application has ever built.
+
+## What was changed
+
+### `jax`, in `scaler.py`: the same hand-written gradient as PORMAKE's
+
+The objective, its `jax.jit(jax.grad(fun))` and the two numpy adapters
+were replaced by `value_and_gradient` from
+`xtal/mof/pormake/scaler.py`, copied verbatim, with its derivation in
+the comment above it. `minimize` gets `jac=True` and loses
+`"disp": False`, which scipy deprecated. PORMAKE2's own change to this
+file, `_connection_vector`, normalises the block's directions *before*
+the target dot products are formed. Those are constants of the
+objective, so the derivative is unchanged.
+`tests/test_mof_pormake2_vendored.py` checks it against finite
+differences anyway.
+
+### `pymatgen`, in `utils.py`: `read_cgd` is PORMAKE's
+
+PORMAKE2's `read_cgd` is 0.2.3's, with the same
+`mg.Structure.from_spacegroup` expansion and the same ase neighbour
+list. The function and the `pymatgen.core` import are gone. `read_cgd`
+is imported from `xtal.mof.pormake.utils`, whose expansion and KD-tree
+overlap removal are described and tested there.
+
+### `topology.py`, `local_structure.py`, `neighbor_list.py`: re-exported
+
+Their code is 0.2.3's, so each is a one-line re-export of the vendored
+PORMAKE module, trims included. That gives one `Topology` class, so the
+net `xtal.mof.catalog.Topology.expanded` makes is either builder's, and
+one copy of the expansion. PORMAKE2's
+`database/topologies/` (2406 nets, identical to PORMAKE's apart from
+the list files) is not vendored.
+
+### `ase.visualize`, `get_cell_lengths_and_angles`
+
+`BuildingBlock.view` and `Framework.view`, and their `ase.visualize`
+import, are removed, as from PORMAKE: an interactive viewer has no
+place in a worker thread, and the import is not traced into a bundle.
+`atoms.get_cell_lengths_and_angles()` → `atoms.cell.cellpar()`, which
+ase deprecated, and the suite raises deprecations as errors.
+
+## What is not vendored
+
+- `random_mof_generation/` (random sampling of nets and blocks).
+- `database/`: the topologies (above), `bbs/v1` (PORMAKE's 867, which
+  we ship already), `bbs/v2` (1092 blocks) and `data/` (oxidation
+  states and donor limits). `checker.py` and `Database()` still name
+  their upstream locations and are not called yet.
+- `examples/`, `tests/`, `source_data/` and the notebooks, and every
+  Markdown file but `LICENSE`.
+
+## Left as upstream wrote it
+
+- `log.py` already writes no `runtime.log` (PORMAKE's did, into the
+  cwd at import). Its logger is `"pormake2"`, not PORMAKE's
+  `"unique_logger"`, so a caller forwards both.
+- `_framework_assembler.py` writes files only when asked: `debug_dir=`
+  for its step dumps, and `PORMAKE2_METAL_SAFE_TRACE=<path>` (an
+  environment variable) for a CSV of metal-distance violations. Neither
+  is set by this application. Nothing in the tree opens a socket, runs
+  a subprocess or evaluates text.
+- Its `open()` calls name no encoding (`framework.py`, `utils.py`), as
+  PORMAKE's do; `tests/test_text_encoding.py` skips both trees.
+- **Nothing is reformatted.** The tree is excluded from `ruff` in
+  `pyproject.toml`, as PORMAKE's is.
+
+## Where it is checked
+
+`tests/test_mof_pormake2_vendored.py`: the gradient against finite
+differences, a fresh interpreter that builds with it and loads none of
+jax, jaxlib, pymatgen or networkx, an ordinary build that never loads
+this tree, the shared `Topology`, unambiguous builds against PORMAKE
+site for site, and this file and the licence.
+`tests/test_packaging.py` collects both into a bundle.
+
+## Updating it
+
+Clone the new commit. Copy the same files into a commit of their own,
+byte for byte, then re-apply the changes above and re-run the
+comparison table with both trees. If a new upstream module imports
+jax or pymatgen, the import test fails first.
