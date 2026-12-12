@@ -212,6 +212,20 @@ catalogue does not import the builder.
   a subprocess or evaluates text.
 - Its `open()` calls name no encoding (`framework.py`, `utils.py`), as
   PORMAKE's do; `tests/test_text_encoding.py` skips both trees.
+- `checker.py`, checked on 2026-12-11 and **unchanged**. It never reads
+  a role, so `azolate` against `azole` does not reach it; it reads the
+  charges and donor counts the files state, end by end. ZIF-8 gives
+  zinc +2 and four donors. On a net with two kinds of node it gives
+  each end of a mixed linker to the node the build does (pts, Cu and
+  Zn). Three things about `OxidationChecker.check`, all handled in
+  `xtal/mof/charge.py`, which uses its sums and tables but not `check`
+  itself: it passes any block whose name does not start with `M`, our
+  shape-held metals included; it returns at the first failure; and an
+  edge slot left empty adds nothing, so a metal bonded straight to a
+  `P2N` node is asked for 0 (our check is silent there, because no
+  `P2N` node states a charge). Its numbers are averages over a kind of
+  node: on dia with a pyridyl-carboxylate it reads six donors, where
+  the eight zincs built have four to seven.
 - **Nothing is reformatted.** The tree is excluded from `ruff` in
   `pyproject.toml`, as PORMAKE's is.
 
@@ -223,7 +237,8 @@ jax, jaxlib, pymatgen or networkx, an ordinary build that never loads
 this tree, the shared `Topology`, unambiguous builds against PORMAKE
 site for site, and this file and the licence.
 `tests/test_mof_metal_nodes.py`: ZIF-8 both ways, the reach, the
-re-fit on tbo, and `as_published` against the pristine numbers.
+re-fit on tbo, `as_published` against the pristine numbers, and the
+charge check against `OxidationChecker.check` on `M2`.
 `tests/test_mof_pormake2_library.py`: the blocks, their names, their
 roles and ends, and the joint rule they meet.
 `tests/test_packaging.py` collects both into a bundle.

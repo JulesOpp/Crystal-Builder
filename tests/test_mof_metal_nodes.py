@@ -248,6 +248,143 @@ def test_only_pormake2s_blocks_are_sent_to_pormake2(catalog):
                    and b.path.parent == database_root() / "bbs")
 
 
+# ---------------------------------------------------------- the charge
+
+#: A tetrahedral zinc with four neutral bipyridines: zero, where the
+#: table has +2, and four donors of a possible six.
+NEUTRAL = ("dia", "Zn_T4", "P2E12")
+#: With four chelating dicarboxylates: +4, and eight donors.
+CROWDED = ("dia", "Zn_T4", "P2E1")
+
+
+def _charge_rows(outcome):
+    from xtal.modules.mof import _report
+
+    return {row.label: row for row in _report(outcome).blocks[0].rows
+            if row.label.startswith("Zn ")}
+
+
+@pytest.mark.slow
+def test_zinc_with_two_imidazolates_is_neutral_and_says_nothing(
+        held, by_net):
+    """Each imidazolate states -0.5 an end and zinc meets four: +2,
+    which is the state the table has.  A warning on ZIF-8 would teach
+    everybody to ignore the rest."""
+    for outcome, _lines in (held, by_net):
+        assert outcome.charges == ()
+        assert outcome.charge_warning() == ""
+        assert not _charge_rows(outcome)
+        assert "warnings" not in outcome.structure.meta
+
+
+@pytest.mark.parametrize("node", ["Zn_T4", "M2"])
+def test_an_impossible_pair_warns_with_the_states_pm2_allowed(
+        node, catalog, tmp_path):
+    """Said in the verdict, the report, the new tab's notice and the
+    log, for a held shape as for an ``M`` node -- PORMAKE2's own check
+    passes every block whose name does not start with M.  The
+    framework is still built."""
+    outcome, lines = _built(catalog, tmp_path, NEUTRAL[0], node,
+                            NEUTRAL[2])
+    said = outcome.charge_warning()
+
+    assert outcome.n_atoms > 0 and outcome.net_agrees
+    (check,) = outcome.charges
+    assert (check.metal, check.asked, check.states) == ("Zn", 0.0, (2.0,))
+    assert check.donors is None
+    assert "leaves Zn at 0" in said and "allows +2" in said
+    assert "not proof" in said and "1 %" in said
+    # The status bar stops at 110 characters.
+    assert "allows" in said[:110]
+    assert "Zn left at 0 where +2 is allowed" in outcome.verdict()
+    assert said in outcome.structure.meta["warnings"]
+    assert said in lines
+    assert "+2" in _charge_rows(outcome)["Zn charge"].note
+
+
+def test_more_donors_than_the_table_allows_is_a_warning_too(
+        catalog, tmp_path):
+    """Four carboxylates chelate with eight oxygens, and PORMAKE2's
+    zinc takes six.  Its check stops there; the charge is wrong as
+    well, and hearing of one at a time is two rebuilds."""
+    outcome, _lines = _built(catalog, tmp_path, *CROWDED)
+    said = outcome.charge_warning()
+    (check,) = outcome.charges
+
+    assert outcome.n_atoms > 0
+    assert (check.donors, check.limit, check.asked) == (8.0, 6, 4.0)
+    assert "8 round each Zn" in said and "stops at 6" in said
+    assert "ask +4 of each Zn" in said
+    assert {"Zn charge", "Zn donor atoms"} <= set(_charge_rows(outcome))
+
+
+def test_a_block_with_no_charge_leaves_the_check_silent(
+        catalog, tmp_path):
+    """PORMAKE2's own nodes state no charge, and the linker beside
+    them cannot be summed with a guess: zero would read as neutral."""
+    node = next(b.name for b in catalog.building_blocks()
+                if b.name.startswith("P2N") and b.n_connections == 4
+                and b.stated_charge is None)
+    outcome, _lines = _built(catalog, tmp_path, "pts",
+                             f"0={node},1=Zn_T4")
+
+    assert outcome.n_atoms > 0 and outcome.metals
+    assert outcome.charges == ()
+    assert "warnings" not in outcome.structure.meta
+
+
+def test_each_end_of_a_mixed_linker_is_charged_to_the_metal_it_meets(
+        catalog, tmp_path):
+    """A pyridyl-carboxylate on pts: copper has the nitrogens (0) and
+    zinc the oxygens (-1).  The checker says which end goes where by
+    the linker's X order; the built bonds are what it must match."""
+    linker = next(b.name for b in catalog.building_blocks()
+                  if b.name.startswith("P2E")
+                  and b.roles == ("pyridine_N", "carboxylate"))
+    outcome, _lines = _built(catalog, tmp_path, "pts",
+                             "0=Cu_SP4,1=Zn_T4", linker)
+    asked = {c.metal: c.asked for c in outcome.charges}
+
+    assert {m.metal: m.donor for m in outcome.metals} == {
+        "Cu": "N", "Zn": "O"}
+    assert asked == {"Cu": 0.0, "Zn": 4.0}
+
+
+def test_our_reading_of_the_tables_is_pormake2s_own_verdict(
+        catalog, tmp_path):
+    """Where PORMAKE2's check does look -- an ``M`` node -- it and the
+    warning must agree, or there are two charge models here."""
+    import xtal.mof.pormake2 as pm
+    from xtal.mof.pormake2.checker import OxidationChecker
+
+    net = pm.Topology(str(database_root() / "topologies" / "dia.cgd"))
+    kind, = net.unique_node_types
+    pair, = net.unique_edge_types
+    m2 = pm.BuildingBlock(str(catalog.building_block("M2").path))
+    for linker in ("P2E27", "P2E12", "P2E1", "P2E102"):
+        path = catalog.building_block(linker).path
+        theirs, _why = OxidationChecker().check(
+            net, {kind: m2}, {tuple(pair): pm.BuildingBlock(str(path))})
+        (tmp_path / linker).mkdir()
+        outcome, _lines = _built(catalog, tmp_path / linker, "dia",
+                                 "M2", linker)
+        assert theirs == (not outcome.charges), linker
+
+
+def test_an_assistant_is_told_the_charge_by_its_code(tmp_path):
+    from xtal.agent.session import Session
+
+    net, node, edge = NEUTRAL
+    session = Session.build(
+        "mof.build", tmp_path / "w", topology=net, nodes=node,
+        edges=edge)
+    found = [d for d in session.built.diagnostics
+             if d.code == "BUILD_CHARGE"]
+
+    assert session.built.ok
+    assert len(found) == 1 and "allows +2" in found[0].message
+
+
 # --------------------------------------------- our changes to PORMAKE2
 
 def test_the_reach_patch_is_off_as_published():

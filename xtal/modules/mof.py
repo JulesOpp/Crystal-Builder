@@ -283,7 +283,9 @@ def build_framework(job) -> JobResult:
             artifacts=artifacts,
             detail="" if outcome.net_agrees else outcome.verdict(),
             warnings=((("BUILD_OVERLAP", outcome.warning()),)
-                      if outcome.overlaps else ()))
+                      if outcome.overlaps else ())
+            + ((("BUILD_CHARGE", outcome.charge_warning()),)
+               if outcome.charges else ()))
     except MofError as exc:
         # A request that does not describe a buildable framework is a
         # failed run and not a crash: it is nearly always a block in
@@ -329,7 +331,7 @@ def _report(outcome) -> Report:
                 "criterion would draw"),
             Row("Cell", f"{a:.3f} x {b:.3f} x {c:.3f} A",
                 "", f"{alpha:.2f}, {beta:.2f}, {gamma:.2f} deg"),
-        ) + _metal_rows(outcome))
+        ) + _metal_rows(outcome) + _charge_rows(outcome))
     # Appended rather than always present: a build of single-point
     # blocks has one bond per joint and nothing to choose between, so
     # it never measures this and a row reading 0.000 A would be a
@@ -437,6 +439,29 @@ def _metal_rows(outcome) -> tuple:
             f"PORMAKE2, the distance from the covalent radii and the "
             f"cell sized to it")
         for metal in outcome.metals)
+
+
+def _charge_rows(outcome) -> tuple:
+    """A row per thing PORMAKE2's tables say against a single metal.
+    Only when there is one, like the overlaps."""
+    rows = []
+    for check in outcome.charges:
+        if check.asked is not None:
+            rows.append(Row(
+                f"{check.metal} charge", f"{check.asked:+g}"
+                if check.asked else "0", "",
+                f"what the linkers leave each {check.metal} of "
+                f"{check.block}, from the charges their files state; "
+                f"PORMAKE2's table allows {check.allowed}.  A screen "
+                f"from occurrence statistics (at least 1 %) that counts "
+                f"no counter-ions, not proof the framework cannot exist"))
+        if check.donors is not None:
+            rows.append(Row(
+                f"{check.metal} donor atoms", f"{check.donors:g}", "",
+                f"round each {check.metal} of {check.block}, where "
+                f"PORMAKE2's table stops at {check.limit} -- a screen, "
+                f"not proof the framework cannot exist"))
+    return tuple(rows)
 
 
 def _overlap_rows(outcome) -> tuple:

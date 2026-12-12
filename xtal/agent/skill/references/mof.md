@@ -170,6 +170,12 @@ to read:
    agreeing, which the orientation rule could not fix. Non-zero is
    reported, not an error: `pcu` 1x1x1 on N16 is 6.0 over 3, because a
    single slot cannot alternate.
+6. **`BUILD_CHARGE`**, on single-metal nodes only: the linkers leave
+   the metal at a charge, or with more donor atoms, than PORMAKE2's
+   tables allow. Report it and keep the framework: the tables are a
+   screen from occurrence statistics and count no counter-ions. No
+   warning means the metal passed, or that a block states no charge
+   and it could not be checked; it is not a statement of neutrality.
 
 Then `inspect()`: formula (MOF-5 is `C24H12O13Zn4` per formula unit),
 detected group (a PORMAKE build is written in P1; MOF-5's coordinates

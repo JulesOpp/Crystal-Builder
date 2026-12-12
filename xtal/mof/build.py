@@ -447,6 +447,10 @@ class BuildOutcome:
     #: The single-metal nodes, one :class:`MetalNode` a kind of node
     #: and donor.  Empty for a build with none.
     metals: tuple = ()
+    #: The single metals whose charge or donor count PORMAKE2's tables
+    #: do not allow, as :class:`xtal.mof.charge.MetalCheck`.  Empty
+    #: for a build they pass, and for one with no single metal.
+    charges: tuple = ()
     #: The asked net's own reading, for a net made from another
     #: (``sod-st``): most have no RCSR name, so what the build is held
     #: to is this, by invariants.  ``None`` for a net of a file.
@@ -535,6 +539,7 @@ class BuildOutcome:
         if self.overlaps:
             said.append(f"{len(self.overlaps)} pair(s) of atoms "
                         f"overlapping")
+        said += [check.brief() for check in self.charges]
         return " -- " + ", ".join(said)
 
     def warning(self) -> str:
@@ -556,6 +561,12 @@ class BuildOutcome:
                 f"{second} are {distance:.2f} A apart{tail} -- a "
                 f"substituent landing on another block.  Try the other "
                 f"orientation, a larger repeat, or a different block")
+
+    def charge_warning(self) -> str:
+        """What PORMAKE2's tables say against the single metals, or
+        ``""`` -- a warning for the reason :meth:`warning` is one, and
+        because the tables are a screen (:mod:`xtal.mof.charge`)."""
+        return ".  ".join(check.sentence() for check in self.charges)
 
 
 @dataclass(frozen=True)
@@ -718,6 +729,10 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
         _say(log, f"{metal.block}: {metal.bonds_said()}, "
                   f"{metal.angles[0]:.0f}-{metal.angles[1]:.0f} deg at "
                   f"the metal ({metal.shape})")
+    if needs_pormake2(node_bbs, edge_bbs):
+        from xtal.mof.charge import metal_checks
+
+        outcome.charges = metal_checks(framework, node_bbs, edge_bbs)
     outcome.closest = closest_contact(structure)
     outcome.overlaps = overlaps(structure, framework)
     if decorate.parse(request.topology):
@@ -736,6 +751,10 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
         _say(log, outcome.warning())
         structure.meta.setdefault("warnings", []).append(
             outcome.warning())
+    if outcome.charges:
+        _say(log, outcome.charge_warning())
+        structure.meta.setdefault("warnings", []).append(
+            outcome.charge_warning())
     drawn = draw_net(structure, framework)
     # Said before rather than after, because it is not free: naming a
     # net walks ten shells of an infinite graph and looks for the

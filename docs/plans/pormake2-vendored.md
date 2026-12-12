@@ -345,7 +345,33 @@ What differs from the plan below:
   - `test_dative_point_still_puts_a_pyridyl_where_it_did`
 - **Size:** M (most of the work is already in the copied assembler).
 
-## Phase 3 — charge check (presentation over `checker.OxidationChecker`)
+## Phase 3 — charge check — SHIPPED 2026-12-11
+
+`xtal/mof/charge.py`, over `checker.OxidationChecker`'s sums and
+tables, with `checker.py` itself unchanged. Measured:
+
+| Build | Asked of Zn | Donors | Said |
+|---|---|---|---|
+| sod, `Zn_T4` or `M2`, `P2E27` (ZIF-8) | +2 | 4 | nothing |
+| dia, `P2E12` (pyridine, pyridine) | 0 | 4 | charge |
+| dia, `P2E1` (carboxylate, carboxylate) | +4 | 8 | charge, donors |
+| dia, `P2E102` (pyridine, carboxylate) | +2 | 6 | nothing |
+
+- **`check` is not what is called.** It passes every block whose name
+  does not start with `M`, so a shape-held metal was never checked,
+  and it stops at the first failure. A test holds our reading to its
+  verdict on `M2`.
+- The stated role names do not matter to it: it reads charges and
+  donor counts only.
+- **The donor limit is under `BUILD_CHARGE` too**, and is checked even
+  where a block states no charge, since every linker states its donors.
+- **Averages over a kind of node.** On dia with `P2E102` the eight
+  zincs have four to seven donors where the sum says six, because each
+  linker's way round is the net file's. Nothing is said about that.
+- A metal bonded straight to a `P2N` node is not checked for charge,
+  and those donors are not counted.
+
+### As planned
 
 - After resolving, run PM2's checker on the slot assignment. If no
   allowed state neutralises the cell, warn and build anyway: the

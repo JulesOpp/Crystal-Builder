@@ -672,6 +672,10 @@ stress case).
   `held-Mn_T4.xyz`. A lone metal has no face, so neither orientation
   rule turns one; a linker on one is drawn as written and turned only
   for room, as everywhere.
+  **Its charge is screened, never refused** (`xtal/mof/charge.py`,
+  `BUILD_CHARGE`): PORMAKE2's own sums against its own tables, for a
+  held shape as for an `M` node (its `check` passes the first), and
+  silent where any other block states no charge.
 - **Which way round a symmetric node goes is a tie, and the default
   breaks it so that the faces across every edge agree.** An
   octahedral node fits its slot 24 ways at the same RMSD while its
