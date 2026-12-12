@@ -666,9 +666,9 @@ options:
 1. Name the action as `module.action`, exactly as `xtal modules`
    prints it.
 2. Give the structure file, unless the module builds one
-   (`mof.build`, `build.molecule`, `carbon.build`, `polymer.build`,
-   `net.draw`), in which case there
-   is no file to give.
+   (`mof.build`, `mof.random`, `build.molecule`, `carbon.build`,
+   `polymer.build`, `net.draw`), in which case there is no file to
+   give.
 3. Set each parameter with `-p name=value`.  Values are typed as
    text and converted by the parameter itself -- `-p draw=False`, `-p
    axis1_steps=3`, `-p "axis1=distance 0, 26"` (quoted, because of the
@@ -714,7 +714,7 @@ with the command and what it printed: {doc}`scan.run
 </structure/scans>`, the {doc}`Zeo++ entries </porosity/zeopp>` and
 the {doc}`grid entries </porosity/grid>`, {doc}`pxrd.simulate
 </porosity/pxrd>`, {doc}`mof.build </frameworks/mof-builder>`,
-{doc}`build.molecule </frameworks/molecule-builder>`, {doc}`net.draw
+{ref}`mof.random <mof-random>`, {doc}`build.molecule </frameworks/molecule-builder>`, {doc}`net.draw
 </frameworks/nets>`, {doc}`carbon.build </frameworks/carbon>`,
 {doc}`polymer.build </frameworks/polymer>`, {doc}`orca.input </energy/orca>`,
 the {doc}`powder refinement steps </porosity/refinement>` and the

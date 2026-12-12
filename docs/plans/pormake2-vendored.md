@@ -525,7 +525,37 @@ What differs from the plan below:
   - `test_a_donor_linker_is_greyed_beside_a_cluster_node`
 - **Size:** M.
 
-## Phase 6 — random generation, CLI (`xtal/modules/mof_random.py`)
+## Phase 6 — random generation, CLI — SHIPPED 2026-12-12
+
+`xtal run mof.random -p count=20 -p seed=1 -p mode=metal|v1 --workspace
+DIR` (`xtal/modules/mof_random.py`), an action of the MOF builder with
+`listed=False`, so it is in `xtal modules` and in no menu.
+
+| seed 7, 20 names | Built | Atoms overlapping | Draw | Build, each |
+|---|---|---|---|---|
+| `metal` | 19 | 7 | 1.8 s a name | 0.7 s |
+| `v1` | 19 | 0 | 10.6 s a name | 0.5 s |
+
+The one failure in each is a net drawn by edge midpoints (`cds-b`,
+`bcu-b`), whose slots our catalogue cannot work out; four of the 472
+nets in the draw are like that. No metal build has a charge warning.
+
+What is worth knowing:
+- **A failed name is not replaced**: `count` is how many are named, and
+  a seed is then the same list whatever fails.
+- **Upstream's first name waits for every net to be loaded**, ten
+  minutes and more. The list it would make is shipped, with each net's
+  kinds of edge (`scripts/pormake2_topologies.py`).
+- **Upstream's `v1` draw rested on rounding** (a tie of 1e-8 A); it is
+  1e-4 now, in name order (`node_selection.py`).
+- **`v1` draws the best-fitting cluster and not a fitting one**: an
+  octahedral slot is always N16, so its variety is in the nets and the
+  linkers.
+- **The screens do not look at room.** `metal` draws single metals
+  bridged by linkers a few atoms long, on nets of any shape.
+- `mode=metal_nonmetal` is vendored and not offered.
+
+### As planned
 
 - Vendor `random_mof_generation/` (`mof_names`, `mof_generation`,
   `_common`). Its MACE option is replaced by our engine through

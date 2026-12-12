@@ -123,6 +123,25 @@ Parallel rods (MIL-53, MOF-74, Ni2Cl2BTDD, MOF-303, Zn(BDP)) on a pattern, joine
 | **Rhombus angle** | text |  | sql's angle, in degrees -- the coordinate MIL-53 breathes along.  Left empty, it is the one the rod's points of extension fit best, and the report says so. |
 | **Repeat** | text | `1x1x1` | How many cells, '1x1x2' for two along the rods. |
 
+(mod-mof-random)=
+### Random frameworks
+
+Draw nets, nodes and linkers at random and build each one into a folder -- from the command line only
+
+```{tabularcolumns} |\Y{0.18}|\Y{0.2}|\Y{0.18}|\Y{0.44}|
+```
+
+| Setting | Accepts | Default | What it is |
+|---|---|---|---|
+| **How many** | int, 1 to 10000 | `5` | How many frameworks to name.  Each name is built once; one that cannot be built is a row in the table with its reason, and is not replaced by another. |
+| **Seed** | int, 0 to 2147483647 | `1` | The same seed names the same frameworks, on any machine, and a larger count names the same ones first. |
+| **Draw from** | one of Single metals and donor linkers (PORMAKE2), Clusters and carbon linkers (PORMAKE) | `metal` | 'metal' puts PORMAKE2's single metals (M1-M88) on the nodes and its linkers on the edges, and keeps only a metal that can carry the charge and the donors they bring.  'v1' uses PORMAKE's own clusters and linkers, which state no charge, so nothing is screened but the fit and the size. |
+| **Atoms at most** | int, 10 to 20000 | `300` | The largest framework to name, in atoms per cell. |
+| **Kinds of linker at most** | int, 0 to 100 | `2` | Skip a net with more kinds of edge than this, which is also how many linkers turn independently.  0 is no limit. |
+| **Node orientation** | one of Consistent across every joint, By energy (symmetric), As found by the fit | `consistent` | As the MOF builder's.  'By energy' is how the PORMAKE2 paper turns its linkers, and is slower. |
+| **Angle step** | float, 1 to 180 deg | `15.0` | By energy only: how finely each linker is turned. |
+| **Rank with** | one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+ | `uff` | By energy only: the engine each candidate's energy comes from. |
+
 (mod-net)=
 ## Net builder
 

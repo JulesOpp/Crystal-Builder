@@ -9,6 +9,11 @@ from .locator import Locator
 from .checker import bb_metal
 
 
+# Two blocks fit equally well when they do to the precision their files are
+# written at.
+RMSD_TIE = 1e-4
+
+
 @dataclass
 class NodeCandidate:
     name: str
@@ -81,7 +86,11 @@ class NodeSelector:
         if not candidates:
             return []
         best = float(candidates[0].rmsd)
-        return [c for c in candidates if float(c.rmsd) <= best + 1e-8]
+        # As published: 1e-8, which is what rounding leaves of a perfect fit
+        # (2e-8 A on a triangle), so which of several perfect blocks were in
+        # the draw, and in what order, differed from one machine to another.
+        return sorted((c for c in candidates if float(c.rmsd) <= best + RMSD_TIE),
+                      key=lambda c: c.name)
 
     def candidates_for_slot(
         self, topology, slot_index: int, rmsd_mode: str = "strict", kind: str = "all"

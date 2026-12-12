@@ -59,6 +59,7 @@ from xtal import install
 from xtal.analysis.interpenetrate import MAX_FOLD
 from xtal.ff.registry import engine_choices
 from xtal.modules.job import JobResult
+from xtal.modules.mof_random import RANDOM
 from xtal.modules.registry import (
     MODULES,
     Action,
@@ -835,6 +836,7 @@ PORMAKE = Module(
                dialog="mof-rod",
                params=ROD_PARAMS,
                run=build_rod_framework),
+        RANDOM,
     ),
 )
 
