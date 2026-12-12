@@ -285,6 +285,17 @@ def test_the_vendored_licence_and_provenance_are_collected(
             assert destinations[path] == f"xtal/mof/{tree}"
 
 
+def test_the_nets_the_random_sampler_may_draw_are_collected(
+        destinations):
+    """Without the two, ``xtal run mof.random`` loads every net before
+    its first name, or finds no table and fails."""
+    folder = (ROOT / "xtal" / "mof" / "pormake2"
+              / "random_mof_generation" / "topology_status")
+    for name in ("valid_topologies.txt", "edge_orbits.json"):
+        assert destinations.get(folder / name) == (
+            "xtal/mof/pormake2/random_mof_generation/topology_status")
+
+
 def test_pormake_is_no_longer_excluded_from_the_bundle():
     """The change this whole vendoring was for, as an assertion.
 

@@ -168,6 +168,7 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
             "xtal.ff.charges",
             "xtal.modules", "xtal.modules.dftb_runs", "xtal.analysis",
             "xtal.mof", "xtal.mof.pormake", "xtal.mof.pormake2",
+            "xtal.mof.pormake2.random_mof_generation",
             "xtal.mof.library",
             "xtal.build", "xtal.build.data", "xtal.carbon", "xtal.nanotube",
             "xtal.fullerene", "xtal.graphene", "xtal.polymer", "xtal.orca",
@@ -220,6 +221,10 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
                        "database/aliases.json", "database/data/*.csv",
                        "database/data/README.md",
                        "database/data/oxidation_states/*.json"]
+# Which nets its random sampler may draw, written by
+# scripts/pormake2_topologies.py: without them `xtal run mof.random`
+# loads all 2404 before its first name.
+"xtal.mof.pormake2.random_mof_generation" = ["topology_status/*"]
 # The four polydentate blocks this application ships of its own.  Four
 # files, and the only ones anywhere whose connection points stand for
 # more than one atom -- without them the builder has 867 blocks and

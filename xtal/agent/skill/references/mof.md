@@ -162,6 +162,22 @@ for kind in decorate.windows(sod):
 A filler outside its window's range is a failed build with both
 numbers, never a strained framework.
 
+## Many at random
+
+`mof.random` draws nets, nodes and linkers with PORMAKE2's sampler and
+builds each one. It leaves a run folder of CIFs and opens none, so it
+is a command and not a `Session.build`, which would have nothing to
+hand back:
+
+```bash
+xtal run mof.random -p count=20 -p seed=1 -p mode=metal --workspace ws
+```
+
+The same seed names the same frameworks. One that cannot be built is a
+row with its reason and is not replaced. Read `generation_status.csv`
+(`closest_contact`, `verdict`, `warnings`) and open the CIFs worth
+having with `Session.open`. `mode=v1` draws PORMAKE's clusters instead.
+
 ## Linker sets on a merged net (sph)
 
 A net with several kinds of edge round one cluster (`sph`: a 12-c

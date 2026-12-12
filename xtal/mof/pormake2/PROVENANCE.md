@@ -162,6 +162,70 @@ place in a worker thread, and the import is not traced into a bundle.
 `atoms.get_cell_lengths_and_angles()` → `atoms.cell.cellpar()`, which
 ase deprecated, and the suite raises deprecations as errors.
 
+### `random_mof_generation/`: the sampler, and the loop that builds
+
+`xtal run mof.random` (`xtal/modules/mof_random.py`) draws its names
+with `mof_names.generate_names` and builds them in
+`mof_generation.run_generation`. The folder was committed byte for byte
+first, as the rest of the tree was. The sampling itself -- the order of
+the draws, the screens, the names -- is upstream's, except for the tie
+in `node_selection.py` below.
+
+`_common.py`:
+- `import pormake2` is relative. One such import is inside
+  `count_edge_angle_orbits`, under an `except Exception` that counts a
+  net's edges instead, so left alone it would have failed in silence
+  and passed over nearly every net.
+- The folders are ours: PORMAKE's nets and v1 blocks, and one folder of
+  v2 blocks. `V2Database` reads the renamed v2 files **under upstream's
+  names** through `aliases.json`, so the pools, their order and the
+  names written are upstream's (`dia+M2+E40`), while a block read
+  through it is named for its file (`P2E40`). Nothing in `metal` mode
+  can reach PORMAKE's `E40`.
+- `topology_status/valid_topologies.txt` is shipped. Upstream reads the
+  file if it is there and does not publish one, so its first name waits
+  for all 2404 nets to be loaded. `scripts/pormake2_topologies.py`
+  writes it by asking the same question. It is read only for the
+  bundled nets; upstream would use it for a folder of your own too.
+- `recorded_edge_orbits` and `topology_status/edge_orbits.json`, from
+  the same script: `count_edge_angle_orbits` of each net. Four nets in
+  five (1892 of the 2364 that load) are over the default limit, and each
+  was loaded to find out.
+
+`mof_names.py`: the imports, as above; `say=` in place of `print`;
+`check=`, called at every try, so that Stop is heard; a net over the
+limit is passed over before it is loaded, after the same draw. The
+error that names command-line flags names the settings instead.
+`main()` is removed: the command is `xtal run mof.random`.
+
+`mof_generation.py`: **what makes a framework is handed in** (`build=`),
+where upstream calls its `Builder` with one calculator for the whole
+run. Ours is `xtal.mof.build.build`, which states the bonds, holds the
+ends rule and the edge order, and checks the charges. With it went the
+rotation settings, `_make_calculator` and its `--mace-mp`: *By energy*
+is that build's own orientation, ranked by any engine of ours through
+`xtal/ff/as_ase.py`. The status table takes the caller's columns and is
+replaced in one step rather than rewritten in place. `say=`, `check=`
+and `on_row=` as above, so there is no `generation.log`; skipping a
+name whose CIF exists, and `main()`, are removed.
+
+Of the 472 nets within the default limit, four are drawn and cannot be
+built: `bcu-b`, `cds-b` and `eta-c` give edge midpoints, from which our
+catalogue cannot tell the slots, and `pry` is not in it. They are left
+in, so that a seed draws what upstream's would, and are rows that say
+why. On the other 468 the sampler's numbering of node and edge types is
+the catalogue's.
+
+### `node_selection.py`: a tie that rounding does not settle
+
+A rigid node is drawn from those within `1e-8` A of the best fit. A
+perfect fit comes out at 0 to 4e-8 A, so which of several perfect nodes
+were in the draw, and in what order, was rounding: on `tbo` N495 is
+left out at 2.4e-8, and on `srs` it is in. The tie is `RMSD_TIE`,
+1e-4 A, the precision the files are written at, and what ties is sorted
+by name. On a triangle it adds the few nodes at 2e-6. `metal` mode fits
+nothing and is untouched.
+
 ## The v2 blocks and the screening data
 
 `database/` holds PORMAKE2's `bbs/v2` and `data/`, copied **byte for
@@ -194,7 +258,8 @@ catalogue does not import the builder.
 
 ## What is not vendored
 
-- `random_mof_generation/` (random sampling of nets and blocks).
+- `random_mof_generation/README.md`, and the two command lines of that
+  folder (above).
 - `database/topologies` (above) and `bbs/v1` (PORMAKE's 867, which we
   ship already).
 - `examples/`, `tests/`, `source_data/` and the notebooks, and every
@@ -252,6 +317,8 @@ site for site, and this file and the licence.
 re-fit on tbo, `as_published` against the pristine numbers, and the
 charge check against `OxidationChecker.check` on `M2`.
 `tests/test_mof_rotation.py`: the symmetric search.
+`tests/test_mof_random.py`: the sampler's names, its screens, the two
+tables of nets, and the runs built from them.
 `tests/test_mof_pormake2_library.py`: the blocks, their names, their
 roles and ends, and the joint rule they meet.
 `tests/test_packaging.py` collects both into a bundle.
@@ -261,5 +328,6 @@ roles and ends, and the joint rule they meet.
 Clone the new commit. Copy the same files into a commit of their own,
 byte for byte, then re-apply the changes above and re-run the
 comparison table with both trees. Then run
-`scripts/pormake2_blocks.py CHECKOUT` for the blocks. If a new upstream module imports
+`scripts/pormake2_blocks.py CHECKOUT` for the blocks, and
+`scripts/pormake2_topologies.py` if a net or the reader changed. If a new upstream module imports
 jax or pymatgen, the import test fails first.

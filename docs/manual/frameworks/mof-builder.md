@@ -345,6 +345,76 @@ A second build with the same name gets `-2`.  Filing is the core's
 rule, not the window's, so `xtal run mof.build --workspace DIR` files a
 build exactly as the window does.
 
+(mof-random)=
+## Many frameworks at random
+
+```{index} single: MOF builder; random frameworks
+```
+```{index} single: command line; mof.random
+```
+
+`xtal run mof.random` draws frameworks at random and builds each one:
+a net, a node that fits each of its node slots and a linker for each
+kind of edge.  It is an entry of the command line only, and it opens
+nothing.  Give it a workspace to write in:
+
+```console
+$ xtal run mof.random -p count=5 -p seed=1 --workspace ws
+[...]
+built 5 of 5 framework(s)
+
+Random frameworks
+
+Frameworks drawn with seed 1
+Framework                  Atoms  Cell (A, deg)                       Closest (A)  Verdict        Warnings
+dia-M42-P2E94                200  15.20 15.20 15.16 / 90.0 90.0 90.1         1.66  dia, as asked
+pbz-M9-P2E120                276  31.73 31.73 31.73                          1.78  pbz, as asked
+snw-M56-P2E153               200  9.27 9.27 33.50                            1.67  snw, as asked
+hxg-M44-P2E216               268  14.88 14.88 14.88                          0.86  hxg, as asked  9 pair(s) of atoms overlap, the closest 0.86 A apart
+bbf-M22-M38-P2E107-P2E152    246  41.38 21.77 10.07                          0.85  bbf, as asked  1 pair(s) of atoms overlap, the closest 0.85 A apart
+[...]
+run folder: ws/MOF_builder/mof-random-001
+```
+
+`mode=metal`, the default, draws PORMAKE2's single metals and its
+donor-ended linkers {cite}`lee2026pormake2`, and keeps only a metal
+that can carry the charge and the donor atoms the linkers bring it, by
+the same tables as the {ref}`charge warning <mof-single-metals>`.
+`mode=v1` draws PORMAKE's clusters and carbon-ended linkers, which
+state no charge: what is screened is how well the cluster fits its
+slot, and the size.
+
+**The same seed names the same frameworks**, on any machine, and a
+larger `count` names the same ones first.  A framework that cannot be
+built is a row of the table with its reason, and is not replaced by
+another name, so `count` is how many are named and not how many are
+built.
+
+The run folder holds:
+
+```text
+mof_names.txt                 the names, as PORMAKE2 spells them
+mof_names.txt.metadata.json   the settings they were drawn with
+dia-M42-P2E94.cif             one CIF a framework, with its bonds
+generation_status.csv         one line a framework
+metadata/                     one record a framework, or its error
+report.json                   the table, to open again
+```
+
+In the names `E40` is PORMAKE2's linker, which is `P2E40` here: the
+CIFs and the table use the names of the block list.  Each CIF and its
+line are written as the framework finishes, so a run that is stopped
+keeps what it made.
+
+Two settings bound the size: `max_atoms` (300) is the largest cell to
+name, and `max_angle_orbits` (2) passes over a net with more kinds of
+edge than that.  A run whose frameworks could come to more than the
+limit for random frameworks allows (300,000) is refused before a name
+is drawn.  Nothing is relaxed, and a random framework
+is often crowded: of twenty drawn in each mode, seven of the metal ones
+had atoms overlapping and none of the cluster ones did.  Read the
+closest contact before you use one.
+
 ## Worked example: MOF-5 on pcu
 
 ```{index} single: MOF-5; building

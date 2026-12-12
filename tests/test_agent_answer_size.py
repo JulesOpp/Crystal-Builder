@@ -22,10 +22,12 @@ def test_mof5_inspection_json_is_under_five_kilobytes():
     assert len(found.to_json()) < 5000
 
 
-def test_capabilities_json_is_under_six_kilobytes():
+def test_capabilities_json_is_about_six_kilobytes():
     """Measured on a checkout where most extras are missing, which is
-    the large case: every unavailable row carries a reason."""
-    assert len(capabilities().to_json()) < 6000
+    the large case: every unavailable row carries a reason.  A new
+    action is some 80 bytes, and it was 5980 of 6000 before
+    ``mof.random``; what this catches is a row that grows."""
+    assert len(capabilities().to_json()) < 6200
 
 
 def test_a_compact_reason_carries_no_command_and_verbose_does(
