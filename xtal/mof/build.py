@@ -1183,13 +1183,28 @@ def state_bonds(structure, framework) -> int:
     cell = p1.expand(structure)
     atom_of = _cell_atoms(structure, framework, cell)
     matrix = np.asarray(structure.lattice.matrix, dtype=float)
+    # Which copy of the partner a bond reaches is the one at the
+    # length the block itself gives the bond -- never simply the
+    # nearest copy.  A paddlewheel's Zn-Zn is 2.9 A across a sheet
+    # stacked 3.4 A apart, so the nearest copy of the other Zn is the
+    # next sheet's, 0.53 A away: stored as the bond, the collision
+    # read as chemistry and no overlap was reported.  Length, because
+    # a block's own atoms are whole and a length is the same in any
+    # frame; the framework's positions may be wrapped.
+    lengths = _intra_block_lengths(framework.info["located_bbs"])
+    shifts = np.array([(x, y, z) for x in (-1, 0, 1) for y in (-1, 0, 1)
+                       for z in (-1, 0, 1)], dtype=float)
     found: dict[tuple, CellBond] = {}
     for i, j in _intra_block_bonds(framework.info["located_bbs"]):
         a, b = atom_of.get(i), atom_of.get(j)
         if a is None or b is None:                  # pragma: no cover
             continue
-        image = tuple(int(v) for v in np.round(cell.frac[a]
-                                               - cell.frac[b]))
+        nearest = np.round(cell.frac[a] - cell.frac[b])
+        reach = (cell.frac[b] + nearest + shifts - cell.frac[a]) @ matrix
+        miss = np.abs(np.linalg.norm(reach, axis=1)
+                      - lengths.get((i, j), 0.0))
+        image = tuple(int(v) for v in nearest + shifts[int(np.argmin(
+            miss))])
         separation = cell.frac[b] + np.asarray(image) - cell.frac[a]
         a, b, image = CellBond(a, b, image, 0.0).key()
         found[(a, b, image)] = CellBond(
@@ -1313,6 +1328,24 @@ def _presents_face(block) -> bool:
 
     return presents_face(block.connection_point_indices, block.bonds,
                          block.atoms.get_positions())
+
+
+def _intra_block_lengths(blocks) -> dict[tuple[int, int], float]:
+    """Each bond of :func:`_intra_block_bonds` with its length in the
+    block as placed, keyed the same way."""
+    starts, kept = _framework_indices(blocks)
+    out: dict[tuple[int, int], float] = {}
+    for slot, block in enumerate(blocks):
+        if block is None:
+            continue
+        positions = np.asarray(block.atoms.positions, dtype=float)
+        for u, v in np.asarray(block.bonds, dtype=int).reshape(-1, 2):
+            a = kept.get(starts[slot] + int(u))
+            b = kept.get(starts[slot] + int(v))
+            if a is not None and b is not None:
+                out[(min(a, b), max(a, b))] = float(
+                    np.linalg.norm(positions[u] - positions[v]))
+    return out
 
 
 def _intra_block_bonds(blocks) -> set[tuple[int, int]]:

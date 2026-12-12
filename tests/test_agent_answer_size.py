@@ -28,6 +28,22 @@ def test_capabilities_json_is_under_six_kilobytes():
     assert len(capabilities().to_json()) < 6000
 
 
+def test_a_compact_row_that_can_run_gives_no_reason():
+    """An empty ``reason`` on every row that can run was 340 bytes,
+    and it was what took the answer past six kilobytes on CI.  A row
+    that cannot run still says why; verbose still has every key."""
+    compact = capabilities()
+    verbose = capabilities(verbose=True)
+
+    rows = compact["engines"] + compact["actions"]
+    assert any(r["available"] for r in rows)
+    for row in rows:
+        assert ("reason" in row) == (not row["available"])
+        if not row["available"]:
+            assert row["reason"]
+    assert all("reason" in r for r in verbose["engines"])
+
+
 def test_a_compact_reason_carries_no_command_and_verbose_does(
         monkeypatch):
     """The install command is the same for every action of a missing

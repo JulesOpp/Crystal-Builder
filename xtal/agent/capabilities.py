@@ -114,8 +114,8 @@ def capabilities(verbose: bool = False) -> Capabilities:
                    if getattr(available, "reason", "") else module_ok)
             name = f"{module.name}.{action.name}"
             compact.append({"name": name, "label": action.label,
-                            "available": bool(available),
-                            "reason": why.what})
+                            **_state(why if not available
+                                     else Availability(True), False)})
             actions.append({
                 "action": name, "label": action.label,
                 "needs_structure": action.needs_structure,
@@ -134,6 +134,12 @@ def capabilities(verbose: bool = False) -> Capabilities:
 
 
 def _state(available: Availability, verbose: bool) -> dict:
+    """``available``, and the ``reason`` only where there is one to
+    give -- or always, verbose.  An empty reason on every row that can
+    run was 340 bytes of the compact answer, and what pushed it over
+    its budget on CI when From a synthesis added two rows."""
+    if available and not verbose:
+        return {"available": True}
     return {"available": bool(available),
             "reason": available.reason if verbose else available.what}
 
