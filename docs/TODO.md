@@ -454,18 +454,15 @@ shipped the v2 library, its roles and the ends rule, and Phase 2 the
 single-metal nodes, both kinds (ZIF-8 on `sod`: a = 16.90 A against
 16.99), Phase 3 the charge and donor-limit warning (`BUILD_CHARGE`),
 Phase 4 linkers turned by symmetry and ranked by energy, Phase 5
-the block picker and the agent's guide, and Phase 6 random generation
-from the command line (`xtal run mof.random`). Decided with Julius:
+the block picker and the agent's guide, Phase 6 random generation
+from the command line (`xtal run mof.random`), and Phase 7 the single
+metals a synthesis votes for. Decided with Julius:
 - both PORMAKE2's `M1`-`M88` (the net decides) and shape-held
   templates, shape held by default;
 - the copied block files stay byte for byte, and the metal makes up
   the M-donor distance with PORMAKE2's `_target_distance`;
 - symmetric rotation by energy is an option, not the default;
 - random generation is CLI only.
-
-| Phase | Delivers | Main files | Size |
-|---|---|---|---|
-| **7 — From a synthesis** (after PR #95) | Azolate and pyridyl linkers on single-metal votes | `xtal/mof/candidates.py` | S |
 
 ---
 

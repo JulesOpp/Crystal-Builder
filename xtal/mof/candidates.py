@@ -358,6 +358,10 @@ class Attempt:
     #: The closest overlapping pair, as the builder names it --
     #: ``(0.53, "Zn12 (N153)", "Zn13 (N153)")`` -- or ``None``.
     closest: tuple | None = None
+    #: A charge the linkers leave on a lone metal that PORMAKE2's table
+    #: does not allow it, as a clause, or ``""``: a warning beside the
+    #: result, never a reason not to open it.
+    charge: str = ""
     seconds: float = 0.0
     structure: object = field(default=None, repr=False)
 
@@ -423,6 +427,15 @@ class Trial:
             return ("not tried: one built as asked" if self.wanted == 1
                     else f"not tried: {self.wanted} built as asked")
         return "not tried: out of time"
+
+
+def _charge(checks) -> str:
+    """The builder's charge warning for a row.  A metal left at 0 is
+    not one: neutral linkers leave every metal there, and the table's
+    note on the counter-ions not drawn says it once."""
+    return "; ".join(dict.fromkeys(
+        f"{c.metal} left at {c.asked:+g} where {c.allowed} is allowed"
+        for c in checks if c.asked))
 
 
 def _atom(name: str) -> str:
@@ -495,6 +508,7 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
                 tried.verdict = outcome.verdict()
                 tried.atoms = outcome.n_atoms
                 tried.overlaps = len(outcome.overlaps)
+                tried.charge = _charge(outcome.charges)
                 if outcome.overlaps:
                     tried.closest = tuple(outcome.overlaps[0])
                 if tried.confirmed:

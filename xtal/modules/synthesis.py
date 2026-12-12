@@ -285,6 +285,11 @@ def _as_block(linker) -> str:
     return said
 
 
+def _result(attempt, opened: bool) -> str:
+    said = f"{attempt.status}, opened" if opened else attempt.status
+    return f"{said}; {attempt.charge}" if attempt.charge else said
+
+
 def _tried(tried, chosen=()) -> tuple[Table, ...]:
     opened = {id(a) for a in chosen}
     rows = [Row.of(
@@ -292,7 +297,7 @@ def _tried(tried, chosen=()) -> tuple[Table, ...]:
         ", ".join(f"{k}={n}" for k, n in a.candidate.nodes),
         a.candidate.edge or "none",
         f"{a.candidate.score:.3f}",
-        f"{a.status}, opened" if id(a) in opened else a.status,
+        _result(a, id(a) in opened),
         a.atoms or "--", a.candidate.spelled,
         note=a.verdict)
         for a in tried.attempts]

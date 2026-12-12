@@ -161,18 +161,21 @@ cluster drawn twice). Three steps:
   series is, written as `SYN-<hash>.xyz` into the workspace's
   `blocks/`, where the MOF builder reads the blocks a person draws.
 - **A lone metal as a node.** The catalogue's shape-held single metal
-  (`Zn_T4`, `xtal/mof/metal_nodes.py`) of the coordination shape
-  nearest the slot's own angles, built by PORMAKE2, which sets the M-N
-  length. The linker's file states its ends as a v2 block's does
-  (`# x_roles = azolate,azolate`, with the charge), which is what lets
-  it meet a metal and not a cluster (`xtal/mof/ends.py`). The slot
-  decides the shape, not the element -- Cu is square on `sql` and a
-  tetrahedron on `dia` -- and a slot over 28 degrees (RMS) from every
-  shape is skipped. The metal is the one typed: ZIF-8's precedents
-  vote Zn for ZIF-67's synthesis. Only the linkers are drawn on it, and
-  the report says the counter-ions and other ligands are not. A bent
-  imidazolate on a straight edge leaves Zn-N at 1.89-1.94 A for 2.00
-  and ZIF-8's cell at 16.71 A for 16.99; UFF or better closes that.
+  (`Zn_T4`, `xtal/mof/metal_nodes.py`) of the coordination shape nearest
+  the slot's own angles, built by PORMAKE2, which sets the M-N length.
+  The linker's file states its ends as a v2 block's does (`# x_roles =
+  azolate,azolate`, with the charge), which is what lets it meet a metal
+  and not a cluster (`xtal/mof/ends.py`). The slot decides the shape,
+  not the element -- Cu is square on `sql` and a tetrahedron on `dia` --
+  and a slot over 28 degrees (RMS) from every shape is skipped. The
+  metal is the one typed: ZIF-8's precedents vote Zn for ZIF-67's
+  synthesis. Only the linkers are drawn on it, and the report says the
+  counter-ions and other ligands are not. A metal the linkers' charge
+  cannot fit (Ag left at +2 by two imidazolates) is said in its row, as
+  a warning; one left at 0 by neutral linkers is not, since that note
+  covers it. A bent imidazolate on a straight edge leaves Zn-N at
+  1.89-1.94 A for 2.00 and ZIF-8's cell at 16.71 A for 16.99; UFF or
+  better closes that.
 - **A lone metal voted for a bridging azolate is a cluster.** MOFid
   takes apart what only azolates hold together, so MFU-4l's Zn5Cl4 is
   `Cl[Zn]` and `[Zn]` in the table. For a pyrazolate, tetrazolate or

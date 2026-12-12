@@ -442,6 +442,7 @@ class _Built:
     def __init__(self, request, agrees=True, overlaps=()):
         self.net_agrees = agrees
         self.overlaps = overlaps
+        self.charges = ()
         self.n_atoms = 10
         self.structure = request
 
@@ -690,6 +691,68 @@ def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
     assert min(abs(x - length) for x in lengths) < 0.15
     if node in ("Zn_T4", "Co_T4", "Cu_SP4"):
         assert max(abs(x - length) for x in lengths) < 0.15
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_a_linker_kept_before_blocks_stated_their_donors_is_not_reused(
+        tmp_path):
+    """``SYN-04927bf5`` is what 2-methylimidazole was called when its
+    file said nothing of its ends, and a block that exists is kept: a
+    workspace holding one had every row fail to build."""
+    from xtal.workspace import Workspace
+
+    workspace = Workspace.create(tmp_path / "ws")
+    entry = workspace.add_document("synthesis")
+    kept = typed_linker.write_linker(
+        typed_linker.linker_block("Cc1ncc[nH]1"), tmp_path)
+    old = workspace.blocks / "SYN-04927bf5.xyz"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_text("".join(
+        line for line in kept.read_text().splitlines(True)
+        if not line.startswith("#")))
+    before = old.read_text()
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(
+        params=action.coerce({"metal": "Zn(NO3)2",
+                              "linkers": "2-methylimidazole"}),
+        folder=entry.next_run("synthesis", "build")))
+
+    assert result.structure is not None, result.message
+    assert result.structure.meta["title"].startswith("sod-Zn_T4")
+    assert old.read_text() == before
+
+
+@needs_rdkit
+def test_a_linker_that_is_the_nodes_keeps_the_name_it_had():
+    """Only the files that changed are renamed: a workspace's
+    terephthalate is still the block its rows name."""
+    assert typed_linker.linker_block("BDC").name == "SYN-0276586c"
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+@pytest.mark.parametrize("metal, linker, said", [
+    ("silver nitrate", "2-methylimidazole",
+     "Ag left at +2 where +1 is allowed"),
+    ("zinc nitrate", "2-methylimidazole", ""),
+    ("copper nitrate", "pyrazine", ""),
+])
+def test_a_row_says_when_the_metal_cannot_carry_the_linkers_charge(
+        metal, linker, said):
+    """A warning and not a refusal: the framework still opens.  A
+    neutral linker leaves every metal at 0, which the table's own note
+    on counter-ions covers, and a row each would say nothing."""
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(params=action.coerce({
+        "metal": metal, "linkers": linker, "budget": 30.0})))
+    rows = [r.texts[4] for r in result.report.tables[0].rows]
+    opened = next(r for r in rows if "opened" in r)
+
+    assert result.structure is not None
+    assert opened == "built, opened" + (f"; {said}" if said else "")
 
 
 @needs_rdkit

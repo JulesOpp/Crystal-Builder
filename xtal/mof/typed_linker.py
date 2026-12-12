@@ -230,7 +230,12 @@ def linker_block(text: str) -> LinkerBlock:
         star, topicity = _pointed(molecule, donors)
     else:
         star, topicity = _cut(molecule, donors)
-    digest = hashlib.sha1(smiles.encode("utf-8")).hexdigest()[:8]
+    # What the file states is in its name, because a block that exists
+    # is kept: one written before its ends were stated would go on
+    # being read as carbon-ended, and refused by every lone metal.
+    role, _ = _STATED.get(kind, ("", 0.0))
+    said = f"{smiles} {role}" if role else smiles
+    digest = hashlib.sha1(said.encode("utf-8")).hexdigest()[:8]
     return LinkerBlock(smiles, star, topicity, f"SYN-{digest}", kind)
 
 
