@@ -57,6 +57,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -72,10 +73,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from xtal.ff.registry import ENGINES
 from xtal.modules.mof import PARAMS
 from xtal.mof import Catalog, decorate, merged
 from xtal.mof.build import BuildRequest
 from xtal.mof.catalog import matches_search
+from xtal.mof.orient import ENERGY
+from xtal.mof.rotation import said
 from xtal.references import (
     MERGED_NETS,
     PACS,
@@ -97,6 +101,7 @@ from xtalapp.dialogs.partition_box import PartitionBox
 from xtalapp.dialogs.supertetrahedra_box import OFFERED as ST_FIRST
 from xtalapp.dialogs.supertetrahedra_box import SupertetrahedraBox
 from xtalapp.docks.columns import Collapsible
+from xtalapp.docks.ff_panel import panel_engine, panel_options
 from xtalapp.widgets.links import SourceLinks
 from xtalapp.widgets.net_search import NetSearch, add_row, net_list
 from xtalapp.widgets.tone import HINT, set_tone
@@ -108,12 +113,17 @@ from xtalapp.widgets.tone import HINT, set_tone
 #: blank.
 NO_LINKER = "(none -- join the nodes directly)"
 
+#: How wide the line naming the engine is: the engine on one line, and
+#: the reason one cannot run on two or three.
+_ENGINE_LINE = 420
+
 #: The orientation rule, read off the module rather than restated.
 #: Its labels and its help are the ones ``xtal run --help`` prints and
 #: the ones the generated form would have shown, which is the whole
 #: point of a :class:`~xtal.params.Param`: a rule added there reaches
 #: this dialog without this file being edited.
 _ORIENTATIONS = next(p for p in PARAMS if p.name == "orientation")
+_ANGLE_STEP = next(p for p in PARAMS if p.name == "angle_step")
 _SPACING = next(p for p in PARAMS if p.name == "spacing")
 _OFFSET = next(p for p in PARAMS if p.name == "offset")
 _INTERPENETRATION = next(p for p in PARAMS
@@ -302,6 +312,22 @@ class MofBuildDialog(QDialog):
         for value, label in _ORIENTATIONS.values_and_labels():
             self.orientation.addItem(label, value)
         self.orientation.setToolTip(_ORIENTATIONS.help)
+        self.angle_step = QDoubleSpinBox(self)
+        self.angle_step.setRange(float(_ANGLE_STEP.minimum),
+                                 float(_ANGLE_STEP.maximum))
+        self.angle_step.setSingleStep(float(_ANGLE_STEP.step))
+        self.angle_step.setDecimals(int(_ANGLE_STEP.decimals))
+        self.angle_step.setSuffix(_ANGLE_STEP.suffix)
+        self.angle_step.setValue(float(_ANGLE_STEP.default))
+        self.angle_step.setToolTip(_ANGLE_STEP.help)
+        self.engine_line = QLabel(self)
+        self.engine_line.setWordWrap(True)
+        self.engine_line.setFixedWidth(_ENGINE_LINE)
+        self.engine_line.setToolTip(
+            "The Force Field panel's engine, with the options set "
+            "there. Choose another in that panel.")
+        self.orientation.currentIndexChanged.connect(
+            self._on_orientation)
 
         # A layer net's two rows, there for every net and enabled for
         # the layers: rows that appear and vanish as the list is
@@ -326,6 +352,8 @@ class MofBuildDialog(QDialog):
         form.setContentsMargins(0, 0, 0, 0)
         form.addRow("Repeat the net", self.repeat)
         form.addRow("Node orientation", self.orientation)
+        form.addRow("Angle step", self.angle_step)
+        form.addRow("Ranked with", self.engine_line)
         form.addRow("Layer spacing (A)", self.spacing)
         form.addRow("Stacking offset", self.offset)
         form.addRow("Interpenetration", self.interpenetration)
@@ -816,6 +844,34 @@ class MofBuildDialog(QDialog):
                          "spacing below")
         self.details.setText("<br>".join(lines))
 
+    def _engine(self) -> tuple[str, dict]:
+        """The Force Field panel's engine and its options: this dialog
+        reads one and never configures one, as a scan does."""
+        name = panel_engine(self.parent())
+        return name, panel_options(self.parent(), name)
+
+    def _on_orientation(self, *_args) -> None:
+        """The two rows only *By energy* reads, greyed for the others
+        and not hidden, as the layer rows are."""
+        by_energy = self.orientation.currentData() == ENERGY
+        self.angle_step.setEnabled(by_energy)
+        self.engine_line.setEnabled(by_energy)
+        name, options = self._engine()
+        entry = ENGINES.get(name)
+        options = entry.coerce(options)
+        ready = entry.availability(**options)
+        text = f"{said(name, options)}, the Force Field panel's engine"
+        if not ready.ok:
+            reason = ready.reason or f"{entry.label} is not available"
+            text = (f"{reason}.  The clearance between linkers will "
+                    f"rank them instead")
+        self.engine_line.setText(text)
+        # A form row is as high as the label's hint, which is worked
+        # out at a width of its own choosing: a reason two lines long
+        # was drawn in one line's height, cut top and bottom.
+        self.engine_line.setMinimumHeight(
+            self.engine_line.heightForWidth(_ENGINE_LINE))
+
     # -- values --------------------------------------------------------
 
     def _restore(self, given: dict) -> None:
@@ -841,6 +897,9 @@ class MofBuildDialog(QDialog):
         if at < 0:
             at = self.orientation.findData(_ORIENTATIONS.default)
         self.orientation.setCurrentIndex(max(at, 0))
+        self.angle_step.setValue(float(given.get("angle_step")
+                                       or _ANGLE_STEP.default))
+        self._on_orientation()
         # Folded away unless last time's answer was not the default:
         # a 2x2x2 repeat hidden under a closed arrow builds eight
         # times the cell nobody remembers asking for.  The default by
@@ -899,12 +958,15 @@ class MofBuildDialog(QDialog):
         if self.MODE == "sets":
             name = (self.linker_sets.embedded(name, self._node_blocks())
                     or name)
-        return self.action.coerce({
+        engine, options = self._engine()
+        values = self.action.coerce({
             "topology": name,
             "nodes": ",".join(nodes),
             "edges": ",".join(edges),
             "repeat": self.repeat.text().strip() or "1x1x1",
             "orientation": self.orientation.currentData(),
+            "angle_step": self.angle_step.value(),
+            "engine": engine,
             "interpenetration": self.interpenetration.value(),
             "partition": (self.partition.value()
                           if self.MODE == "pacs" else ""),
@@ -920,6 +982,11 @@ class MofBuildDialog(QDialog):
             # from.  It never overwrites a folder the user typed.
             "bb_dir": self.bb_dir.text() or (self._scratch or ""),
         })
+        if values["orientation"] == ENERGY:
+            # Beside the declared ones: which options there are is the
+            # engine's to say, as in a scan.
+            values["engine_options"] = options
+        return values
 
     def _stacking(self, edit: QLineEdit) -> str:
         if self._topology is None or not self._topology.is_layer:

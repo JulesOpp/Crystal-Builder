@@ -385,7 +385,68 @@ tables, with `checker.py` itself unchanged. Measured:
   - `test_a_block_with_no_charge_leaves_the_check_silent`
 - **Size:** S.
 
-## Phase 4 — symmetric rotation by energy (`xtal/ff/as_ase.py`, `build.py`, `orient.py`)
+## Phase 4 — symmetric rotation by energy — SHIPPED 2026-12-11
+
+`xtal/mof/rotation.py` (the search, a subclass of PORMAKE2's `Builder`;
+the vendored code is unchanged) and `xtal/ff/as_ase.py` (the adapter).
+
+**`spacegroup_orbit` as released is not symmetric.** Three causes, each
+handled in the subclass:
+
+1. An angle is added to the turn the fit left, and Kabsch onto two
+   opposite directions leaves that undetermined. ZIF-8's twelve
+   candidates at 30 deg were all P1, with contacts of 0.27-0.87 A.
+   Angles are now measured from the net's own frame at each edge.
+2. Angles are mapped with the net's operations even where the placed
+   nodes lack them. On MOF-5 2x2x2 the clusters alternate, so half the
+   linkers came out wrong at every angle (best 6696.5 kcal/mol). Only
+   the 192 of 384 operations the nodes keep are used: Fm-3m at 6133.6.
+3. The first operation joining two edges is taken, though others may
+   disagree about the angle. ZIF-8 with all 96 gives P-1; each half of
+   the group in which no operation turns a linker in place (two of
+   them) is searched instead, and gives I-43m.
+
+`group_mode="cgd"` leaves 32 of 48 edges of a 2x1x1 `sod` unmapped;
+`"symmetry"` maps every one, in orbits of 16 and 32, and is used.
+Shape-held templates and the Phase 2 reach need nothing special.
+
+| Net and blocks | Edge orbits | Atoms | Build + UFF a candidate (s) |
+|---|---|---|---|
+| sod, `Zn_T4`, `P2E27` | 24 | 204 | 0.15 + 0.07 |
+| pcu, N16, E14, 1x1x1 | 3 | 53 | 0.02 (UFF) |
+| pcu, N16, E14, 2x2x2 | 24 | 424 | 0.05 + 0.10 |
+| dia / fcu | 16 / 24 | | |
+
+Against `consistent`, UFF at the geometry built, kcal/mol a cell:
+
+| Build | `consistent` | By energy | Candidates, time |
+|---|---|---|---|
+| sod `Zn_T4` `P2E27` (ZIF-8) | 1.63 A, 1497.2, P1 | 2.15 A, 860.9, I-43m | 48, 3.4 s |
+| sod `M2` `P2E27` | 1.50 A, 1684.7, P1 | 2.15 A, 919.4, I-43m | 48, 3.7 s |
+| sod 2x1x1, 30 deg | 1.52 A, 4096.7 | 2.15 A, 1728.9, I-43m | 288, 38.4 s |
+| tbo N10+N12 E14 | 1.89 A, 22549.0, Fm-3m | 1.98 A, 21661.6, F432 | 24, 10.5 s |
+| pcu N16 E14 2x2x2 | 2.33 A, 6133.6, Fm-3m | the same | 12, 1.6 s |
+| pcu N16 E14 | 2.33 A, 837.2 | 2.33 A, 837.3 | 12, 0.3 s |
+| fcu N419 E14 | 1.77 A, 19063.2 | 1.77 A, 19030.5, not symmetric | 12, 2.2 s |
+| hcb N10 E14, stacked at 3.4 A | 1.90 A, 470.9, P6/mmm | 2.25 A, 452.3, C2/m, not symmetric | 12, 0.4 s |
+| dia `Zn_T4` `P2E27` | 1.82 A, **754.6** | 2.00 A, 795.0, not symmetric | |
+| dia `Zn_T4` `P2E12` | **1.57 A**, 1079.0 | 1.41 A, 908.0 | |
+
+ORB-v3 through the adapter picks the same ZIF-8 (2.15 A; 16 candidates
+at 45 deg, 34 s with the model's load, 2.3 GB).
+
+What differs from the plan below:
+- **The step is 15 deg, not the paper's 30**, which never reaches the
+  45 a cubic net's linkers sit at: MOF-5 2x2x2 at 30 is R-3, 70 kcal/mol
+  higher.
+- **It is not always lower.** On dia no operation settles the linkers,
+  and `consistent` wins by 40 kcal/mol. The report has a *Symmetric: no*
+  row, and nothing falls back on its own.
+- A candidate with unbonded atoms under 1.0 A is given no energy.
+- The choice is in the form, `xtal run` and the agent's build already;
+  Phase 5 keeps the block picker.
+
+### As planned
 
 - `as_ase.calculator(engine, bonds)`: an ASE `Calculator` over one of
   ours. For an `ASECalculator` it returns the wrapped ASE calc. For UFF
@@ -416,7 +477,8 @@ tables, with `checker.py` itself unchanged. Measured:
   count); an *Ends* column and filter; search on aliases and roles
   ("azolate"). A block whose ends cannot meet its neighbour's is greyed,
   with the reason in its tooltip.
-- `Session.build_mof` takes the new names and `orientation="energy"`.
+- `Session.build_mof` takes the new names (`orientation="energy"` since
+  Phase 4).
   The skill's MOF page and `mcp.md` gain them and `BUILD_CHARGE`.
 - **Tests** (`tests/test_mof_ui.py`, `tests/test_agent_skill.py`):
   - `test_a_four_connected_slot_offers_zinc_tetrahedral_and_m2`

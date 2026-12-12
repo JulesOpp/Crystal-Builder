@@ -134,13 +134,18 @@ Consistent across every joint
   where that is measurably better than what the fit chose.  It is what
   builds MOF-5 with its clusters alternating.
 
+By energy (symmetric)
+: The nodes as above, and the linkers turned together by the net's
+  symmetry and ranked by the energy of each arrangement.  For linkers
+  that crowd one another, such as ZIF-8's.  Slower than the other two.
+
 As found by the fit
 : Whatever the fit reached first, exactly as PORMAKE builds it.  Choose
   it to reproduce an upstream PORMAKE build.
 
 {doc}`orientation` explains the rule; the short version is that it
-never makes a block fit worse and never moves the cell.  Independent
-of that choice, every two-connected block is turned about its own axis
+never makes a block fit worse and never moves the cell.  Under
+the first and the last, every two-connected block is turned about its own axis
 after the build until its ends face the blocks they meet, because the
 fit leaves that angle undetermined rather than deciding it.
 

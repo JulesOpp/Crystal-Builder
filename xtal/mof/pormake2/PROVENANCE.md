@@ -226,6 +226,18 @@ catalogue does not import the builder.
   `P2N` node states a charge). Its numbers are averages over a kind of
   node: on dia with a pyridyl-carboxylate it reads six donors, where
   the eight zincs built have four to seven.
+- `builder.py`'s `spacegroup_orbit` and `symmetry.py`, measured on
+  2026-12-11 and **unchanged**. The search runs through a subclass of
+  `Builder` in `xtal/mof/rotation.py`, because as released it does not
+  give a symmetric framework, for three reasons the subclass handles.
+  It adds each angle to the turn the Kabsch fit left, which is
+  undetermined for a linker (ZIF-8's twelve candidates were all P1,
+  0.27-0.87 A at closest). It maps angles with the net's operations
+  even where the placed nodes do not have them (MOF-5 2x2x2, whose
+  clusters alternate). And it takes the first operation joining two
+  edges where several disagree about the angle (ZIF-8 again). Its
+  `group_mode="cgd"` also leaves 32 of 48 edges of a 2x1x1 `sod`
+  unmapped, so `"symmetry"` is what is asked for.
 - **Nothing is reformatted.** The tree is excluded from `ruff` in
   `pyproject.toml`, as PORMAKE's is.
 
@@ -239,6 +251,7 @@ site for site, and this file and the licence.
 `tests/test_mof_metal_nodes.py`: ZIF-8 both ways, the reach, the
 re-fit on tbo, `as_published` against the pristine numbers, and the
 charge check against `OxidationChecker.check` on `M2`.
+`tests/test_mof_rotation.py`: the symmetric search.
 `tests/test_mof_pormake2_library.py`: the blocks, their names, their
 roles and ends, and the joint rule they meet.
 `tests/test_packaging.py` collects both into a bundle.

@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import logging
 import sys
+import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -84,6 +85,11 @@ class MofError(ValueError):
     """A build that cannot be set up, said in a sentence."""
 
 
+class SizeRefused(MofError):
+    """Over the hard size limit, before anything was ranked: an
+    agent's ``SIZE_LIMIT`` rather than a failed run."""
+
+
 # ======================================================================
 #  WHAT WAS ASKED FOR
 # ======================================================================
@@ -113,7 +119,9 @@ class BuildRequest:
     #: Which way round the node blocks go: see :mod:`xtal.mof.orient`.
     #: ``"consistent"`` by default, because it is what builds MOF-5
     #: with its clusters alternating; ``"as-found"`` is what the
-    #: locator chose, with each linker drawn as it was written.
+    #: locator chose, with each linker drawn as it was written; and
+    #: ``"energy"`` is the nodes of the first with every linker turned
+    #: to the lowest energy (:mod:`xtal.mof.rotation`).
     #: Spelled out here rather than imported, because
     #: :mod:`xtal.mof.orient` imports this module.
     orientation: str = "consistent"
@@ -137,12 +145,16 @@ class BuildRequest:
     #: empty for none.  The build is then of the partitioned net,
     #: ``pacs``, and this holds the partitioner it was made with.
     partition: str = ""
+    #: How finely the linkers are turned under ``"energy"``, in
+    #: degrees, or ``None`` for :data:`xtal.mof.rotation.DEFAULT_STEP`.
+    angle_step: float | None = None
 
     @classmethod
     def parse(cls, topology: str, nodes: str, edges: str,
               repeat: str = "", orientation: str = "",
               spacing: str = "", offset: str = "",
-              interpenetration="", partition: str = "") -> BuildRequest:
+              interpenetration="", partition: str = "",
+              angle_step="") -> BuildRequest:
         """The strings a parameter form and a command line both hand
         over.
 
@@ -170,7 +182,8 @@ class BuildRequest:
                    str(orientation or "").strip() or "consistent",
                    _spacing(spacing), _offset(offset),
                    _interpenetration(interpenetration),
-                   str(partition or "").strip())
+                   str(partition or "").strip(),
+                   _angle_step(angle_step))
 
     def spelled(self) -> tuple[str, str, str]:
         """Back to the three strings, for a log and for a saved set.
@@ -350,6 +363,21 @@ def _offset(text) -> tuple[float, float] | None:
     return (values[0], values[1])
 
 
+def _angle_step(text) -> float | None:
+    """An angle in degrees, or nothing."""
+    text = str(text or "").strip()
+    if not text:
+        return None
+    try:
+        step = float(text)
+    except ValueError:
+        step = 0.0
+    if not 1.0 <= step <= 180.0:
+        raise MofError(f"an angle step is between 1 and 180 degrees, "
+                       f"not {text!r}")
+    return step
+
+
 def _interpenetration(text) -> int:
     """A count of copies: empty and 1 are the framework alone."""
     from xtal.analysis.interpenetrate import MAX_FOLD
@@ -451,6 +479,10 @@ class BuildOutcome:
     #: do not allow, as :class:`xtal.mof.charge.MetalCheck`.  Empty
     #: for a build they pass, and for one with no single metal.
     charges: tuple = ()
+    #: How the linkers were turned, as :class:`xtal.mof.rotation.
+    #: Choice`, for a build by energy; ``None`` for any other, and for
+    #: one with no linker to turn.
+    rotation: object = None
     #: The asked net's own reading, for a net made from another
     #: (``sod-st``): most have no RCSR name, so what the build is held
     #: to is this, by invariants.  ``None`` for a net of a file.
@@ -644,7 +676,8 @@ def metal_nodes(node_bbs, framework) -> tuple[MetalNode, ...]:
 
 
 def build(request: BuildRequest, directory, catalog: Catalog | None
-          = None, log=None, trace=None) -> BuildOutcome:
+          = None, log=None, trace=None, engine=None,
+          cancel=None) -> BuildOutcome:
     """Build one framework, and hand back the structure and the check.
 
     ``directory`` is where the CIF is written, which is the run folder
@@ -657,6 +690,11 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
     are separate because a shell wants the first on a status bar and
     the second only in the run log: five lines a person is waiting to
     read, against forty a builder emits on the way past.
+
+    ``engine`` (:class:`xtal.mof.rotation.Engine`) is what ranks the
+    candidates of ``orientation="energy"``, UFF when it is not given,
+    and ``cancel`` a :class:`~xtal.modules.job.Cancellation` asked
+    between them.  Any other build reads neither.
     """
     catalog = catalog or Catalog.default()
     directory = Path(directory)
@@ -679,9 +717,15 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
                 for key, block in node_bbs.items()}
 
     cif = directory / f"{_safe(request.title())}.cif"
+    from xtal.mof import orient
+
+    by_energy = request.orientation == orient.ENERGY
+    second = by_energy or needs_pormake2(node_bbs, edge_bbs)
     with _Logging(trace if trace is not None else log) as listening:
         framework = _build(topology, node_bbs, edge_bbs, log,
-                           request.repeat, request.orientation)
+                           request.repeat, request.orientation,
+                           engine=engine, step=request.angle_step,
+                           cancel=cancel)
         if topology.is_layer:
             _stack(framework, request, log)
         # After the build and before anything reads the geometry.  A
@@ -689,23 +733,21 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
         # freedom the fit leaves *undetermined* rather than decides,
         # so settling it is not a rule the user picks between -- it
         # runs whatever `orientation` says, and is empty for every
-        # block whose connection points stand for one atom.
-        from xtal.mof import orient
-
-        orient.align_edges(
-            framework, log,
-            faces=request.orientation == orient.CONSISTENT)
+        # block whose connection points stand for one atom.  By energy
+        # is the exception: those angles *are* the decision.
+        if not by_energy:
+            orient.align_edges(
+                framework, log,
+                faces=request.orientation == orient.CONSISTENT)
         framework.write_cif(str(cif))
         if not cif.is_file():
             raise MofError(
-                f"{_builder_name(node_bbs, edge_bbs)} built the "
+                f"{'PORMAKE2' if second else 'PORMAKE'} built the "
                 f"framework and then could not write it out: "
                 f"{listening.failure or cif.name}")
     _say(log, f"wrote {cif.name}")
 
-    from xtal.io import FORMATS
-
-    structure = FORMATS.read(cif)
+    structure, joints, linked = _read_back(framework, cif)
     structure.meta["title"] = request.title()
     structure.meta["mof"] = " ".join(request.spelled()).strip()
     outcome = BuildOutcome(
@@ -715,12 +757,8 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
         mean_rmsd=float(framework.info.get("mean_rmsd", 0.0) or 0.0),
         objective=float(framework.info.get("relax_obj", 0.0) or 0.0))
     outcome.twist = framework.info.get("joint_twist")
-    outcome.joints, outcome.longest_joint = bond_joints(
-        structure, framework)
-    # Before anything asks for the graph: the first read would
-    # otherwise perceive by distance, and bond whatever overlaps.
-    state_bonds(structure, framework)
-    linked = state_carboxylate_links(structure)
+    outcome.joints, outcome.longest_joint = joints
+    outcome.rotation = framework.info.get("rotation")
     if linked:
         _say(log, f"set {linked} carboxylate-linker C-C bond(s) "
                   f"aromatic")
@@ -780,6 +818,29 @@ def build(request: BuildRequest, directory, catalog: Catalog | None
     return outcome
 
 
+def _read_back(framework, cif):
+    """``(structure, what bond_joints returned, how many carboxylate
+    links were stated)`` for a framework written to ``cif``."""
+    from xtal.io import FORMATS
+
+    structure = FORMATS.read(cif)
+    joints = bond_joints(structure, framework)
+    # Before anything asks for the graph: the first read would
+    # otherwise perceive by distance, and bond whatever overlaps.
+    state_bonds(structure, framework)
+    return structure, joints, state_carboxylate_links(structure)
+
+
+def structure_of(framework):
+    """The structure a framework is, with the bonds it is handed over
+    with, and nothing kept on disk: what an engine is given to rank
+    one by."""
+    with tempfile.TemporaryDirectory(prefix="pormake-") as folder:
+        cif = Path(folder) / "candidate.cif"
+        framework.write_cif(str(cif))
+        return _read_back(framework, cif)[0]
+
+
 def _interpenetrate(outcome: BuildOutcome, n: int, log):
     """Thread ``n`` copies of the built framework through each other.
 
@@ -836,8 +897,33 @@ def _stack(framework, request: BuildRequest, log) -> None:
 
 
 def _build(topology, node_bbs, edge_bbs, log, repeat=(1, 1, 1),
-           orientation="consistent"):
-    """The build, in one pass or in two, with PORMAKE imported at the
+           orientation="consistent", engine=None, step=None,
+           cancel=None):
+    """The build, whichever rule turns its blocks.
+
+    By energy is PORMAKE2's search whatever the blocks are, over nodes
+    placed as ``consistent`` places them: which way round a node goes
+    is decided before any linker's turn is, and an energy between two
+    nodes with their faces crossed is the wrong framework's.
+    """
+    from xtal.mof import orient
+
+    if orientation != orient.ENERGY:
+        return _place(topology, node_bbs, edge_bbs, log, repeat,
+                      orientation)
+    from xtal.mof import rotation
+
+    framework = _place(topology, node_bbs, edge_bbs, log, repeat,
+                       orient.CONSISTENT, second=True)
+    return rotation.by_energy(
+        framework, topology.expanded(*repeat),
+        engine or rotation.Engine(), step or rotation.DEFAULT_STEP,
+        structure_of, log, cancel)
+
+
+def _place(topology, node_bbs, edge_bbs, log, repeat=(1, 1, 1),
+           orientation="consistent", second=None):
+    """The blocks placed, in one pass or in two, with PORMAKE imported at the
     point of use.
 
     **Pass 1 is today's call and returns there**, and that is what
@@ -864,9 +950,12 @@ def _build(topology, node_bbs, edge_bbs, log, repeat=(1, 1, 1),
     orientation rules mean there what they mean here.  A lone metal
     has no face and nothing for one to agree with, so `consistent`
     never turns one; it still turns a cluster that shares the net.
+    ``second`` sends any other build there too, which a rule that only
+    PORMAKE2 has asks for.
     """
-    second = needs_pormake2(node_bbs, edge_bbs)
-    _say(log, f"loading {_builder_name(node_bbs, edge_bbs)}")
+    if second is None:
+        second = needs_pormake2(node_bbs, edge_bbs)
+    _say(log, f"loading {'PORMAKE2' if second else 'PORMAKE'}")
     pormake = import_pormake2() if second else import_pormake()
     # By path rather than through ``pormake.Database``, which is a
     # name-to-file lookup over one topology folder and one block
@@ -1038,11 +1127,6 @@ def needs_pormake2(node_bbs, edge_bbs) -> bool:
     ``PROVENANCE.md``)."""
     return any(block.ends != "carbon"
                for block in (*node_bbs.values(), *edge_bbs.values()))
-
-
-def _builder_name(node_bbs, edge_bbs) -> str:
-    return ("PORMAKE2" if needs_pormake2(node_bbs, edge_bbs)
-            else "PORMAKE")
 
 
 class _Builder2:

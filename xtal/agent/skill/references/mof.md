@@ -22,7 +22,9 @@ print(s.inspect())
 | `nodes` | `N16` for a net with one kind of node, `0=N19,1=N59` for several |
 | `edges` | `E14`, or `0-0=E32,0-1=E14`; empty joins nodes directly |
 | `repeat` | tile the net first: `2x2x2`, or `2` |
-| `orientation` | `consistent` (default) or `as-found` (PORMAKE's own) |
+| `orientation` | `consistent` (default), `energy` (linkers turned by symmetry and ranked by energy) or `as-found` (PORMAKE's own) |
+| `angle_step` | `energy` only: degrees between candidates (default 15) |
+| `engine` | `energy` only: what ranks them (default `uff`); `engine_options` is its settings |
 | `spacing`, `offset` | layer nets only: sheet spacing in Å (default 3.4) and stacking offset |
 | `interpenetration` | copies threaded through each other, where the most room is |
 | `partition` | `acs` with a trimer node only: a pyridyl partitioner on every channel (`tpt`, `tpb`, `tripp`, `tppb`, `tppm`, `tpa`, `tpvb`, `tpeb`, `tppa`, `tppt`, one drawn into `blocks/partitioners`, or `auto`) |
@@ -191,6 +193,16 @@ detect Fm-3m), coordination of the metal.
   so the faces across every edge agree (`orientation="consistent"`).
   That is what makes MOF-5's clusters alternate. `as-found` is PORMAKE
   byte for byte; use it only to compare with PORMAKE.
+- **Try `orientation="energy"` when linkers crowd one another**, as
+  ZIF-8's do (`sod`, `Zn_T4`, `P2E27`: closest contact 1.63 Å by
+  `consistent`, 2.15 Å by `energy`). Linkers the net's symmetry relates
+  turn together, every `angle_step` degrees, and the lowest energy of
+  the unrelaxed cell is kept. It is slower, and it is not always
+  better: where the report says *Symmetric: no* (`Zn_T4` + `P2E27` on
+  `dia`), build `consistent` too and compare. *Linkers ranked by* names
+  the engine; "the clearance between linkers" there means no engine
+  could rank them, and the row says why. Too many candidates is
+  refused as `SIZE_LIMIT`: raise `angle_step`, or repeat the net less.
 - **A build is filed as one entry with one CIF.** `s.path` is that CIF;
   `s.save()` writes the project beside it.
 - **Relax a build before quoting its geometry.** PORMAKE places rigid

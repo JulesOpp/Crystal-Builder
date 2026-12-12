@@ -995,12 +995,56 @@ def test_a_repeat_asked_for_last_time_is_not_hidden(qtbot, window):
 @needs_database
 def test_the_orientation_form_offers_consistent_first(dialog):
     """``consistent`` is the default, and a form offers the default
-    first; ``as-found`` stays, one down, for PORMAKE's own choice."""
+    first; ``as-found`` stays, last, for PORMAKE's own choice."""
     offered = [dialog.orientation.itemData(i)
                for i in range(dialog.orientation.count())]
 
-    assert offered == ["consistent", "as-found"]
+    assert offered == ["consistent", "energy", "as-found"]
     assert dialog.orientation.currentData() == "consistent"
+
+
+@needs_database
+def test_by_energy_reads_the_engine_the_panel_has(dialog, window):
+    """The dialog reads an engine and never configures one, as a scan
+    does.  With a copy of its own the build would rank with settings
+    nobody can see."""
+    dock = window.ff_dock
+    assert not dialog.angle_step.isEnabled()
+    assert "engine_options" not in dialog.values()
+
+    dialog.orientation.setCurrentIndex(
+        dialog.orientation.findData("energy"))
+
+    assert dialog.angle_step.isEnabled()
+    assert dialog.engine_line.isEnabled()
+    assert "Force Field panel" in dialog.engine_line.text()
+    dialog.angle_step.setValue(30.0)
+    values = dialog.values()
+    assert values["orientation"] == "energy"
+    assert values["angle_step"] == 30.0
+    assert values["engine"] == dock.engine_name()
+    assert values["engine_options"] == dock.options_for(
+        dock.engine_name())
+
+
+@needs_database
+def test_an_engine_that_cannot_run_says_what_will_rank_instead(
+        dialog, monkeypatch):
+    """Before the build rather than after it, as in the scan dialog."""
+    from xtal.ff.registry import Engine
+    from xtal.params import Availability
+
+    monkeypatch.setattr(Engine, "availability",
+                        lambda self, **_o: Availability(
+                            False, "the engine is not installed"))
+    dialog.orientation.setCurrentIndex(
+        dialog.orientation.findData("energy"))
+
+    assert "the engine is not installed" in dialog.engine_line.text()
+    assert "clearance" in dialog.engine_line.text()
+    line = dialog.engine_line
+    assert line.minimumHeight() >= line.heightForWidth(line.width()), \
+        "the reason is cut off"
 
 
 @needs_database

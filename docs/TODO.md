@@ -452,8 +452,8 @@ turns elsewhere and drops 0.2.3's mirrored re-fit (tbo goes
 non-cubic), so every existing build stays on PORMAKE. Phase 1
 shipped the v2 library, its roles and the ends rule, and Phase 2 the
 single-metal nodes, both kinds (ZIF-8 on `sod`: a = 16.90 A against
-16.99), and Phase 3 the charge and donor-limit warning
-(`BUILD_CHARGE`). Decided with Julius:
+16.99), Phase 3 the charge and donor-limit warning (`BUILD_CHARGE`),
+and Phase 4 linkers turned by symmetry and ranked by energy. Decided with Julius:
 - both PORMAKE2's `M1`-`M88` (the net decides) and shape-held
   templates, shape held by default;
 - the copied block files stay byte for byte, and the metal makes up
@@ -463,8 +463,7 @@ single-metal nodes, both kinds (ZIF-8 on `sod`: a = 16.90 A against
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **4 — By energy (symmetric)** | `spacegroup_orbit` ranked by the Force Field panel's engine | `xtal/ff/as_ase.py`, `xtal/mof/orient.py` | M |
-| **5 — Window and agent** | Single metal group, Ends column, `orientation="energy"` | `xtalapp/`, `xtal/agent/` | M |
+| **5 — Window and agent** | Single metal group, Ends column | `xtalapp/`, `xtal/agent/` | M |
 | **6 — Random generation** | `xtal run mof.random` | `xtal/modules/mof_random.py` | S-M |
 | **7 — From a synthesis** (after PR #95) | Azolate and pyridyl linkers on single-metal votes | `xtal/mof/candidates.py` | S |
 

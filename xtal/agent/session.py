@@ -230,9 +230,11 @@ class Session:
         module_record.close_run(folder, result)
         if not result.ok or result.structure is None:
             message = result.message or "nothing was built"
-            raise BuildFailed(VerbResult(
-                action, False, message,
-                diagnostics=[Diagnostic("MODULE_FAILED", message)]))
+            notes = _result_warnings(result)
+            if not any(n.code == "SIZE_LIMIT" for n in notes):
+                notes.insert(0, Diagnostic("MODULE_FAILED", message))
+            raise BuildFailed(VerbResult(action, False, message,
+                                         diagnostics=notes))
         filed = ws.adopt_build(
             result.structure, run=folder.path if folder else None,
             artifacts=getattr(result, "artifacts", ()))
