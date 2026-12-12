@@ -527,9 +527,13 @@ class BuildOutcome:
         return max(int(getattr(self.identified, "copies", 1) or 1), 1)
 
     def verdict(self) -> str:
-        """One line: what was measured, and nothing that was not.
+        """One line: what was measured, and nothing that was not."""
+        return self.net_verdict() + self._measured()
 
-        The net half is a measurement and not a repetition of the
+    def net_verdict(self) -> str:
+        """Whether what came out is the net that was asked for.
+
+        It is a measurement and not a repetition of the
         request: it is read back off the bonds in the structure by
         :func:`check_net`.  What it must never become is a claim about
         the *shape* of the cell.  A topology is a combinatorial object
@@ -557,7 +561,7 @@ class BuildOutcome:
         else:
             head = (f"asked for {self.asked} and built {self.net_name} "
                     f"-- these are different nets")
-        return head + self._measured()
+        return head
 
     def _measured(self) -> str:
         """The numbers, when there are any, as a trailing clause."""

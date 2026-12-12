@@ -2489,6 +2489,71 @@
        "help": "How many cells, '1x1x2' for two along the rods."
       }
      ]
+    },
+    {
+     "name": "random",
+     "label": "Random frameworks",
+     "tip": "Draw nets, nodes and linkers at random and build each one into a folder -- from the command line only",
+     "dialog": "",
+     "shell": "",
+     "params": [
+      {
+       "name": "count",
+       "label": "How many",
+       "accepts": "int, 1 to 10000",
+       "default": "5",
+       "help": "How many frameworks to name.  Each name is built once; one that cannot be built is a row in the table with its reason, and is not replaced by another."
+      },
+      {
+       "name": "seed",
+       "label": "Seed",
+       "accepts": "int, 0 to 2147483647",
+       "default": "1",
+       "help": "The same seed names the same frameworks, on any machine, and a larger count names the same ones first."
+      },
+      {
+       "name": "mode",
+       "label": "Draw from",
+       "accepts": "one of Single metals and donor linkers (PORMAKE2), Clusters and carbon linkers (PORMAKE)",
+       "default": "metal",
+       "help": "'metal' puts PORMAKE2's single metals (M1-M88) on the nodes and its linkers on the edges, and keeps only a metal that can carry the charge and the donors they bring.  'v1' uses PORMAKE's own clusters and linkers, which state no charge, so nothing is screened but the fit and the size."
+      },
+      {
+       "name": "max_atoms",
+       "label": "Atoms at most",
+       "accepts": "int, 10 to 20000",
+       "default": "300",
+       "help": "The largest framework to name, in atoms per cell."
+      },
+      {
+       "name": "max_angle_orbits",
+       "label": "Kinds of linker at most",
+       "accepts": "int, 0 to 100",
+       "default": "2",
+       "help": "Skip a net with more kinds of edge than this, which is also how many linkers turn independently.  0 is no limit."
+      },
+      {
+       "name": "orientation",
+       "label": "Node orientation",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
+       "default": "consistent",
+       "help": "As the MOF builder's.  'By energy' is how the PORMAKE2 paper turns its linkers, and is slower."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from."
+      }
+     ]
     }
    ]
   },

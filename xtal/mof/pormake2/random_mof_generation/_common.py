@@ -14,35 +14,40 @@ coordination table.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 import warnings
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-import pormake2 as pm
-from pormake2.checker import OxidationChecker
+from ... import pormake2 as pm
+from ..checker import OxidationChecker
 
 # Database paths
 PKG_ROOT = Path(__file__).resolve().parent.parent      # pormake2/
 DB_ROOT = PKG_ROOT / "database"
-DB_TOPO = DB_ROOT / "topologies"
-DB_BBS = DB_ROOT / "bbs"
-V2 = DB_BBS / "v2"
-V1 = DB_BBS / "v1"
+# The nets and the v1 blocks are PORMAKE's, vendored once beside this tree.
+PORMAKE_ROOT = PKG_ROOT.parent / "pormake" / "database"
+DB_TOPO = PORMAKE_ROOT / "topologies"
+V2 = DB_ROOT / "bbs"
+V1 = PORMAKE_ROOT / "bbs"
 
-NODE_METAL_DIR = V2 / "Node_metal"
-NODE_NONMETAL_DIR = V2 / "Node_nonmetal"
-EDGE_METAL_DIR = V2 / "Edge_metal"
+# One folder here, its blocks renamed: see ``V2Database``.
+NODE_METAL_DIR = V2
+NODE_NONMETAL_DIR = V2
+EDGE_METAL_DIR = V2
+ALIASES_JSON = DB_ROOT / "aliases.json"
 DATA_ROOT = DB_ROOT / "data"
 METAL_COORDINATION_CSV = DATA_ROOT / "metal_donor_coordination_limits.csv"
 OXIDATION_STATES_JSON = DATA_ROOT / "oxidation_states" / "allowed_oxidation_states.json"
 
-NODE_CLUSTER_DIR = V1 / "Node_cluster"
-EDGE_CLUSTER_DIR = V1 / "Edge_cluster"
+NODE_CLUSTER_DIR = V1
+EDGE_CLUSTER_DIR = V1
 
 OUT_ROOT = Path(__file__).resolve().parent
 TOPOLOGY_STATUS_DIR = OUT_ROOT / "topology_status"
 VALID_TOPOLOGIES_FILE = TOPOLOGY_STATUS_DIR / "valid_topologies.txt"
+EDGE_ORBITS_FILE = TOPOLOGY_STATUS_DIR / "edge_orbits.json"
 
 
 # Generation modes
@@ -93,6 +98,23 @@ def _resolve_dirs(defaults: Sequence[Path], overrides: Optional[Sequence[Path]] 
     return dirs
 
 
+def v2_index() -> Dict[str, Path]:
+    """PORMAKE2's name of each v2 block -> its file here (``E40`` ->
+    ``P2E40.xyz``).  Single metals keep their names and have no alias."""
+    aliases = json.loads(ALIASES_JSON.read_text(encoding="utf-8"))["v2"]
+    index = {p.stem: p for p in V2.glob("M*.xyz")}
+    index.update((name, V2 / f"{ours}.xyz") for name, ours in aliases.items())
+    return dict(sorted(index.items()))
+
+
+class V2Database(pm.Database):
+    """The v2 blocks under upstream's own names, which is what the sampler
+    draws from and writes; a block read through it carries *our* name."""
+
+    def _build_bb_index(self):
+        return v2_index()
+
+
 def make_databases(
     mode: str = "metal",
     *,
@@ -105,7 +127,10 @@ def make_databases(
     nodes = _resolve_dirs(cfg.node_dirs, node_dirs)
     edges = _resolve_dirs(cfg.edge_dirs, edge_dirs)
     bb_roots = list(dict.fromkeys([*nodes, *edges]))
-    return pm.Database(topo_dir=topo_root), pm.Database(bb_dir=bb_roots)
+    blocks = V2Database if bb_roots == [V2] else pm.Database
+    # Both folders to both: a default names a folder that is not kept here.
+    return (pm.Database(topo_dir=topo_root, bb_dir=bb_roots),
+            blocks(topo_dir=topo_root, bb_dir=bb_roots))
 
 
 def make_checker(mode: str = "metal") -> OxidationChecker:
@@ -120,6 +145,8 @@ def make_checker(mode: str = "metal") -> OxidationChecker:
 def _names(directory: Path, pattern: str) -> List[str]:
     if not directory.exists():
         return []
+    if directory == V2:
+        return sorted(n for n in v2_index() if n[0] == pattern[0])
     return sorted(p.stem for p in directory.glob(pattern) if p.is_file())
 
 
@@ -178,8 +205,8 @@ def format_name(topo_name: str, node_names: List[str], edge_names: List[str]) ->
 # Valid topology discovery
 def valid_topology_names(topo_db, refresh: bool = False) -> List[str]:
     if VALID_TOPOLOGIES_FILE.exists() and not refresh:
-        vals = [x.strip() for x in VALID_TOPOLOGIES_FILE.read_text().splitlines() if x.strip()]
-        if vals:
+        vals = [x.strip() for x in VALID_TOPOLOGIES_FILE.read_text(encoding="utf-8").splitlines() if x.strip()]
+        if vals and topo_db.topo_dir == DB_TOPO:
             return vals
     candidates = list(topo_db.topology_list)
     valid, invalid = [], []
@@ -196,10 +223,19 @@ def valid_topology_names(topo_db, refresh: bool = False) -> List[str]:
     return valid
 
 
+def recorded_edge_orbits(topo_db) -> Dict[str, int]:
+    """``count_edge_angle_orbits`` of every bundled topology, so that one over
+    the limit is passed over without being loaded.  Empty for any other
+    folder of topologies."""
+    if topo_db.topo_dir != DB_TOPO:
+        return {}
+    return json.loads(EDGE_ORBITS_FILE.read_text(encoding="utf-8"))
+
+
 def count_edge_angle_orbits(topo, symprec: float = 1e-3) -> int:
     """Return the topology edge-angle orbit count for sampling limits."""
     try:
-        from pormake2.symmetry import EdgeSymmetryManager
+        from ..symmetry import EdgeSymmetryManager
         esm = EdgeSymmetryManager(topo, symprec=symprec)
         groups = esm.orbit_members()
         return len(groups) if groups else len(topo.edge_indices)

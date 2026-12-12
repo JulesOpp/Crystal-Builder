@@ -13,7 +13,6 @@ occurrence order.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import random
@@ -21,37 +20,19 @@ import warnings
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from pormake2.node_selection import NodeSelector
-
-if __package__ in (None, ""):
-    import sys
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from pormake2.random_mof_generation._common import (
-        MODES,
-        count_edge_angle_orbits,
-        edge_candidates,
-        estimate_atom_count,
-        format_name,
-        get_mode,
-        make_checker,
-        make_databases,
-        node_candidates,
-        valid_topology_names,
-    )
-else:
-    from ._common import (
-        MODES,
-        count_edge_angle_orbits,
-        edge_candidates,
-        estimate_atom_count,
-        format_name,
-        get_mode,
-        make_checker,
-        make_databases,
-        node_candidates,
-        valid_topology_names,
-    )
+from ..node_selection import NodeSelector
+from ._common import (
+    count_edge_angle_orbits,
+    edge_candidates,
+    estimate_atom_count,
+    format_name,
+    get_mode,
+    make_checker,
+    make_databases,
+    node_candidates,
+    recorded_edge_orbits,
+    valid_topology_names,
+)
 
 
 def _is_metal_node(name: str) -> bool:
@@ -171,6 +152,8 @@ def sample_one(
     allow_none_edges: bool,
     symprec: float = 1e-3,
     max_tries: int = 300,
+    check=None,
+    edge_orbits: Optional[Dict[str, int]] = None,
 ) -> Optional[str]:
     """Sample one valid MOF name, returning ``None`` if no trial succeeds."""
     all_node_names = [n for lst in node_pool.values() for n in lst]
@@ -179,7 +162,12 @@ def sample_one(
         return None
 
     for _ in range(max_tries):
+        if check is not None:
+            check()
         topo_name = rng.choice(topo_names)
+        if max_angle_orbits is not None and \
+                (edge_orbits or {}).get(topo_name, 0) > max_angle_orbits:
+            continue
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
@@ -307,6 +295,8 @@ def generate_names(
     topology_dir: Optional[Path] = None,
     node_dirs: Optional[Sequence[Path]] = None,
     edge_dirs: Optional[Sequence[Path]] = None,
+    say=print,
+    check=None,
 ) -> List[str]:
     """Append ``count`` new unique names while preserving existing entries.
 
@@ -324,7 +314,7 @@ def generate_names(
         overwrite=overwrite,
     )
 
-    print(
+    say(
         f"[master] loaded={len(existing_names)} unique names "
         f"from {merge_stats['source_files']} file(s); "
         f"duplicates_removed={merge_stats['duplicates_removed']}"
@@ -347,7 +337,7 @@ def generate_names(
             "node_dirs": None if node_dirs is None else [str(p) for p in node_dirs],
             "edge_dirs": None if edge_dirs is None else [str(p) for p in edge_dirs],
         })
-        print(
+        say(
             f"[{mode}] added=0, total={len(existing_names)} -> {out_file}"
         )
         return existing_names
@@ -367,6 +357,7 @@ def generate_names(
     )
 
     topo_names = valid_topology_names(topo_db)
+    edge_orbits = recorded_edge_orbits(topo_db)
     rng = random.Random(seed)
 
     seen = set(existing_names)
@@ -396,6 +387,8 @@ def generate_names(
             max_angle_orbits,
             allow_none_edges,
             symprec,
+            check=check,
+            edge_orbits=edge_orbits,
         )
 
         if nm is None or nm in seen:
@@ -410,8 +403,8 @@ def generate_names(
             f"requested={count}, generated={len(new_names)}, "
             f"existing={len(existing_names)}, attempts={attempts}, "
             f"max_attempts={max_attempts}. "
-            "Try a different --seed, larger --max-attempts, larger --max-atoms, "
-            "or a less restrictive --max-angle-orbits."
+            "Try a different seed, a larger max_atoms, "
+            "or a less restrictive max_angle_orbits."
         )
 
     all_names = existing_names + new_names
@@ -436,97 +429,10 @@ def generate_names(
         "edge_dirs": None if edge_dirs is None else [str(p) for p in edge_dirs],
     })
 
-    print(
+    say(
         f"[{mode}] existing={len(existing_names)}, "
         f"added={len(new_names)}, total={len(all_names)}, "
         f"attempts={attempts} -> {out_file}"
     )
 
     return all_names
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(
-        description=(
-            "Random MOF combination name generator "
-            "(oxidation/coordination filtered, master-file aware)"
-        ),
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-    )
-
-    ap.add_argument("--mode", choices=sorted(MODES), default="metal")
-    ap.add_argument(
-        "--count",
-        type=int,
-        default=2000,
-        help="Number of new unique names to append without duplicating the current output",
-    )
-    ap.add_argument("--max-atoms", type=int, default=300)
-    ap.add_argument(
-        "--max-angle-orbits",
-        type=int,
-        default=2,
-        help="Maximum number of edge-angle orbits; use -1 for no limit",
-    )
-    ap.add_argument(
-        "--no-none-edges",
-        dest="allow_none",
-        action="store_false",
-        help="Disable the optional edge='none' candidate",
-    )
-    ap.add_argument("--seed", type=int, default=None)
-    ap.add_argument("--out", type=Path, default=Path("mof_names.txt"))
-    ap.add_argument("--topology-dir", type=Path, default=None, help="Optional topology directory containing .cgd files")
-    ap.add_argument("--node-dir", dest="node_dirs", type=Path, action="append", default=None, help="Node directory; repeat to combine multiple directories")
-    ap.add_argument("--edge-dir", dest="edge_dirs", type=Path, action="append", default=None, help="Edge directory; repeat to combine multiple directories")
-    ap.add_argument(
-        "--merge-from",
-        type=Path,
-        nargs="*",
-        default=None,
-        metavar="FILE",
-        help=(
-            "Merge existing name files into --out; duplicates are removed "
-            "while preserving first occurrence order"
-        ),
-    )
-    ap.add_argument(
-        "--overwrite",
-        action="store_true",
-        help="Ignore the current --out contents and start a new output list",
-    )
-    ap.add_argument(
-        "--max-attempts",
-        type=int,
-        default=None,
-        help="Maximum total sampling attempts used to obtain new unique names",
-    )
-
-    ap.set_defaults(allow_none=True)
-    args = ap.parse_args()
-
-    mao = (
-        None
-        if args.max_angle_orbits is not None and args.max_angle_orbits < 0
-        else args.max_angle_orbits
-    )
-
-    generate_names(
-        mode=args.mode,
-        count=args.count,
-        max_atoms=args.max_atoms,
-        max_angle_orbits=mao,
-        allow_none_edges=args.allow_none,
-        seed=args.seed,
-        out_file=args.out,
-        merge_from=args.merge_from,
-        overwrite=args.overwrite,
-        max_attempts=args.max_attempts,
-        topology_dir=args.topology_dir,
-        node_dirs=args.node_dirs,
-        edge_dirs=args.edge_dirs,
-    )
-
-
-if __name__ == "__main__":
-    main()
