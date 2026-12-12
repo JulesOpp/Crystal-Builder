@@ -368,6 +368,20 @@ class Written(NamedTuple):
     cell: Path | None
 
 
+def file_names(path_format: PathFormat, basis: str,
+               stem: str) -> tuple:
+    """What :func:`write_with_cell` will call its files, the path's
+    first, for asking before one is replaced."""
+    names = (path_format.filename.format(stem=stem),)
+    if basis != "primitive":
+        return names
+    cell_format = CELL_FORMATS.get(path_format.cell_format)
+    # No "POSCAR" for VASP's: see PathFormat.filename.
+    suffix = (".vasp" if cell_format.name == "poscar"
+              else cell_format.extensions[0])
+    return (*names, f"{stem}_primitive{suffix}")
+
+
 def write_with_cell(path_format: PathFormat, structure: Structure,
                     path: kp.KPath, basis: str, out_dir,
                     density: float = kp.DEFAULT_DENSITY,
@@ -377,23 +391,21 @@ def write_with_cell(path_format: PathFormat, structure: Structure,
     # Both are made before either is written, and the cell goes first:
     # a path with no cell beside it is what must not be left behind.
     text = path_text(path_format, path, basis, density)
+    names = file_names(path_format, basis, stem)
     out_dir = Path(out_dir)
     cell_file = None
     if basis == "primitive":
         cell = primitive_structure(structure, path)
         cell_format = CELL_FORMATS.get(path_format.cell_format)
-        # No "POSCAR" for VASP's: see PathFormat.filename.
-        suffix = (".vasp" if cell_format.name == "poscar"
-                  else cell_format.extensions[0])
         out_dir.mkdir(parents=True, exist_ok=True)
-        cell_file = out_dir / f"{stem}_primitive{suffix}"
+        cell_file = out_dir / names[1]
         cell_format.write(cell, cell_file)
     out_dir.mkdir(parents=True, exist_ok=True)
-    file = out_dir / path_format.filename.format(stem=stem)
+    file = out_dir / names[0]
     atomic.write_text(file, text, encoding="utf-8")
     return Written(file, cell_file)
 
 
 __all__ = ["COPY_TOL", "FORMATS", "PathFormat", "Written",
-           "basis_text", "path_text", "plain", "primitive_structure",
-           "write_with_cell"]
+           "basis_text", "file_names", "path_text", "plain",
+           "primitive_structure", "write_with_cell"]

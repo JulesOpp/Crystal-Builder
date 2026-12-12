@@ -183,7 +183,7 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
             "xtal.printing",
             "xtalapp", "xtalapp.viewport", "xtalapp.docks",
             "xtalapp.dialogs", "xtalapp.widgets", "xtalapp.widgets.sketcher",
-            "xtalapp.refine"]
+            "xtalapp.refine", "xtalapp.reciprocal"]
 
 # The RCSR index is not optional and is not an external asset: the net
 # panel cannot name anything without it, so it travels inside the

@@ -483,35 +483,28 @@ Decided with Julius: its **own window** (Cell ▸ Reciprocal space…),
 Setyawan-Curtarolo in a box, and export to QE, VASP, DFTB+, phonopy,
 CASTEP, CP2K and CSV.
 
-The path itself is the crystal's since Phase 1
-(`kpath.special_path`, 2026-12-12), and nothing in the window reaches
-it yet: the DFTB+ band dialog still asks `kpath.band_path`, which
-gives every centred cell written conventionally the simple-cubic
-path.  Nor does anything reach the formats of Phase 2
-(`kpath_formats`, 2026-12-12): all seven are written, with the
-primitive cell beside a primitive-basis export, and wait for R4's
-*Export…* and R5's `xtal kpath`.  The zone view of Phase 3
-(`xtalapp/widgets/brillouin.py`, 2026-12-12) draws a `KPath` with the
-cell's own zone folded inside the crystal's, and its path is built by
-clicking once `set_editable(True)` is said; the band dialog and the
-results block share it and are still handed a cell alone.  What R4 and
-R5 hold to is the invariant in CLAUDE.md: a k-point's coordinates are
-written together with the cell they belong to, so every table and
-export names its basis.  The primitive cell is `kpath_formats.primitive_structure`'s
+The window is there (Phases 1-4, 2026-12-12): the crystal's path in
+either cell, clicked or typed, and exported with the cell it belongs
+to.  What does not use it yet is the DFTB+ band dialog, which still
+asks `kpath.band_path` and so gives every centred cell written
+conventionally the simple-cubic path, and nothing on the command line
+or in the agent's verbs reaches `kpath_formats`.  What R5 holds to is
+the invariant in CLAUDE.md: a k-point's coordinates are written
+together with the cell they belong to, so every table and export names
+its basis.  The primitive cell is `kpath_formats.primitive_structure`'s
 and not `symmetry.standardize`'s, which has other axes for mC, oA and
-aP; R4's *Open primitive cell* opens the same one.
+aP.
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **R4 — The window** | Cell ▸ Reciprocal space…: lattice, symmetry and notes, path editor and custom points, points table with a basis box, Export / Copy / Open primitive cell (a new tab; this one untouched) | `xtalapp/reciprocal/window.py`, `xtalapp/menus.py` | L |
 | **R5 — One path everywhere** | The DFTB+ band dialog on `special_path` with the convention box; `xtal kpath`; a read-only agent verb `band_path` (`READ_ONLY`, codes `SYMMETRY_UNREADABLE`, `FOLDED_CELL`, skill updated) | `xtalapp/dialogs/dftb_run.py`, `xtal/cli.py`, `xtal/agent/` | M |
 | **R6 — Layers** | A 2D zone and path for a layer (Gamma-M-K-Gamma on a hexagonal sheet); seekpath has no 2D convention | `xtal/analysis/kpath.py` | M |
 
 Settled 2026-12-12: the DFTB+ band dialog's default on a centred
 conventional cell becomes the crystal's HPKOT path in the cell's
 basis, with the folded note and a *Reduce to primitive cell* button
-(R5), and R6 is wanted, after R5.  The manual's citation page and its
-"Reciprocal space" chapter go with R4, when there is a window to show.
+(R5), and R6 is wanted, after R5.  R5 changes the DFTB+ half of the
+band-path row on the manual's citation page.
 
 ---
 

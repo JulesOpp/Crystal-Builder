@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QMessageBox
 
+from xtalapp import windows
 from xtalapp.dialogs.add_hydrogens import AddHydrogensDialog
 from xtalapp.dialogs.answered import answered
 from xtalapp.dialogs.cell_edit import CellEditDialog
@@ -220,6 +221,29 @@ class SymmetryActions:
 
     def reduce_cell(self, kind: str = "niggli") -> None:
         self._run(lambda d: d.reduce_cell(kind))
+
+    def open_reciprocal_space(self):
+        """The reciprocal space window of the structure in front, one
+        for each document and raised if it is already open."""
+        from xtalapp.reciprocal.window import ReciprocalWindow
+
+        document = self.current_document()
+        if document is None:
+            return None
+        shown = self.__dict__.setdefault("_reciprocal", {})
+        space = shown.get(id(document))
+        if space is None:
+            space = shown[id(document)] = ReciprocalWindow(self, document)
+        windows.present(space)
+        return space
+
+    def close_reciprocal_space(self, document) -> None:
+        """Its document is closing: a zone of a crystal nobody has
+        open is of nothing."""
+        space = self.__dict__.get("_reciprocal", {}).pop(
+            id(document), None)
+        if space is not None:
+            space.retire()
 
     def wrap_into_cell(self) -> None:
         self._run(lambda d: d.wrap_into_cell())

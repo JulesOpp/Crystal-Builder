@@ -860,6 +860,7 @@ class DocumentSet:
             # Asked and answered, or forced by a caller that asked for
             # the whole window: its edits were thrown away on purpose.
             self.window.autosaver.forget(document)
+        self.window.close_reciprocal_space(document)
         widget = self.tabs.widget(index)
         self.tabs.removeTab(index)
         del self.documents[index]

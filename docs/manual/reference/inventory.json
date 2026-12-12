@@ -1217,6 +1217,14 @@
    "checkable": false
   },
   {
+   "key": "reciprocal_space",
+   "section": "Cell",
+   "path": "Reciprocal space...",
+   "shortcut": "",
+   "tip": "The Brillouin zone, the high-symmetry path through it, and its points to copy or export for a band structure",
+   "checkable": false
+  },
+  {
    "key": "wrap_cell",
    "section": "Cell",
    "path": "Wrap atoms into the cell",

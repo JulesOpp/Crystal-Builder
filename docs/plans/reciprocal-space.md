@@ -465,3 +465,38 @@ Shipped 2026-12-12.
    one clicked.
 8. A picture somebody saves is on white in any theme; a run folder's
    keeps the window's colours, as the plots beside it do.
+
+## What Phase 4 found different
+
+Shipped 2026-12-12.
+
+1. **One basis box governs the whole window**, at the top, not the
+   points table alone: the lattice, the arrows and the triad on the
+   zone (`BrillouinView.set_basis`), the points and the export. Two
+   tables of two cells under one b1 is the mistake the invariant is
+   there for.
+2. **Symmetry and Path come before Lattice**, since the path is what
+   the window is opened for and the lattice table pushed it under the
+   fold.
+3. **The crystal is read again 120 ms after the last edit**, not on
+   each `structureChanged`: a drag announces every step. Anything that
+   writes calls `catch_up()` first, and a hidden window waits until it
+   is shown. A reading of MFU-4l is 70 ms.
+4. **A path of one's own survives an edit** while the Bravais type is
+   the same and its points are still there; otherwise the recommended
+   one comes back and the status bar says so. A custom point is kept
+   as it was given, number and basis, and read again in the new cell.
+5. **A custom point's name is one letter and a number** (`P`, `K1`):
+   a path is names run together, so a point called GX would be what G
+   then X had meant.
+6. A path with a lone point, or text that is not a path, greys Export
+   and Copy and says why; the last good path stays drawn while one is
+   being typed.
+7. Export asks for a folder, not a name, so it asks before it replaces
+   a file there (`kpath_formats.file_names` says which).
+8. **Where the atoms cannot be read the path is ASE's** whichever
+   convention was chosen, so the citation shown is Setyawan and
+   Curtarolo's and the convention box is greyed.
+9. docs/MENUS.md is the record of a redesign and not a live map, so it
+   was not touched. The manual has a section on the Cell page rather
+   than a chapter of its own.

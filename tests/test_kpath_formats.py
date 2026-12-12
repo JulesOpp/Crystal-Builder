@@ -619,6 +619,20 @@ def test_the_written_cell_of_a_monoclinic_crystal_fits_its_points(
                         path) < 1e-3
 
 
+def test_the_names_are_known_before_anything_is_written(
+        halite, tmp_path):
+    """The window asks about a file it would replace, by these."""
+    path = kpath.special_path(halite)
+    for number, name in enumerate(kpath_formats.FORMATS.names()):
+        one = kpath_formats.FORMATS.get(name)
+        for basis in kpath.BASES:
+            out = tmp_path / f"{number}{basis}"
+            kpath_formats.write_with_cell(one, halite, path, basis, out,
+                                    stem="salt")
+            assert {p.name for p in out.iterdir()} == set(
+                kpath_formats.file_names(one, basis, "salt"))
+
+
 def test_an_export_in_the_cells_own_basis_writes_the_path_alone(
         halite, tmp_path):
     """Its cell is the file the person already has."""

@@ -303,6 +303,21 @@ def test_the_arrows_can_be_turned_off(show, rutile):
     assert _count(view, blue) == 0
 
 
+def test_the_arrows_can_be_the_primitive_cells(show, halite):
+    """Beside a table of that cell's vectors, the conventional cell's
+    b1 would be another vector of the same name."""
+    view = show(halite)
+    view.set_basis("primitive")
+    lengths = np.linalg.norm(view.arrows, axis=1)
+    b = kpath.reciprocal(kpath.special_path(halite).primitive)
+    assert lengths == pytest.approx(np.linalg.norm(b, axis=1))
+    # X is (1/2, 0, 1/2) of them, and has not moved.
+    x = np.array(view.points["X"]) @ view.reciprocal
+    assert (view.arrows[0] + view.arrows[2]) / 2 == pytest.approx(x)
+    view.set_basis("cell")
+    assert view.arrows == pytest.approx(view.reciprocal)
+
+
 @pytest.mark.parametrize("name", ["halite", "quartz", "rutile",
                                   "triclinic"])
 def test_no_two_labels_are_drawn_over_each_other(show, request, name):

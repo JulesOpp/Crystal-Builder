@@ -167,9 +167,14 @@ class BrillouinView(QWidget):
         self.zone = None
         self.folded_zone = None
         self.reciprocal = np.eye(3)
-        self.real = np.eye(3)
+        #: The cell b1 b2 b3 and a b c are drawn for, and those
+        #: vectors, in the frame everything else is in.
+        self.basis = "cell"
+        self.arrows = np.eye(3)
+        self.triad = np.eye(3)
         self.points: dict = {}
         self.runs: tuple = ()
+        self._real = np.eye(3)
         self.rotation = _looking((-1.0, -0.6, -0.4))
         #: The label under the cursor, and the one that is marked.
         self.hovered: str | None = None
@@ -225,7 +230,23 @@ class BrillouinView(QWidget):
         self._solid = _Solid(self.zone)
         self._folded = None if primitive is None else _Solid(own)
         self.reciprocal = kpath.reciprocal(cell)
-        self.real = np.asarray(cell.matrix, dtype=float)
+        self._real = np.asarray(cell.matrix, dtype=float)
+        self._set_arrows()
+
+    def set_basis(self, basis: str) -> None:
+        """Whose vectors the arrows and the triad are: the ``"cell"``'s
+        or, of a path that has one, the ``"primitive"`` cell's.  The
+        points are given in the cell's fractions either way."""
+        self.basis = basis
+        self._set_arrows()
+        self.update()
+
+    def _set_arrows(self) -> None:
+        self.arrows, self.triad = self.reciprocal, self._real
+        if self.basis == "primitive" and self._kpath is not None:
+            to_cell = np.array(self._kpath.to_cell, dtype=float)
+            self.arrows = to_cell @ self.reciprocal
+            self.triad = np.linalg.inv(to_cell).T @ self._real
 
     def set_path(self, points, runs) -> None:
         """``points`` as ``{label: (k1, k2, k3)}`` in fractions of the
@@ -271,7 +292,7 @@ class BrillouinView(QWidget):
     def look_along_axis(self, axis: int) -> None:
         """Look along a reciprocal vector (0 = b1), in the sense the
         viewport's *Along a* has: it runs away from the eye."""
-        self._look(self.reciprocal[axis])
+        self._look(self.arrows[axis])
 
     def look_at_point(self, label: str) -> None:
         """Look from Gamma to a point.  Gamma itself is no direction,
@@ -297,8 +318,8 @@ class BrillouinView(QWidget):
         over a view somebody turned."""
         if self._aimed or self._turned or self._solid is None:
             return
-        spots = [self.reciprocal / np.linalg.norm(
-            self.reciprocal, axis=1)[:, None] * self._solid.reach * ARROW]
+        spots = [self.arrows / np.linalg.norm(
+            self.arrows, axis=1)[:, None] * self._solid.reach * ARROW]
         if self.points:
             spots.append(self._cartesian(self.points.values()))
             self._aimed = True
@@ -577,7 +598,7 @@ class BrillouinView(QWidget):
 
     def _arrows(self, ink) -> list[_Arrow]:
         arrows = []
-        for vector, color, name in zip(self.reciprocal, ink.axes,
+        for vector, color, name in zip(self.arrows, ink.axes,
                                        AXIS_NAMES, strict=True):
             unit = vector / np.linalg.norm(vector)
             turned = unit @ self.rotation.T
@@ -714,7 +735,7 @@ class BrillouinView(QWidget):
         # c run in this frame is what relates the zone to the crystal.
         corner = QPointF(rect.left() + 30, rect.bottom() - 30)
         metrics = QFontMetricsF(self.font())
-        for name, vector, color in zip("abc", self.real, ink.axes,
+        for name, vector, color in zip("abc", self.triad, ink.axes,
                                        strict=True):
             x, y, _z = vector / np.linalg.norm(vector) @ self.rotation.T
             end = corner + QPointF(18 * x, -18 * y)
