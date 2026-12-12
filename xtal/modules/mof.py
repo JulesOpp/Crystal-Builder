@@ -57,6 +57,7 @@ from pathlib import Path
 
 from xtal import install
 from xtal.analysis.interpenetrate import MAX_FOLD
+from xtal.ff.registry import engine_choices
 from xtal.modules.job import JobResult
 from xtal.modules.registry import (
     MODULES,
@@ -67,7 +68,7 @@ from xtal.modules.registry import (
 )
 from xtal.modules.report import Report, Row, Table
 from xtal.mof import Catalog, MofError, database_root, has_ase
-from xtal.mof.build import BuildRequest, build
+from xtal.mof.build import BuildRequest, SizeRefused, build
 
 #: What to say when the database is not there.  It ships inside the
 #: package, so this is not a missing dependency a user can install --
@@ -121,12 +122,16 @@ PARAMS = (
           help="Which block goes in which node slot: 'N59' when the "
                "net has one kind of node, or '0=N19,1=N59' when it "
                "has more.  A block fits a slot only when it has as "
-               "many connection points as the slot is coordinated."),
+               "many connection points as the slot is coordinated.  "
+               "A single metal is 'Zn_T4' with its shape held, or "
+               "'M2' with its angles left to the net, and takes only "
+               "a block of donor atoms."),
     Param("edges", "Linkers", kind="text",
           help="Which linker goes on which kind of edge: 'E32', or "
                "'0-0=E32,0-1=E14'.  Left empty the nodes are joined "
                "directly, which is what PORMAKE builds for a net with "
-               "no linker in it."),
+               "no linker in it.  'v2:E27' is a linker by its name in "
+               "the PORMAKE2 paper, here 'P2E27'."),
     Param("repeat", "Repeat the net", kind="text", default="1x1x1",
           help="How many times to tile the net before anything is "
                "placed on it -- '2x2x2', or '2' for the same in all "
@@ -137,6 +142,7 @@ PARAMS = (
     Param("orientation", "Node orientation", kind="choice",
           default="consistent",
           choices=(("consistent", "Consistent across every joint"),
+                   ("energy", "By energy (symmetric)"),
                    ("as-found", "As found by the fit")),
           help="Which way round the node blocks go.  A symmetric "
                "node fits its slot equally well two dozen ways.  By "
@@ -145,8 +151,31 @@ PARAMS = (
                "carboxylate, chelate against chelate -- which is what "
                "makes MOF-5's clusters alternate on a 2x2x2 net, and "
                "only where that is measurably better than what the "
-               "fit chose.  'As found' keeps whatever the fit reached "
-               "first, exactly as PORMAKE builds it."),
+               "fit chose.  'By energy' puts the nodes the same way "
+               "and then turns the linkers: every angle is tried for "
+               "one linker, carried to the others by the net's "
+               "symmetry, and the arrangement with the lowest energy "
+               "is kept -- what ZIF-8 needs, whose metals have no "
+               "face to agree with.  Nothing is relaxed.  'As found' "
+               "keeps whatever the fit reached first, exactly as "
+               "PORMAKE builds it."),
+    Param("angle_step", "Angle step", kind="float", default=15.0,
+          minimum=1.0, maximum=180.0, step=5.0, decimals=1,
+          suffix=" deg",
+          help="By energy only: how finely each linker is turned.  "
+               "The candidates are the angles to the power of how "
+               "many kinds of linker turn independently, so a finer "
+               "step is slow on a net with two or more.  15 reaches "
+               "the 45 degrees a cubic net's linkers sit at, which "
+               "30 steps over."),
+    Param("engine", "Rank with", kind="choice", default="uff",
+          choices=engine_choices,
+          help="By energy only: the engine each candidate's energy "
+               "comes from, at the geometry it is built in.  In the "
+               "window it is the Force Field panel's, with its "
+               "settings.  An engine that cannot run leaves the "
+               "clearance between the linkers to rank them, and the "
+               "report says so."),
     Param("spacing", "Interlayer spacing", kind="text",
           help="How far apart the sheets of a layer net are stacked, "
                "in Angstrom.  Left empty it is 3.4, which is where "
@@ -243,12 +272,13 @@ def _prepare(job):
 def build_framework(job) -> JobResult:
     """Build one framework from a net, a node and a linker.
 
-    Cancellation is checked either side of the build and not during
-    it: PORMAKE places every block, relaxes the cell and returns in
-    one call with nothing to poll, and a Stop that pretends to
-    interrupt it would be a lie.  The builds that take long enough to
-    want stopping are the ones with a thousand slots, and those are
-    minutes rather than hours.
+    Cancellation is checked either side of the build, between the
+    candidates of one ranked by energy, and not during a placement:
+    PORMAKE places every block, relaxes the cell and returns in one
+    call with nothing to poll, and a Stop that pretends to interrupt
+    it would be a lie.  The builds that take long enough to want
+    stopping are the ones with a thousand slots, and those are minutes
+    rather than hours.
     """
     directory, holder = _prepare(job)
     try:
@@ -260,7 +290,8 @@ def build_framework(job) -> JobResult:
                                      job.param("spacing", ""),
                                      job.param("offset", ""),
                                      job.param("interpenetration", 1),
-                                     job.param("partition", ""))
+                                     job.param("partition", ""),
+                                     job.param("angle_step", ""))
         job.say(f"PORMAKE: building {request.title()}")
         job.check()
         # ``say`` for our own five lines, ``note`` for PORMAKE's
@@ -268,7 +299,8 @@ def build_framework(job) -> JobResult:
         # wants on the status bar, the second are the trace that
         # belongs in the run folder and nowhere else.
         outcome = build(request, directory, catalog_for(job),
-                        log=job.say, trace=job.note)
+                        log=job.say, trace=job.note,
+                        engine=_engine_of(job), cancel=job.cancel)
         if job.cancelled:
             return JobResult.stopped("stopped after the build "
                                      "finished")
@@ -283,7 +315,12 @@ def build_framework(job) -> JobResult:
             artifacts=artifacts,
             detail="" if outcome.net_agrees else outcome.verdict(),
             warnings=((("BUILD_OVERLAP", outcome.warning()),)
-                      if outcome.overlaps else ()))
+                      if outcome.overlaps else ())
+            + ((("BUILD_CHARGE", outcome.charge_warning()),)
+               if outcome.charges else ()))
+    except SizeRefused as exc:
+        return JobResult(message=str(exc), ok=False,
+                         warnings=(("SIZE_LIMIT", str(exc)),))
     except MofError as exc:
         # A request that does not describe a buildable framework is a
         # failed run and not a crash: it is nearly always a block in
@@ -292,6 +329,15 @@ def build_framework(job) -> JobResult:
     finally:
         if holder is not None:
             holder.cleanup()
+
+
+def _engine_of(job):
+    """The engine a build by energy ranks with.  Its own options come
+    under one key, as a scan's do."""
+    from xtal.mof.rotation import Engine
+
+    return Engine(str(job.param("engine", "uff") or "uff"),
+                  dict(job.param("engine_options", None) or {}))
 
 
 def _report(outcome) -> Report:
@@ -315,8 +361,16 @@ def _report(outcome) -> Report:
                 "", "how many copies of the framework thread through "
                     "one another"),
             Row("Node orientation", outcome.request.orientation, "",
+                "the nodes as consistent puts them, and the linkers "
+                "turned as the rows below say"
+                if outcome.rotation is not None else
                 "which way round a symmetric node was turned -- see "
-                "the MOF builder's own settings"),
+                "the MOF builder's own settings" if not outcome.metals
+                else "a lone metal has no face, so there is nothing to "
+                     "turn at one under either rule.  Each linker is "
+                     "drawn the way round it was written, and turned "
+                     "about its own axis only where its atoms had no "
+                     "room"),
             Row("Atoms", str(outcome.n_atoms)),
             Row("Joints bonded", str(outcome.joints), "",
                 "the node-to-linker and node-to-node joins, stored as "
@@ -324,7 +378,8 @@ def _report(outcome) -> Report:
                 "criterion would draw"),
             Row("Cell", f"{a:.3f} x {b:.3f} x {c:.3f} A",
                 "", f"{alpha:.2f}, {beta:.2f}, {gamma:.2f} deg"),
-        ))
+        ) + _rotation_rows(outcome.rotation) + _metal_rows(outcome)
+        + _charge_rows(outcome))
     # Appended rather than always present: a build of single-point
     # blocks has one bond per joint and nothing to choose between, so
     # it never measures this and a row reading 0.000 A would be a
@@ -420,6 +475,83 @@ def _partition(outcome) -> tuple:
         note="The prediction is arithmetic on the blocks; the build "
              "is PORMAKE's cell relaxation.  Relax the framework "
              "before reading the cell as a material's."),)
+
+
+def _rotation_rows(choice) -> tuple:
+    """How the linkers were turned, for a build by energy."""
+    if choice is None:
+        return ()
+    ranked = "energy at the geometry built, nothing relaxed"
+    if not choice.engine:
+        ranked = (f"not by energy, because {choice.why}: the fewest "
+                  f"clashes between linkers, then the most room")
+    elif choice.overlapping:
+        ranked += (f"; {choice.overlapping} candidate(s) with atoms "
+                   f"overlapping were not given one")
+    rows = [Row("Linkers ranked by", choice.ranked_by, "", ranked),
+            Row("Candidates", str(choice.candidates), "",
+                f"every {choice.step:g} degrees for each kind of "
+                f"linker, the others turned with it by the net's "
+                f"symmetry")]
+    rows += [Row.number(
+        f"{turn.linker} turned", turn.angle, "deg",
+        f"{turn.edges} linker(s) together, measured about the axis "
+        f"from the net's own frame at the first of them", "",
+        decimals=1) for turn in choice.turns]
+    if choice.energy is not None:
+        rows.append(Row.number(
+            "Energy", choice.energy, "kcal/mol",
+            "of the cell as built, to set beside another orientation's "
+            "and not a formation energy", "", decimals=1))
+    if choice.gap is not None:
+        rows.append(Row.number(
+            "Next arrangement", choice.gap,
+            "kcal/mol" if choice.energy is not None else "A",
+            "how far behind the next different one is; a small gap is "
+            "a choice the ranking hardly made", "", decimals=2))
+    if not choice.symmetric:
+        rows.append(Row(
+            "Symmetric", "no", "",
+            "the net's symmetry does not say which way each linker "
+            "goes here, so the angles are coupled and the framework "
+            "is not symmetric -- another orientation may be lower in "
+            "energy"))
+    return tuple(rows)
+
+
+def _metal_rows(outcome) -> tuple:
+    """A row per kind of single-metal node: its bonds, and the angles
+    the fit's RMSD does not say."""
+    return tuple(
+        Row(f"{metal.block} ({metal.shape})", metal.bonds_said(), "",
+            f"{metal.nodes} node(s), {metal.angles[0]:.0f} to "
+            f"{metal.angles[1]:.0f} deg between the donors -- placed by "
+            f"PORMAKE2, the distance from the covalent radii and the "
+            f"cell sized to it")
+        for metal in outcome.metals)
+
+
+def _charge_rows(outcome) -> tuple:
+    """A row per thing PORMAKE2's tables say against a single metal.
+    Only when there is one, like the overlaps."""
+    rows = []
+    for check in outcome.charges:
+        if check.asked is not None:
+            rows.append(Row(
+                f"{check.metal} charge", f"{check.asked:+g}"
+                if check.asked else "0", "",
+                f"what the linkers leave each {check.metal} of "
+                f"{check.block}, from the charges their files state; "
+                f"PORMAKE2's table allows {check.allowed}.  A screen "
+                f"from occurrence statistics (at least 1 %) that counts "
+                f"no counter-ions, not proof the framework cannot exist"))
+        if check.donors is not None:
+            rows.append(Row(
+                f"{check.metal} donor atoms", f"{check.donors:g}", "",
+                f"round each {check.metal} of {check.block}, where "
+                f"PORMAKE2's table stops at {check.limit} -- a screen, "
+                f"not proof the framework cannot exist"))
+    return tuple(rows)
 
 
 def _overlap_rows(outcome) -> tuple:

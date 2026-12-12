@@ -1,0 +1,648 @@
+{
+  "Li": {
+    "allowed_oxidation_states": [
+      1
+    ],
+    "min": 1,
+    "max": 1
+  },
+  "Be": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Na": {
+    "allowed_oxidation_states": [
+      1
+    ],
+    "min": 1,
+    "max": 1
+  },
+  "Mg": {
+    "allowed_oxidation_states": [
+      1,
+      2
+    ],
+    "min": 1,
+    "max": 2
+  },
+  "Al": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "K": {
+    "allowed_oxidation_states": [
+      1
+    ],
+    "min": 1,
+    "max": 1
+  },
+  "Ca": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Sc": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Ti": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "V": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4,
+      5
+    ],
+    "min": 2,
+    "max": 5
+  },
+  "Cr": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 1,
+    "max": 6
+  },
+  "Mn": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "min": 1,
+    "max": 4
+  },
+  "Fe": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Co": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Ni": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Cu": {
+    "allowed_oxidation_states": [
+      1,
+      2
+    ],
+    "min": 1,
+    "max": 2
+  },
+  "Zn": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Ga": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Rb": {
+    "allowed_oxidation_states": [
+      1,
+      2
+    ],
+    "min": 1,
+    "max": 2
+  },
+  "Sr": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Y": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Zr": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "Nb": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "min": 1,
+    "max": 5
+  },
+  "Mo": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 2,
+    "max": 6
+  },
+  "Tc": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "min": 1,
+    "max": 7
+  },
+  "Ru": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "min": 1,
+    "max": 4
+  },
+  "Rh": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Pd": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Ag": {
+    "allowed_oxidation_states": [
+      1
+    ],
+    "min": 1,
+    "max": 1
+  },
+  "Cd": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "In": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Sn": {
+    "allowed_oxidation_states": [
+      2,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "Cs": {
+    "allowed_oxidation_states": [
+      1,
+      2
+    ],
+    "min": 1,
+    "max": 2
+  },
+  "Ba": {
+    "allowed_oxidation_states": [
+      2
+    ],
+    "min": 2,
+    "max": 2
+  },
+  "Hf": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "Ta": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "min": 1,
+    "max": 5
+  },
+  "W": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 2,
+    "max": 6
+  },
+  "Re": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "min": 1,
+    "max": 7
+  },
+  "Os": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 2,
+    "max": 6
+  },
+  "Ir": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "min": 1,
+    "max": 4
+  },
+  "Pt": {
+    "allowed_oxidation_states": [
+      2,
+      3,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "Au": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Hg": {
+    "allowed_oxidation_states": [
+      1,
+      2
+    ],
+    "min": 1,
+    "max": 2
+  },
+  "Tl": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      3
+    ],
+    "min": 1,
+    "max": 3
+  },
+  "Pb": {
+    "allowed_oxidation_states": [
+      2,
+      4
+    ],
+    "min": 2,
+    "max": 4
+  },
+  "Bi": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "La": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Ce": {
+    "allowed_oxidation_states": [
+      3,
+      4
+    ],
+    "min": 3,
+    "max": 4
+  },
+  "Pr": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Nd": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Pm": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Sm": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Eu": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Gd": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Tb": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Dy": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Ho": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Er": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Tm": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Yb": {
+    "allowed_oxidation_states": [
+      2,
+      3
+    ],
+    "min": 2,
+    "max": 3
+  },
+  "Lu": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Ac": {
+    "allowed_oxidation_states": [
+      4,
+      5
+    ],
+    "min": 4,
+    "max": 5
+  },
+  "Th": {
+    "allowed_oxidation_states": [
+      3,
+      4
+    ],
+    "min": 3,
+    "max": 4
+  },
+  "Pa": {
+    "allowed_oxidation_states": [
+      4,
+      5
+    ],
+    "min": 4,
+    "max": 5
+  },
+  "U": {
+    "allowed_oxidation_states": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 3,
+    "max": 6
+  },
+  "Np": {
+    "allowed_oxidation_states": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 3,
+    "max": 6
+  },
+  "Pu": {
+    "allowed_oxidation_states": [
+      3,
+      4,
+      5,
+      6
+    ],
+    "min": 3,
+    "max": 6
+  },
+  "Am": {
+    "allowed_oxidation_states": [
+      3,
+      5,
+      6
+    ],
+    "min": 3,
+    "max": 6
+  },
+  "Cm": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Bk": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Cf": {
+    "allowed_oxidation_states": [
+      3
+    ],
+    "min": 3,
+    "max": 3
+  },
+  "Ge": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      4
+    ],
+    "min": 1,
+    "max": 4
+  },
+  "As": {
+    "allowed_oxidation_states": [
+      1,
+      3,
+      5
+    ],
+    "min": 1,
+    "max": 5
+  },
+  "Se": {
+    "allowed_oxidation_states": [
+      1,
+      2,
+      4,
+      6
+    ],
+    "min": 1,
+    "max": 6
+  },
+  "Sb": {
+    "allowed_oxidation_states": [
+      3,
+      5
+    ],
+    "min": 3,
+    "max": 5
+  },
+  "Te": {
+    "allowed_oxidation_states": [
+      2,
+      4,
+      6
+    ],
+    "min": 2,
+    "max": 6
+  }
+}

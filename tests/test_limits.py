@@ -117,3 +117,23 @@ def test_an_agent_is_told_size_limit_and_nothing_is_pushed(mfu4l):
     assert not answer.ok
     assert answer.diagnostics[0].code == "SIZE_LIMIT"
     assert not session.undo().ok
+
+
+def test_a_search_over_linker_turns_is_counted_before_it_is_run():
+    """Two kinds of linker at 15 degrees are 576 candidates and three
+    are 13 824: the size is a power, and nobody sees it coming."""
+    def two(step):
+        return round(360 / step) ** 2
+
+    def three(step):
+        return round(360 / step) ** 3
+
+    assert limits.check_rotation(two, 15, 100).level == limits.OK
+    assert limits.check_rotation(two, 15, 400).warned
+    verdict = limits.check_rotation(three, 15, 100)
+    assert verdict.refused
+    assert "13,824 candidates" in verdict.sentence
+    assert "angle step of 30 degrees, 1,728 candidates" in verdict.sentence
+    assert limits.check_rotation(two, 15, 4000).refused
+    assert not limits.check_rotation(three, 15, 100,
+                                     limits.WARN_ONLY).refused

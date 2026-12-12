@@ -2058,14 +2058,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2077,9 +2077,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2144,14 +2158,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2163,9 +2177,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2230,14 +2258,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2249,9 +2277,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2316,14 +2358,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2335,9 +2377,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",

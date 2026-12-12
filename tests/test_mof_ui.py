@@ -539,8 +539,7 @@ def test_a_slot_offers_only_the_blocks_that_fit_it(dialog):
 
     catalog = Catalog.default()
     row = dialog._rows[0]
-    offered = {row.combo.itemData(i)
-               for i in range(row.combo.count())}
+    offered = _offered(row)
     assert offered == {b.name for b in catalog.fitting(6)}
 
 
@@ -654,7 +653,8 @@ def test_a_composition_that_fits_nothing_is_not_an_error(dialog):
     dialog.composition.setText("400C")
 
     row = dialog._rows[0]
-    assert row.combo.count() == (1 if row.slot.is_edge else 0)
+    assert _offered(row) == {"N59"}             # the one chosen
+    assert row.count.text().startswith("0 block(s) fit")
 
 
 @needs_database
@@ -824,8 +824,10 @@ def test_the_interpenetration_row_hands_back_a_count(dialog):
 
 
 def _offered(row) -> set:
-    return {row.combo.itemData(i) for i in range(row.combo.count())} \
-        - {""}
+    """The blocks in a row's list: not its "no linker" entry, whose
+    data is empty, nor a group's name, which has none."""
+    return {row.combo.itemData(i)
+            for i in range(row.combo.count())} - {"", None}
 
 
 @needs_database
@@ -836,7 +838,8 @@ def test_the_denticity_boxes_offer_one_kind_of_block_or_both(dialog):
     row = dialog._rows[0]
     both = _offered(row)
     dialog.monodentate.setChecked(False)
-    poly = _offered(row)
+    # The block already chosen, N59, stays listed whatever is asked.
+    poly = _offered(row) - {row.block()}
     dialog.monodentate.setChecked(True)
     dialog.polydentate.setChecked(False)
     mono = _offered(row)
@@ -883,6 +886,186 @@ def test_switching_topology_keeps_the_denticity_applied(dialog):
     for row in dialog._rows:
         assert all(dialog.catalog.building_block(name).is_polydentate
                    for name in _offered(row))
+
+
+def _greyed(row) -> dict:
+    """Block -> the tooltip it is greyed with; ``""`` is no linker."""
+    from PySide6.QtCore import Qt
+
+    from xtalapp.widgets.choices import choice_enabled
+
+    return {row.combo.itemData(i): row.combo.itemData(i, Qt.ToolTipRole)
+            for i in range(row.combo.count())
+            if row.combo.itemData(i) is not None
+            and not choice_enabled(row.combo, i)}
+
+
+def _click(row, name) -> None:
+    """Choose an entry as a person does, which a greyed one refuses."""
+    assert name in _offered(row) | {""}
+    assert name not in _greyed(row)
+    assert row.set_block(name)
+
+
+@needs_database
+def test_a_four_connected_slot_offers_zinc_tetrahedral_and_m2(dialog):
+    """Both kinds of single zinc, saying which holds its shape, in a
+    group of their own with the held ones first."""
+    assert dialog._select("sod")
+    combo = dialog._rows[0].combo
+    texts = [combo.itemText(i) for i in range(combo.count())]
+    head = texts.index("Single metal")
+    held = texts.index("Zn_T4    Zn, tetrahedral, shape held")
+    free = texts.index("M2    Zn, the net decides")
+    after = texts.index("Joined by donor atoms")
+
+    assert head < held < free < after
+    assert combo.itemData(head) is None
+
+
+@needs_database
+def test_a_donor_linker_is_greyed_beside_a_cluster_node(dialog):
+    """pcu, N16 and P2E12 was offered, chosen and refused at Build."""
+    node, edge = dialog._rows
+    assert node.set_block("N16")
+    greyed = _greyed(edge)
+
+    assert "N16 on node 1" in greyed["P2E12"]
+    assert "E14" not in greyed and "" not in greyed
+
+
+@needs_database
+def test_every_greyed_linker_is_one_the_build_refuses(dialog):
+    """The picker and the build read one rule: what is greyed beside a
+    node is what ``_resolve`` turns down, and nothing else is."""
+    from xtal.mof.build import BuildRequest, MofError, _resolve
+
+    node, edge = dialog._rows
+    for chosen in ("N16", "Zn_OC6", "M4"):
+        assert node.set_block(chosen)
+        greyed = _greyed(edge)
+        for linker in ("", "E14", "P2E12", "P2E27"):
+            request = BuildRequest.parse("pcu", chosen, linker)
+            try:
+                _resolve(request, dialog.catalog)
+                refused = False
+            except MofError:
+                refused = True
+            assert refused == (linker in greyed), (chosen, linker)
+
+
+@needs_database
+def test_a_cluster_build_becomes_zif8_through_the_picker_alone(
+        dialog):
+    """Greyed against every neighbour at once, the cluster barred the
+    donor linker and the carbon linker the metal, and there was no
+    first click.  The linker is kept until another is chosen, so going
+    back costs nothing either."""
+    assert dialog._select("sod")
+    node, edge = dialog._rows
+    _click(node, "N12")
+    _click(edge, "E14")
+    assert dialog.build_button.isEnabled()
+
+    _click(node, "Zn_T4")
+    assert edge.block() == "E14"
+    assert "E14" in edge.problem.text()
+    assert "Zn_T4" in edge.problem.text()
+    assert not dialog.build_button.isEnabled()
+    # Said beside Build too, where no net list can push it off screen.
+    assert "Linker at node 1" in dialog.waiting.text()
+    assert not dialog.waiting.isHidden()
+    # Two zincs do not meet either, so "no linker" is no way out.
+    assert "Zn_T4 would meet itself" in _greyed(edge)[""]
+
+    dialog.composition.setText("azolate 3C")
+    assert node.block() == "Zn_T4"
+    _click(edge, "P2E27")
+    assert dialog.build_button.isEnabled()
+    assert edge.problem.isHidden() and dialog.waiting.isHidden()
+    values = dialog.values()
+    assert (values["topology"], values["nodes"], values["edges"]) == (
+        "sod", "0=Zn_T4", "0-0=P2E27")
+
+    dialog.composition.setText("")
+    _click(node, "N12")
+    _click(edge, "E14")
+    assert dialog.build_button.isEnabled()
+
+
+@needs_database
+def test_two_nodes_that_meet_with_no_linker_are_greyed_by_each_other(
+        dialog):
+    """tbo's two nodes meet directly where the edge is empty: an
+    organic node of donor atoms takes a metal and no cluster."""
+    assert dialog._select("tbo")
+    first, second, edge = dialog._rows
+    donor = next(b.name for b in dialog.catalog.fitting(
+        first.slot.coordination) if b.ends == "donor")
+    _click(first, donor)
+    greyed = _greyed(second)
+    assert "N12" in greyed and donor in greyed["N12"]
+    _click(second, "Cu_SP4")
+    _click(edge, "")
+    assert dialog.build_button.isEnabled()
+    assert {"E14", "P2E27"} <= set(_greyed(edge))
+
+
+@needs_database
+def test_a_saved_choice_that_cannot_be_joined_still_opens(qtbot,
+                                                          window):
+    """It was built, and refused, before anything was greyed: shown as
+    it was saved, with the reason, rather than emptied."""
+    built = _builder(qtbot, window, "build",
+                     {"topology": "pcu", "nodes": "N16",
+                      "edges": "P2E12"})
+    node, edge = built._rows
+    assert (node.block(), edge.block()) == ("N16", "P2E12")
+    assert "P2E12" in edge.problem.text()
+    assert built.build_button.toolTip() == edge.problem.text()
+
+
+@needs_database
+def test_a_saved_choice_by_the_papers_name_still_opens(qtbot, window):
+    built = _builder(qtbot, window, "build",
+                     {"topology": "sod", "nodes": "Zn_T4",
+                      "edges": "v2:E27"})
+    assert built._rows[1].block() == "P2E27"
+
+
+@needs_database
+def test_a_row_lists_one_kind_of_end_when_asked(dialog):
+    """Beside the search and the denticity boxes, not in their place,
+    and the row's own: the linker row keeps its list."""
+    assert dialog._select("sod")
+    node, edge = dialog._rows
+    linkers = _offered(edge)
+    node.joined_by.setCurrentIndex(node.joined_by.findData("metal"))
+    metals = _offered(node) - {node.block()}
+
+    assert {"Zn_T4", "M2"} <= metals
+    assert {dialog.catalog.building_block(n).ends
+            for n in metals} == {"metal"}
+    assert _offered(edge) == linkers
+
+    dialog.composition.setText("Zn tetrahedral")
+    assert _offered(node) - {node.block()} == {"Zn_T4"}
+
+
+@needs_database
+def test_a_search_for_one_row_leaves_the_other_rows_block(dialog):
+    """"azolate" typed for the linker emptied the zinc out of the node
+    row, so two rows could not be searched for in turn."""
+    assert dialog._select("sod")
+    node, edge = dialog._rows
+    assert node.set_block("Zn_T4") and edge.set_block("P2E27")
+    dialog.composition.setText("carboxylate")
+
+    assert node.block() == "Zn_T4" and edge.block() == "P2E27"
+    assert node.combo.itemText(0).startswith("Chosen")
+    dialog.composition.setText("")
+    assert node.block() == "Zn_T4"
+    assert not node.combo.itemText(0).startswith("Chosen")
 
 
 def _listed(dialog) -> set:
@@ -944,7 +1127,8 @@ def test_numbered_blocks_are_offered_in_numeric_order(dialog):
     before N2 and a block looked for by its number was not where the
     number said."""
     row = dialog._rows[0]
-    names = [row.combo.itemData(i) for i in range(row.combo.count())]
+    names = [name for i in range(row.combo.count())
+             if (name := row.combo.itemData(i))]
     organic = [n for n in names
                if not dialog.catalog.building_block(n).has_metal]
     numbered = [n for n in organic
@@ -995,12 +1179,56 @@ def test_a_repeat_asked_for_last_time_is_not_hidden(qtbot, window):
 @needs_database
 def test_the_orientation_form_offers_consistent_first(dialog):
     """``consistent`` is the default, and a form offers the default
-    first; ``as-found`` stays, one down, for PORMAKE's own choice."""
+    first; ``as-found`` stays, last, for PORMAKE's own choice."""
     offered = [dialog.orientation.itemData(i)
                for i in range(dialog.orientation.count())]
 
-    assert offered == ["consistent", "as-found"]
+    assert offered == ["consistent", "energy", "as-found"]
     assert dialog.orientation.currentData() == "consistent"
+
+
+@needs_database
+def test_by_energy_reads_the_engine_the_panel_has(dialog, window):
+    """The dialog reads an engine and never configures one, as a scan
+    does.  With a copy of its own the build would rank with settings
+    nobody can see."""
+    dock = window.ff_dock
+    assert not dialog.angle_step.isEnabled()
+    assert "engine_options" not in dialog.values()
+
+    dialog.orientation.setCurrentIndex(
+        dialog.orientation.findData("energy"))
+
+    assert dialog.angle_step.isEnabled()
+    assert dialog.engine_line.isEnabled()
+    assert "Force Field panel" in dialog.engine_line.text()
+    dialog.angle_step.setValue(30.0)
+    values = dialog.values()
+    assert values["orientation"] == "energy"
+    assert values["angle_step"] == 30.0
+    assert values["engine"] == dock.engine_name()
+    assert values["engine_options"] == dock.options_for(
+        dock.engine_name())
+
+
+@needs_database
+def test_an_engine_that_cannot_run_says_what_will_rank_instead(
+        dialog, monkeypatch):
+    """Before the build rather than after it, as in the scan dialog."""
+    from xtal.ff.registry import Engine
+    from xtal.params import Availability
+
+    monkeypatch.setattr(Engine, "availability",
+                        lambda self, **_o: Availability(
+                            False, "the engine is not installed"))
+    dialog.orientation.setCurrentIndex(
+        dialog.orientation.findData("energy"))
+
+    assert "the engine is not installed" in dialog.engine_line.text()
+    assert "clearance" in dialog.engine_line.text()
+    line = dialog.engine_line
+    assert line.minimumHeight() >= line.heightForWidth(line.width()), \
+        "the reason is cut off"
 
 
 @needs_database
@@ -1133,7 +1361,7 @@ def test_the_pacs_trimer_row_offers_only_trimers_it_can_partition(
 
     pacs._select("acs")
     row = pacs._rows[0]
-    offered = {row.combo.itemData(i) for i in range(row.combo.count())}
+    offered = _offered(row)
     assert offered == {n.name for n in
                        partition.compatible_nodes(pacs.catalog)}
     assert "N589" in offered and "N86" not in offered

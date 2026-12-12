@@ -56,7 +56,7 @@ import re
 import tempfile
 import time
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -155,6 +155,68 @@ def database_root() -> Path | None:
     return root if root.is_dir() else None
 
 
+def pormake2_blocks() -> Path | None:
+    """PORMAKE2's v2 blocks, vendored beside its code, or ``None``.
+
+    Found by ``find_spec``, as :func:`database_root` is.  Its nodes
+    and linkers were renamed ``P2N``/``P2E`` as they were copied
+    (``scripts/pormake2_blocks.py``), so they replace none of
+    PORMAKE's whichever folder comes first.
+    """
+    try:
+        spec = importlib.util.find_spec("xtal.mof.pormake2")
+    except (ImportError, ValueError):           # pragma: no cover
+        return None
+    if spec is None or not spec.submodule_search_locations:
+        return None
+    root = (Path(list(spec.submodule_search_locations)[0])
+            / "database" / "bbs")
+    return root if root.is_dir() else None
+
+
+@lru_cache(maxsize=64)
+def _is_v2(folder: Path) -> bool:
+    """Whether a folder is PORMAKE2's, asked once of each: finding the
+    package is 70 us, and the picker asks it of every block."""
+    v2 = pormake2_blocks()
+    return v2 is not None and _resolved(folder) == _resolved(v2)
+
+
+@lru_cache(maxsize=1)
+def pormake2_aliases() -> dict[str, str]:
+    """PORMAKE2's v2 block name -> ours (``E40`` -> ``P2E40``), from
+    the table ``scripts/pormake2_blocks.py`` wrote beside the blocks.
+    ``M<n>`` are absent: they kept their names."""
+    import json
+
+    folder = pormake2_blocks()
+    if folder is None:
+        return {}
+    table = folder.parent / "aliases.json"
+    if not table.is_file():
+        return {}
+    return dict(json.loads(table.read_text(encoding="utf-8"))["v2"])
+
+
+@lru_cache(maxsize=1)
+def _pormake2_metadata():
+    """PORMAKE2's ``metadata`` module, loaded by itself.
+
+    By file and not by ``import xtal.mof.pormake2.metadata``, which
+    would run the package's ``__init__`` and with it the builder, ase
+    and spglib -- seconds, for a catalogue that keeps its imports to
+    ``find_spec`` for exactly that reason.  The module needs only
+    numpy.
+    """
+    spec = importlib.util.find_spec("xtal.mof.pormake2")
+    path = Path(list(spec.submodule_search_locations)[0]) / "metadata.py"
+    loader = importlib.util.spec_from_file_location(
+        "xtal_mof_pormake2_metadata", path)
+    module = importlib.util.module_from_spec(loader)
+    loader.loader.exec_module(module)
+    return module
+
+
 def library_root() -> Path | None:
     """Our own ``blocks/``, the polydentate ones, or ``None``.
 
@@ -212,18 +274,45 @@ class BuildingBlock:
     ``bonds`` is the block's fourth section, ``(i, j, letter)``.  It is
     read because it is the only thing that says which atoms a
     connection point stands for -- see :mod:`xtal.mof.attach`.
+
+    ``path`` is ``None`` for a block no file holds, a single metal with
+    its shape held (:mod:`xtal.mof.metal_nodes`); ``text`` is then the
+    ``.xyz`` a build writes (:meth:`on_disk`).
     """
 
     name: str
-    path: Path
+    path: Path | None
     symbols: tuple[str, ...]
     positions: np.ndarray
     connections: tuple[int, ...]
     bonds: tuple[tuple[int, int, str], ...] = ()
+    text: str = field(default="", repr=False)
 
     @property
     def n_connections(self) -> int:
         return len(self.connections)
+
+    def on_disk(self, directory) -> BuildingBlock:
+        """This block as a file a builder can read: itself, unless it
+        is a template, which is written into ``directory``.
+
+        **The file is ``held-Mn_T4.xyz`` and not ``Mn_T4.xyz``**,
+        because PORMAKE2 takes any one-metal block whose file name
+        starts with ``M`` for one of its own nodes and lets the net
+        decide its angles.  Manganese, magnesium and molybdenum would
+        lose the shape they were asked to hold, in silence.
+        """
+        if self.path is not None:
+            return self
+        path = Path(directory) / f"held-{self.name}.xyz"
+        path.write_text(self.text, encoding="utf-8")
+        return replace(self, path=path)
+
+    def _lines(self) -> list[str]:
+        return self._source().splitlines()
+
+    def _source(self) -> str:
+        return self.text or (_text(self.path) if self.path else "")
 
     @property
     def members(self) -> dict[int, tuple[int, ...]]:
@@ -293,9 +382,9 @@ class BuildingBlock:
     def body_symbols(self) -> tuple[str, ...]:
         """The real atoms: what is left once the connection points are
         gone, and the only ones that reach the framework."""
+        points = set(self.connections)
         return tuple(s for i, s in enumerate(self.symbols)
-                     if i not in set(self.connections)
-                     and s != CONNECTION)
+                     if i not in points and s != CONNECTION)
 
     @property
     def composition(self) -> dict[str, int]:
@@ -312,12 +401,79 @@ class BuildingBlock:
         return "".join(f"{s}{n if n > 1 else ''}"
                        for s, n in sorted(self.composition.items()))
 
+    @cached_property
+    def endpoint_metadata(self) -> dict:
+        """PORMAKE2's reading of the connection points: ``x_roles``,
+        ``x_oxidation_states``, ``x_donor_counts`` and ``charge``.
+
+        PORMAKE2's own function over this block, with whatever the
+        file states (``# x_roles = ...`` after the bonds) taking
+        precedence over what it infers -- :mod:`xtal.mof.pormake2.metadata`,
+        unchanged.  It infers a role for any block, PORMAKE's included,
+        where an X on carbon is ``c_endpoint``.
+        """
+        meta = _pormake2_metadata()
+        bonds = (np.array([(i, j) for i, j, _ in self.bonds])
+                 if self.bonds else None)
+        stated = meta.parse_metadata_lines(self._lines())
+        return meta.infer_endpoint_metadata(
+            list(self.symbols), np.asarray(self.positions), bonds, None,
+            stated)
+
+    @property
+    def roles(self) -> tuple[str, ...]:
+        """What each connection point is: ``carboxylate``, ``azole``,
+        ``pyridine``, ``c_endpoint`` ... (:attr:`endpoint_metadata`).
+
+        Kept by what the file says rather than on the block, which is a
+        fresh copy in every catalogue: the MOF builder writes the roles
+        of 560 blocks each time it opens, 40 ms of ring searches."""
+        key = (self.symbols, self.bonds, self._source())
+        if key not in _ROLES:
+            _ROLES[key] = tuple(self.endpoint_metadata["x_roles"])
+        return _ROLES[key]
+
+    @property
+    def stated_charge(self) -> float | None:
+        """The charge the file itself states, or ``None``.
+
+        Only PORMAKE2's linkers state one.  An inferred charge is not
+        offered: the check that reads this says nothing rather than
+        guess (``# charge = -1`` on an imidazolate is a fact; a sum of
+        role guesses over PORMAKE's clusters is not).
+        """
+        stated = _pormake2_metadata().parse_metadata_lines(self._lines())
+        return stated.get("charge")
+
+    @cached_property
+    def ends(self) -> str:
+        """What this block's connection points join to: ``"metal"``,
+        ``"donor"`` or ``"carbon"``.
+
+        ``metal``: one metal and nothing else, a single-metal node.
+        ``donor``: a PORMAKE2 v2 block, whose points stand for the
+        atoms that bind a metal.  ``carbon``: everything else --
+        PORMAKE's blocks, ours, the user's -- which is how every block
+        has always been built.  Decided by where the block came from
+        and not by :attr:`roles`: PORMAKE ships pyridyl linkers that
+        already build against paddlewheels, and reading them as donors
+        would refuse what builds today.
+        """
+        if len(self.body_symbols) == 1 and self.has_metal:
+            return "metal"
+        return ("donor" if self.path is not None
+                and _is_v2(self.path.parent) else "carbon")
+
     def summary(self) -> str:
         """The line the picker shows beside the name."""
         metal = ", metal" if self.has_metal else ""
         return (f"{self.n_connections}-connected{metal}  ·  "
                 f"{self.formula}")
 
+
+#: :attr:`BuildingBlock.roles` already worked out, by what the block's
+#: file says.
+_ROLES: dict[tuple, tuple[str, ...]] = {}
 
 #: A composition query's tokens: an optional leading count and one or
 #: two letters that might be an element symbol -- ``6C``, ``Zn``,
@@ -386,17 +542,63 @@ def matches_search(block: BuildingBlock, query: str) -> bool:
     A composition search, plus names: a word that reads as an element
     or a count and an element is composition -- ``6C``, ``Zn``, ``N``
     -- and any other word must appear in the block's name -- ``N59``,
-    ``paddle``.  Every word is ANDed.  The split is by what a word can
-    be rather than by trying both, because ``N`` tried as a name
-    fragment is in every one of PORMAKE's 700-odd node names and would
-    make a search for nitrogen a search for nothing.
+    ``paddle`` -- or in what else it is called (:func:`search_words`):
+    the paper's name ``v2:E40``, a role, ``azolate``, or a single
+    metal's shape, ``tetrahedral``.  Every word is ANDed.  The split is
+    by what a word can be rather than by trying both, because ``N``
+    tried as a name fragment is in every one of PORMAKE's 700-odd node
+    names and would make a search for nitrogen a search for nothing.
     """
     fragments = [word.lower() for word in str(query or "").split()
                  if _parse_composition(word) == ({}, frozenset())]
     name = block.name.lower()
-    if not all(fragment in name for fragment in fragments):
-        return False
+    missing = [f for f in fragments if f not in name]
+    if missing:
+        words = search_words(block)
+        if not all(any(f in word for word in words) for f in missing):
+            return False
     return matches_composition(block, query)
+
+
+#: One word for each role the files and PORMAKE2's inference spell two
+#: ways: a v2 file says ``azolate`` and ``pyridine_N`` where
+#: ``metadata.infer_endpoint_metadata`` says ``azole`` and ``pyridine``.
+ROLE_NAMES = {"azole": "azolate", "pyridine_N": "pyridine",
+              "pyrimidine_N": "pyrimidine",
+              "chain_N": "chain nitrogen", "chain_n": "chain nitrogen"}
+
+
+def role_names(block: BuildingBlock) -> tuple[str, ...]:
+    """What binds at a block's connection points, each kind once and
+    spelled one way (:data:`ROLE_NAMES`).  Not the ``c_endpoint`` of an
+    X on carbon, which is no donor."""
+    return tuple(dict.fromkeys(
+        ROLE_NAMES.get(role, role) for role in block.roles
+        if not role.endswith("_endpoint")))
+
+
+def search_words(block: BuildingBlock) -> tuple[str, ...]:
+    """What a block is called besides its name, lower case: the paper's
+    name for a PORMAKE2 block, a single metal's shape, and its roles in
+    every spelling there is, so one word finds them all."""
+    if block.ends == "metal":
+        from xtal.mof.metal_nodes import label
+
+        words = label(block).lower().replace(",", "").split()
+        return (f"v2:{block.name.lower()}", *words)
+    roles = role_names(block)
+    words = [*roles, *(spelled.lower() for spelled, role in
+                       ROLE_NAMES.items() if role in roles)]
+    paper = _paper_names().get(block.name)
+    if paper and block.ends == "donor":
+        words.append(f"v2:{paper.lower()}")
+    return tuple(words)
+
+
+@lru_cache(maxsize=1)
+def _paper_names() -> dict[str, str]:
+    """Our name -> PORMAKE2's (``P2E40`` -> ``E40``)."""
+    return {ours: paper for paper, ours in pormake2_aliases().items()}
 
 
 def read_building_block(path) -> BuildingBlock:
@@ -936,8 +1138,19 @@ class _Merged:
 #: The one :class:`_Merged` a catalogue's ``topology_dirs`` holds.
 MERGED_NETS = _Merged()
 
+class _SingleMetals:
+    """Where :class:`Catalog` reads the single metals with their shape
+    held (:mod:`xtal.mof.metal_nodes`), in ``bb_dirs``."""
+
+    def __str__(self) -> str:
+        return "the shape-held single metals"
+
+
+#: The one :class:`_SingleMetals` a catalogue's ``bb_dirs`` holds.
+SINGLE_METALS = _SingleMetals()
+
 #: The stand-ins for a source that is not a folder.
-_SOURCES = (RCSR_LAYERS, RCSR_NETS, MERGED_NETS)
+_SOURCES = (RCSR_LAYERS, RCSR_NETS, MERGED_NETS, SINGLE_METALS)
 
 
 def taken_names() -> frozenset:
@@ -1057,7 +1270,9 @@ class Catalog:
         self.topology_dirs = tuple(
             p if any(p is s for s in _SOURCES) else Path(p)
             for p in self.topology_dirs if p)
-        self.bb_dirs = tuple(Path(p) for p in self.bb_dirs if p)
+        self.bb_dirs = tuple(
+            p if any(p is s for s in _SOURCES) else Path(p)
+            for p in self.bb_dirs if p)
         self._topologies: dict[str, Topology] | None = None
         self._blocks: dict[str, BuildingBlock] | None = None
         self._made: dict[str, Topology] = {}
@@ -1080,12 +1295,17 @@ class Catalog:
         still win over them, and they are ours, so they may replace
         one of PORMAKE's.  :data:`RCSR_LAYERS`, :data:`RCSR_NETS` and
         :data:`MERGED_NETS` go between PORMAKE's nets and the user's
-        for the same reason.
+        for the same reason.  PORMAKE2's v2 blocks
+        (:func:`pormake2_blocks`) come straight after PORMAKE's; they
+        were renamed on the way in, so they replace none of them.
+        The shape-held single metals (:data:`SINGLE_METALS`) follow.
         """
         root = database_root()
         ours = library_root()
         topologies = [root / "topologies"] if root else []
         blocks = [root / "bbs"] if root else []
+        if pormake2_blocks():
+            blocks += [pormake2_blocks(), SINGLE_METALS]
         topologies.append(RCSR_LAYERS)
         topologies.append(RCSR_NETS)
         topologies.append(MERGED_NETS)
@@ -1179,9 +1399,23 @@ class Catalog:
         return tuple(self._blocks.values())
 
     def building_block(self, name: str) -> BuildingBlock:
+        """The block called ``name``, or a PORMAKE2 name spelled
+        ``v2:E40``: the paper's names, which PORMAKE's own blocks
+        already use, resolved through ``aliases.json``."""
         self.building_blocks()
+        name = str(name)
+        if name.startswith("v2:"):
+            name = pormake2_aliases().get(name[3:], name[3:])
+        if (name not in self._blocks
+                and any(d is SINGLE_METALS for d in self.bb_dirs)):
+            # A metal the list leaves out: ``Pd_SP4``.
+            from xtal.mof.metal_nodes import named
+
+            made = named(name)
+            if made is not None:
+                return made
         try:
-            return self._blocks[str(name)]
+            return self._blocks[name]
         except KeyError:
             raise CatalogError(
                 f"no building block called {name!r}; "
@@ -1216,6 +1450,10 @@ class Catalog:
     def _read(self, directories, pattern: str, reader) -> dict:
         out: dict = {}
         for directory in directories:
+            if directory is SINGLE_METALS:
+                from xtal.mof.metal_nodes import templates
+                out.update((b.name, b) for b in templates())
+                continue
             if any(directory is s for s in _SOURCES):
                 from xtal.analysis.rcsr import RcsrError
                 made = (rcsr_layers if directory is RCSR_LAYERS

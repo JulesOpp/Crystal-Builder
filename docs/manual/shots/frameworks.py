@@ -120,6 +120,17 @@ def build_report() -> None:
     grab_dock(win.results_dock, "build-report", 640, 900)   # noqa: F821
 
 
+def metal_builder() -> None:
+    """A tetrahedral zinc chosen on sod over a carbon-ended linker:
+    the linker stays, greyed, with the reason under it."""
+    module, action = MODULES.find("mof.build")
+    values = action.coerce(dict(BLANK, topology="sod", nodes="Zn_T4",
+                                edges="E14"))
+    dialog = MofBuildDialog(module, action, win, values)    # noqa: F821
+    dialog.topology_fold.set_open(False)
+    grab_dialog(dialog, "mof-builder-metal", 1000, 640)
+
+
 # ----------------------------------------------------------------------
 #  frameworks/nets.md
 # ----------------------------------------------------------------------
@@ -279,6 +290,7 @@ def nanotube_tubes() -> None:
 
 
 build_report()
+metal_builder()
 net_panel()
 net_builder()
 draw_block()

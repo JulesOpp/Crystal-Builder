@@ -167,6 +167,12 @@ class ASECalculator(Calculator):
     def n_atoms(self) -> int:
         return self.cell.n_atoms
 
+    @property
+    def model(self):
+        """The ASE calculator underneath, for a caller that speaks
+        ASE itself (:mod:`xtal.ff.as_ase`)."""
+        return self._model
+
     def compute(self, positions, matrix) -> Result:
         """Energy and forces at these cartesian positions."""
         positions = np.asarray(positions, dtype=float).reshape(-1, 3)

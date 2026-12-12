@@ -15,6 +15,8 @@ angle about its own axis is settled.
 ```
 ```{index} single: as-found (orientation rule)
 ```
+```{index} single: by energy (orientation rule)
+```
 
 ## The tie
 
@@ -236,12 +238,62 @@ Three consequences:
 The log reports the count: *settled 24 block(s) about their own axis,
 of 24 that could turn*.
 
+## By energy
+
+```{index} single: linker; turned by energy
+```
+
+**By energy (symmetric)** settles the linkers another way.  The nodes
+go where *consistent* puts them.  Then linkers that the net's symmetry
+relates are turned together, so that one angle stands for all of them;
+every angle a step apart is built; and the one with the lowest energy
+is kept.  The closed form above, and the turn for room, are not used.
+
+Choose it when the linkers crowd one another.  An imidazolate on a
+tetrahedral zinc has no carboxylate to lie flat against, so nothing in
+the default rule says how neighbouring rings should share the space:
+
+| ZIF-8: **sod**, **Zn_T4**, **P2E27** | Consistent | By energy |
+|---|---|---|
+| Closest contact (Å) | 1.78 | 2.15 |
+| UFF energy as built (kcal/mol a cell) | 1731 | 861 |
+| Space group found | *P*1 | *I*-43*m* |
+
+It took 48 candidates and about three seconds.  MOF-5 comes out the
+same either way.
+
+The energy is that of the cell as it was built, with nothing relaxed,
+from the engine the {ref}`Force Field panel <panel-ff_dock>` has
+chosen, with that panel's settings.  The form names it beside *Ranked
+with*.  It is for comparing arrangements of one framework, and is not
+a formation energy.
+
+The results table says what was done: *Linkers ranked by*, the number
+of candidates, the angle chosen for each kind of linker, the energy,
+and *Next arrangement*, how far behind the second best is.  Three
+things to look for there:
+
+- *Linkers ranked by* **the clearance between linkers** means no engine
+  could give an energy; the row says why.  The candidates were then
+  ranked by how much room the linkers have.
+- *Symmetric* **no** means the net's symmetry does not say which way
+  each linker goes.  The arrangement found need not be the best one:
+  `P2E12` on **dia** is 655 kcal/mol lower by *consistent*.
+- A small *Next arrangement* is a choice the ranking hardly made.
+
 ## Settings
 
 *Node orientation* is one parameter of {ref}`Build a framework (MOF)…
-<mod-mof-build>`, `-p orientation=consistent` or `as-found` on the
-command line.  The linker's angle has no setting: there is no earlier
-decision to be faithful to.
+<mod-mof-build>`, `-p orientation=consistent`, `energy` or `as-found`
+on the command line.  Under the first and the last the linker's angle
+has no setting: there is no earlier decision to be faithful to.
+
+*Angle step* (`-p angle_step=15`) is how far apart the angles tried by
+energy are.  15° reaches the 45° that a cubic net's linkers often sit
+at, and 30° steps over it.  A net with several kinds of linker tries
+every combination, so halving the step there multiplies the time many
+times over; a search too large is refused before it starts.  On the
+command line `-p engine=uff` says what ranks them.
 
 ## Limitations
 
