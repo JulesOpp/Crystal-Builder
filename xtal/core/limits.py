@@ -73,6 +73,11 @@ BUDGETS = {
     # under UFF (ZIF-8's 204 atoms, 0.25 s), so 100,000 is two minutes
     # and a million twenty.  An ML engine is tens of times slower.
     "rotation": (100_000, 1_000_000),
+    # Atoms over every framework a random run would name, at the most
+    # it may put in each.  About 2.5 s a framework of 220 atoms, drawn
+    # and built (11 s for PORMAKE's clusters, whose fit to every slot is
+    # searched), so a thousand of 300 atoms is 40 minutes to 3 hours.
+    "random": (30_000, 300_000),
     # A two-color print's triangles, both colors: the mesher holds
     # about 400 bytes a triangle at its peak (MOF-5, 2.0 M triangles
     # at 0.10 A, 0.8 GB), so 8 M is about 3 GB.
@@ -352,6 +357,27 @@ def check_graphene(recipe, profile=None) -> Verdict:
         return f"{k} x {k} is the largest repeat that fits"
     return _judge("graphene", graphene_atoms(recipe), profile,
                   "the sheets would have {} atoms", fits)
+
+
+def check_framework(n_atoms: int, profile=None) -> Verdict:
+    """One framework, before it is built: what the window holds of it
+    is what it holds of a supercell."""
+    return _judge("supercell", n_atoms, profile,
+                  "this framework would have {} atoms",
+                  lambda limit: "a smaller net or smaller blocks "
+                  "would fit")
+
+
+def check_random(count_: int, max_atoms: int, profile=None) -> Verdict:
+    """A run of frameworks drawn at random, at the most atoms each may
+    have: their sizes are not known until they are drawn, and the whole
+    run is sized before that."""
+    return _judge("random", count_ * max_atoms, profile,
+                  f"{count(count_)} frameworks of up to "
+                  f"{count(max_atoms)} atoms could come to {{}} atoms "
+                  f"to build",
+                  lambda limit: f"{count(max(int(limit // max_atoms), 1))} "
+                  "of that size fit")
 
 
 def check_phonons(n_atoms: int, p, profile=None) -> Verdict:

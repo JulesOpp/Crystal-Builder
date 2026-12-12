@@ -140,6 +140,8 @@ PACKAGE_DATA = {
                           "database/bbs/*.xyz", "database/aliases.json",
                           "database/data/*.csv", "database/data/README.md",
                           "database/data/oxidation_states/*.json"],
+    # The nets its random sampler may draw, asked of each once.
+    "xtal/mof/pormake2/random_mof_generation": ["topology_status/*"],
     # Our own four, and they are four files rather than 3271 -- but
     # they are the only polydentate blocks anybody has, so a bundle
     # without them is one that cannot build MFU-4l at all.  Named
