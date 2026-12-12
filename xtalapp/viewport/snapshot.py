@@ -17,33 +17,8 @@ from __future__ import annotations
 import ast
 import sys
 
-import numpy as np
-
-
-def _direction(lattice, view) -> np.ndarray:
-    matrix = np.asarray(lattice.matrix, dtype=float)
-    if isinstance(view, str):
-        if view == "diagonal":
-            return np.array([1.0, 1.0, 0.6])
-        # Looking *down* an axis means standing on its far end.
-        return -matrix["abc".index(view)]
-    if isinstance(view, dict):
-        return -lattice.plane_normal(view["hkl"])
-    return -np.asarray(lattice.to_cart(np.asarray(view, float)))
-
-
-def settings_for(view, args):
-    """The project's view, with the style and cell box the render was
-    asked for over it where one was (``None`` is the view's own).  A
-    fresh ViewSettings here drew every picture in the defaults,
-    whatever an assistant had set."""
-    from xtalapp.viewport.view_settings import ViewSettings
-
-    settings = ViewSettings.from_dict(view or {})
-    for name in ("style", "show_cell"):
-        if args.get(name) is not None:
-            setattr(settings, name, args[name])
-    return settings
+from xtal.agent.render import settings_for
+from xtal.view.projection import direction_for
 
 
 def draw(project, out, args) -> None:
@@ -75,7 +50,7 @@ def draw(project, out, args) -> None:
     # view's own projection is not the picture's.
     scene.set_projection("orthographic")
     scene.reset_camera()
-    scene.look_along(_direction(structure.lattice, args["view"]))
+    scene.look_along(direction_for(structure.lattice, args["view"]))
     scene.renderer.ResetCamera()
     window.Render()
     grabber = vtkWindowToImageFilter()

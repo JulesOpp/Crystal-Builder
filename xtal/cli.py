@@ -107,7 +107,8 @@ def cmd_inspect(args) -> int:
 
 
 def cmd_render(args) -> int:
-    """A PNG of the structure, drawn as the viewport draws it."""
+    """A PNG of the structure, drawn as the viewport draws it, or the
+    same view as CDXML."""
     from xtal.agent.render import render
 
     view = args.view.strip()
@@ -119,9 +120,17 @@ def cmd_render(args) -> int:
     elif "," in view:
         view = [float(x) for x in view.split(",")]
     width, _, height = args.size.partition("x")
+    cue = args.depth_cue
+    if isinstance(cue, str):
+        cue = [float(x) for x in cue.split(",")]
     answer = render(_load(args.file), args.output, view=view,
                     size=(int(width), int(height or width)),
-                    style=args.style)
+                    style=args.style, draw_style=args.draw_style,
+                    depth_cue=cue,
+                    color_by_element=args.color_by_element,
+                    wedges=args.wedges, cell=args.cell,
+                    explicit_hydrogens=args.explicit_hydrogens,
+                    oxidation_states=args.oxidation_states)
     print(answer.to_json() if args.json else answer)
     return 0 if answer.ok else 1
 
@@ -258,7 +267,14 @@ def cmd_convert(args) -> int:
         raise ValueError(f"{args.output} is the input; convert writes "
                          f"a new file, so give it another name")
     structure = _apply_transforms(_load(args.input), args)
-    FORMATS.write(structure, args.output)
+    if args.format:
+        from xtal.io.export import for_export
+        fmt = FORMATS.get(args.format)
+        FORMATS.write(structure if fmt.settles_bonds
+                      else for_export(structure),
+                      args.output, fmt=args.format)
+    else:
+        FORMATS.write(structure, args.output)
     info = properties.info(structure)
     print(f"wrote {args.output}: {info.formula}, "
           f"{info.n_sites} sites, {info.n_atoms} atoms, "
@@ -662,7 +678,14 @@ def cmd_run(args) -> int:
         if not args.json:
             print(f"filed as {filed.path}")
     if args.output and result.structure is not None:
-        FORMATS.write(result.structure, args.output)
+        # A CIF with the perceived graph in it: a MOF build's linkers
+        # are bonded by the stored graph, not by _geom_bond, and
+        # another program reading the file got the joints and loose
+        # linkers -- ChemDraft's readback of a build among them.
+        extra = ({"perception": True}
+                 if FORMATS.by_extension(args.output).name == "cif"
+                 else {})
+        FORMATS.write(result.structure, args.output, **extra)
     if args.json:
         from xtal.agent.session import _report_data
         _emit_json({"ok": bool(result.ok), "summary": result.summary(),
@@ -778,9 +801,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_inspect)
 
     p = sub.add_parser("render", help="draw the structure to a PNG, as "
-                                      "the viewport would")
+                                      "the viewport would, or to "
+                                      "ChemDraw's CDXML")
     p.add_argument("file")
-    p.add_argument("output", help="the .png to write")
+    p.add_argument("output", help="the .png to write, or a .cdxml "
+                                  "(written without OpenGL)")
     p.add_argument("--view", default="diagonal",
                    help="diagonal, a, b, c, a lattice direction "
                         "u,v,w, or a plane \"(h,k,l)\" seen along "
@@ -790,6 +815,31 @@ def build_parser() -> argparse.ArgumentParser:
                         "spacefill, wireframe, polyhedra ... "
                         "(default: %(default)s)")
     p.add_argument("--size", default="800x600", metavar="WxH")
+    drawing = p.add_argument_group(
+        "a .cdxml's drawing", "as Export to ChemDraw's dialog draws it; "
+                              "refused for a .png")
+    drawing.add_argument("--draw-style", choices=("acs", "skeletal"),
+                         help="ChemDraw's document style (default: acs)")
+    drawing.add_argument("--depth-cue", nargs="?", const=True,
+                         default=False, metavar="START,END,STRENGTH",
+                         help="grey the back of the drawing towards "
+                              "white; the values are fractions, the "
+                              "view's own when left out")
+    drawing.add_argument("--color-by-element", action="store_true",
+                         help="heteroatom labels in their element's "
+                              "colour")
+    drawing.add_argument("--wedges", action=argparse.BooleanOptionalAction,
+                         default=None,
+                         help="single bonds out of the page as wedges "
+                              "(default: the style's -- on in skeletal)")
+    drawing.add_argument("--no-cell", dest="cell", action="store_false",
+                         help="leave the cell's edges out")
+    drawing.add_argument("--explicit-hydrogens", action="store_true",
+                         help="each hydrogen an atom of its own, not "
+                              "folded into its neighbour's label")
+    drawing.add_argument("--oxidation-states", action="store_true",
+                         help="each metal's oxidation state as a "
+                              "superscript numeral on its atom")
     _json_flag(p)
     p.set_defaults(func=cmd_render)
 
@@ -859,6 +909,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Niggli-reduce the cell")
     p.add_argument("--wrap", action="store_true",
                    help="fold every atom into the cell")
+    p.add_argument("--format",
+                   help="write this format whatever the extension "
+                        "says (chemdraft: a CIF with the cell drawn "
+                        "out, for ChemDraft); written as an export, "
+                        "without markers or net edges")
     p.set_defaults(func=cmd_convert)
 
     p = sub.add_parser(

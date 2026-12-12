@@ -743,14 +743,136 @@ class DocumentSet:
         if target is None:                          # pragma: no cover
             return
         try:
-            written = viewport.save_image(target, **options)
+            if target.suffix.lower() == ".cdxml" and document is not None \
+                    and hasattr(viewport, "save_cdxml"):
+                # Drawn as Export to ChemDraw last drew, unasked: the
+                # dialog is the one place that choice is made.
+                from xtalapp.chemdraft import drawing_options
+                written = viewport.save_cdxml(
+                    target, options=drawing_options(self.window,
+                                                    document))
+            else:
+                written = viewport.save_image(target, **options)
         except (KeyError, OSError) as exc:
             QMessageBox.warning(self.window, "Could not export image",
                                 str(exc))
             return
         written = Path(written)
         self.window.settings.last_directory = str(written.parent)
-        self.window.show_message(f"wrote {written.name}")
+        said = f"wrote {written.name}"
+        summary = getattr(viewport, "last_summary", None)
+        if written.suffix.lower() == ".cdxml" and summary is not None:
+            said += f": {summary.text}"
+        self.window.show_message(said)
+
+    def export_chemdraft(self) -> None:
+        """The structure as ChemDraft reads it, seen as it is on screen.
+
+        :func:`xtal.io.exchange.write_for_chemdraft` -- the CIF with
+        every atom and bond of the cell drawn out -- with the window's
+        camera as its ``_xtal_view_*`` tags, so ChemDraft opens the
+        crystal turned the way it was being looked at.  It goes
+        beside the structure in its workspace entry, named for the
+        file, without asking where: like Save File, it is somewhere to
+        find it again.  Only a document with no entry is asked.
+        """
+        document = self.current_document()
+        if document is None:
+            return
+        target = self._chemdraft_target(document)
+        if target is None:
+            return
+        from xtal.io import exchange
+        from xtalapp.chemdraft import view_of
+        view = view_of(self.window, document)
+        try:
+            written = exchange.write_for_chemdraft(document.structure,
+                                                   target, view=view)
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self.window, "Could not export",
+                                str(exc))
+            return
+        said = f"wrote {written.name} for ChemDraft"
+        left_out = exchange.left_out(document.structure)
+        if left_out:
+            said += f"; left out {left_out}"
+        self.window.show_message(said)
+        self.window.refresh_workspace()
+
+    def export_chemdraw(self) -> None:
+        """The view as ChemDraw chemistry, into the structure's entry.
+
+        Asked how to draw it and what to call it
+        (:class:`~xtalapp.dialogs.chemdraw_export.ChemDrawExportDialog`)
+        and never where: the file is filed the way Export to ChemDraft
+        files its CIF, into the entry, and only a document with no
+        entry is asked for a folder.  The choice is kept
+        (``AppSettings.chemdraw_options``) for Send to ChemDraft and
+        Export Image's CDXML, which draw with it without asking.
+        """
+        document = self.current_document()
+        viewport = self.current_viewport()
+        if document is None or viewport is None \
+                or not hasattr(viewport, "save_cdxml"):
+            return
+        from xtalapp.chemdraft import drawing_options
+        from xtalapp.dialogs.chemdraw_export import ChemDrawExportDialog
+        settings = self.window.settings
+        folder = (document.entry.path if document.entry is not None
+                  else None)
+        answer = ChemDrawExportDialog.ask(
+            document.view, self._stem(document),
+            last=settings.chemdraw_options, folder=folder,
+            parent=self.window)
+        if answer is None:
+            return
+        name, chosen = answer
+        settings.chemdraw_options = chosen
+        if folder is not None:
+            target = folder / name
+        else:
+            target = self._ask_where(name, "Export to ChemDraw",
+                                     "CDXML (*.cdxml)")
+            if target is None:
+                return
+        try:
+            written = Path(viewport.save_cdxml(
+                target, options=drawing_options(self.window, document,
+                                                 chosen)))
+        except (ValueError, OSError) as exc:
+            QMessageBox.warning(self.window, "Could not export",
+                                str(exc))
+            return
+        said = f"wrote {written.name} for ChemDraw"
+        summary = getattr(viewport, "last_summary", None)
+        if summary is not None:
+            said += f": {summary.text}"
+        self.window.show_message(said)
+        self.window.refresh_workspace()
+
+    @staticmethod
+    def _stem(document) -> str:
+        return (document.path.stem if document.path is not None
+                else str(document.structure.meta.get("title")
+                         or "structure"))
+
+    def _chemdraft_target(self, document) -> Path | None:
+        name = f"{self._stem(document)}.chemdraft.cif"
+        if document.entry is not None:
+            return document.entry.path / name
+        return self._ask_where(name, "Export to ChemDraft",
+                               "ChemDraft CIF (*.cif)")
+
+    def _ask_where(self, name, title, kinds) -> Path | None:
+        """A save panel for a document with no entry to file into."""
+        chosen, _ = QFileDialog.getSaveFileName(
+            self.window, title,
+            str(Path(self.window.settings.last_directory) / name),
+            kinds)
+        if not chosen:
+            return None
+        self.window.settings.last_directory = str(Path(chosen).parent)
+        return Path(chosen)
 
     def export_net(self) -> None:
         """The drawn net as ``.cgd``, for Systre to name.

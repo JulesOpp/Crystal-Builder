@@ -804,7 +804,38 @@ def test_every_image_format_says_what_it_costs(window):
         assert dialog.note.text().strip()
         seen.add(dialog.note.text())
     assert len(seen) == dialog.format.count()
-    assert "editable" in dialog.note.text()         # SVG is the last
+    dialog.format.setCurrentIndex(3)
+    assert "editable" in dialog.note.text()         # SVG
+
+
+def test_export_image_offers_cdxml_and_writes_the_view(
+        window, rutile_cif, tmp_path, monkeypatch):
+    """ChemDraw is offered beside SVG, with neither a size nor a
+    background to set -- it is chemistry, not pixels -- and the path
+    reaches the viewport as a ``.cdxml``, which ``save_image`` sends to
+    the CDXML writer."""
+    from PySide6.QtWidgets import QDialog
+
+    from xtalapp.dialogs.image_export import ImageExportDialog
+    dialog = ImageExportDialog(window, directory=tmp_path, stem="rutile")
+    dialog.format.setCurrentIndex(dialog.format.findData(".cdxml"))
+    assert dialog.target().name == "rutile.cdxml"
+    assert not dialog.scale.isEnabled()
+    assert not dialog.transparent.isEnabled()
+    assert dialog.options() == {"magnification": 1, "transparent": False}
+    assert "ChemDraw" in dialog.note.text()
+
+    window.open_path(rutile_cif)
+    target = tmp_path / "view.cdxml"
+
+    def stub(self):
+        self.format.setCurrentIndex(self.format.findData(".cdxml"))
+        self.path.setText(str(target))
+        return QDialog.Accepted
+
+    monkeypatch.setattr(ImageExportDialog, "exec", stub)
+    window.export_image()
+    assert window.current_viewport().saved == (target, 1, False)
 
 
 def test_the_image_dialog_swaps_the_suffix_with_the_format(window,
@@ -843,6 +874,27 @@ def test_export_writes_p1_when_the_dialog_asks_for_it(
     # ...and the document did not adopt it, which is the whole point
     # of the split.
     assert window.current_document().path.name == "rutile.cif"
+
+
+def test_export_as_cif_for_chemdraft_writes_that_format_not_cif(
+        window, rutile_cif, tmp_path, monkeypatch):
+    """Two formats write .cif; the dialog passed no format, so the
+    extension chose plain CIF and the ChemDraft choice did nothing."""
+    from PySide6.QtWidgets import QDialog
+
+    from xtal.io.exchange import VERSION_TAG
+    from xtalapp.dialogs.export import ExportDialog
+    window.open_path(rutile_cif)
+    target = tmp_path / "for-chemdraft.cif"
+
+    def stub(self, *args, **kwargs):
+        self.format.setCurrentIndex(self.format.findData("chemdraft"))
+        self.path.setText(str(target))
+        return QDialog.Accepted
+
+    monkeypatch.setattr(ExportDialog, "exec", stub)
+    window.export_dialog()
+    assert VERSION_TAG in target.read_text()
 
 
 def test_file_tree_opens_structures(window, rutile_cif):

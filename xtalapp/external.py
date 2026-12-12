@@ -38,6 +38,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from xtal import chemdraft
 from xtal.ff.dftb import calculator as dftb
 from xtal.ff.dftb import hsd
 from xtal.ff.xtb import calculator as xtb
@@ -116,6 +117,12 @@ TOOLS = (
          "Blender add-on: Blender 3.x ships it, 4.2 and later offer it "
          "under Get Extensions.",
          (Reference("blender.org", "https://www.blender.org"),)),
+    Tool(chemdraft.SETTING, "ChemDraft", "file",
+         "File > Export to Draw > Send to ChemDraft hands it the "
+         "view as CDXML.  Found in Applications (or under Programs "
+         "on Windows); name it here for one built from source -- "
+         "the binary will do.",
+         (github("jgassens/ChemDraft"),)),
     Tool("tools/waveplot", "waveplot", "file",
          "DFTB+'s orbital plotter, for Modules > DFTB+ > Orbital.  It "
          "ships with DFTB+.", _DFTB[1:]),
@@ -162,6 +169,8 @@ def status(settings, tool: Tool) -> tuple[bool, str]:
                                settings.path_setting(tool.key))
     if tool.key == SLATER_KOSTER:
         return _parameters_status(settings.path_setting(tool.key))
+    if tool.key == chemdraft.SETTING:
+        return _chemdraft_status(settings.path_setting(tool.key))
     return _blocks_status(tool, settings.path_setting(tool.key))
 
 
@@ -180,6 +189,17 @@ def locate(settings, tool: Tool) -> Path | None:
             return Path(found)
     bundled = _BUNDLED.get(tool.key)
     return bundled() if bundled is not None else None
+
+
+def _chemdraft_status(given) -> tuple[bool, str]:
+    found = chemdraft.find_chemdraft(given)
+    if found is not None:
+        version = f" (version {found.version})" if found.version else ""
+        return True, f"Found at {found.path}{version}."
+    looked = [str(p) for p in chemdraft.known_places()]
+    if given:
+        looked.insert(0, given)
+    return False, f"Not found.  Looked at {_join(looked)}."
 
 
 # -- one program -------------------------------------------------------

@@ -42,7 +42,15 @@ from PySide6.QtWidgets import (
 from xtal.commands.clipboard import Fragment
 from xtal.core import atom_groups, limits
 from xtal.workspace import resolved
-from xtalapp import docks, external, layout, menus, windows, workers
+from xtalapp import (
+    chemdraft,
+    docks,
+    external,
+    layout,
+    menus,
+    windows,
+    workers,
+)
 from xtalapp.actions import ActionRegistry
 from xtalapp.autosave import Autosaver
 from xtalapp.dialogs.display_range import DisplayRangeDialog
@@ -524,6 +532,21 @@ class MainWindow(ShellRefresh, SymmetryActions, EditActions,
 
     def export_net(self) -> None:
         self.document_set.export_net()
+
+    def export_chemdraft(self) -> None:
+        self.document_set.export_chemdraft()
+
+    def export_chemdraw(self) -> None:
+        self.document_set.export_chemdraw()
+
+    def send_chemdraft(self) -> None:
+        chemdraft.send(self, "cdxml")
+
+    def send_chemdraft_cif(self) -> None:
+        chemdraft.send(self, "cif")
+
+    def _refresh_chemdraft(self) -> None:
+        chemdraft.refresh_actions(self)
 
     def send_to_topcryst(self) -> None:
         self.document_set.send_to_topcryst()
@@ -1150,6 +1173,7 @@ class MainWindow(ShellRefresh, SymmetryActions, EditActions,
         """
         external.apply_hints(self.settings)
         self._refresh_module_availability()
+        self._refresh_chemdraft()
         for dock in (self.ff_dock, self.dftb_dock):
             dock.set_parameter_directory(
                 self.settings.path_setting(external.SLATER_KOSTER))

@@ -1,8 +1,8 @@
 # File formats
 
 Crystal Builder reads and writes eight structure formats, the LAMMPS
-data file among them, and writes a ninth, a periodic PDB for
-viewers. Each one keeps a different part of
+data file among them, and writes two more: a periodic PDB for
+viewers, and a CIF for ChemDraft. Each one keeps a different part of
 what a structure is.  After this page
 you know which format to reach for, what a round trip through it
 loses, why a CIF written here carries its bonds, and what a project
@@ -20,7 +20,9 @@ each is read, written or both:
 $ xtal formats
 name   read  write  extensions
 cif    yes   yes    .cif .mcif
+chemdraft  -    yes    .cif
 xtalproj yes   yes    .xtalproj
+shelx  yes    -     .res .ins
 poscar yes   yes    .poscar .vasp
 pmg-json yes   yes    .json
 cssr   yes   yes    .cssr
@@ -558,6 +560,144 @@ its mass, which this writer and most others put there, or else the
 element of that mass.  `atom_style` `full`, `charge`, `molecular` and
 `atomic` are read, named after *Atoms* or told apart by the number of
 columns.
+
+## CIF for ChemDraft
+
+```{index} single: ChemDraft; CIF for
+```
+
+*Export…* with **CIF for ChemDraft** (or `xtal convert FILE out.cif
+--format chemdraft`) writes an ordinary CIF and, after it, the unit
+cell drawn out: every atom of the cell once, and every bond once with
+the lattice translation it crosses and its order. ChemDraft draws the
+crystal from that section without applying any symmetry, and keeps
+the whole file, so sending it back to Crystal Builder reopens the
+structure it was, bonds and all. Markers and net edges are left out,
+as in every export.
+
+The file is still a CIF, and *Open…* reads it as one. If the cell
+section no longer matches the structure above it, because another
+program edited one and not the other, a warning says so and the
+section is ignored. The tags are specified in
+`docs/formats/chemdraft-exchange.md` in the source.
+
+*File ▸ Export to Draw ▸ Export to ChemDraft…* writes the same
+file in one step,
+beside the structure in its workspace entry as `NAME.chemdraft.cif`,
+and adds which way the structure was being looked at: the camera's
+direction, its up and whether it was orthographic, as the
+`_xtal_view_*` tags, so ChemDraft opens the crystal turned the way it
+was on screen. The status bar says what was left out.
+
+### Sending to ChemDraft
+
+```{index} single: ChemDraft; Send to
+```
+
+Two entries under *File ▸ Export to Draw* write a file and open it
+in ChemDraft in
+one step. Each file goes into a `chemdraft` folder in the structure's
+workspace entry, so ChemDraft's *Send back* has a real place to
+return to. Every send is a new file -- `NAME.cdxml`, then
+`NAME-2.cdxml` and so on -- so a drawing edited and saved in ChemDraft
+is never written over.
+
+- **Send to ChemDraft** sends the view as CDXML, the same file
+  *Export Image…* writes as **ChemDraw (CDXML)** below, but never
+  with wedges: ChemDraft would read them as stereochemistry. Any
+  ChemDraft opens it.
+- **Send .cif to ChemDraft** sends the CIF for ChemDraft, with the
+  camera, as *Export to ChemDraft…* writes it.
+
+ChemDraft cannot yet read a `.cif`, so *Send .cif to ChemDraft* stays
+greyed until a version that does is installed. Hover over a greyed
+entry to see why: ChemDraft was not found, it does not read the file
+yet, or the installed version is older than the one that does.
+ChemDraft is found in Applications, or on Windows where its
+installer registered it, under `AppData\Local\ChemDraft` or under
+`AppData\Local\Programs`. For any other copy, such as one built
+from source, set its path in *Preferences ▸ Engines ▸ ChemDraft*.
+
+## ChemDraw (CDXML)
+
+```{index} single: ChemDraw; CDXML
+```
+
+ChemDraw is two-dimensional, so it is sent the *view* rather than the
+crystal. *Export Image…* with **ChemDraw (CDXML)** writes the atoms
+and bonds on screen as ChemDraw chemistry, placed as the camera has
+them: turn the structure until the molecule reads well, then export.
+Each drawn atom is one ChemDraw atom, with its hydrogens folded into
+its label, and every atom states its hydrogens, so an atom whose
+neighbours are outside the view is not filled up with more. A bond is
+written only when both its ends are drawn, and aromatic rings come
+out as alternating single and double bonds, because ChemDraw does not
+read a bond order of 1.5. A single bond from N, O, S, P or a halogen
+to a metal is written as a dative bond from that donor; a metal's
+bond to carbon or hydrogen stays an ordinary bond. A dative bond uses
+none of the donor's valence, so each donor carries the bonds it is
+short as a charge -- `Cl-` in NaCl, `O-` on a carboxylate, `O2-` for
+an oxo -- and each metal its oxidation state as a charge, if the file
+gives one, such as the `2+` of `Zn2+` in a CIF. Where the file gives
+none, the metal's common oxidation state is written only if the
+drawing then comes out neutral, and the status bar says which way it
+went: the common state is a guess, wrong for some iron, chromium,
+titanium and vanadium, and a view that cuts a ligand does not balance
+anyway. A donor with a bond the view cuts gets no charge. In an odd
+aromatic ring on a metal, such as an imidazolate, the nitrogen on the
+metal is the atom left without a double bond, so it carries the ring's
+charge. A whole-number charge on any other atom is an
+oxidation state, not a formal charge, and is not written as one. The
+cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
+markers -- is left out, and the status bar counts it.
+*File ▸ Export to Draw ▸ Export to ChemDraw…* asks how to draw it,
+then writes it beside the structure in its workspace entry. The
+dialog has:
+
+- **Style**: *ACS Document 1996*, ChemDraw's journal style, or
+  *Skeletal*, the window's Skeletal style brought to ChemDraw's page.
+- **Depth cue**: fades the back of the drawing towards white, in 16
+  greys, from *Fade starts at* to *Fully faded at* by *Amount*. It
+  opens at the view's own depth cue. With it off, an ACS drawing is
+  black throughout, while a Skeletal one is still greyed at the back,
+  as the window draws it.
+- **Colour labels by element**: heteroatom labels in their element
+  colours, including any colour set by hand. Bonds and carbons stay
+  black.
+- **Wedges**: a bond tilted well out of the page is drawn as a wedge
+  towards you or a hashed wedge going back. Choosing a style sets it
+  to that style's default (on for Skeletal, off for ACS) unless you
+  have clicked it yourself.
+- **Cell box**: the cell's edges, as lines behind the drawing.
+- **Hydrogens in labels**: `NH2`, `OH`. Off, each hydrogen is an atom
+  with its own bond.
+- **Oxidation states**: each metal's oxidation state, and any the
+  file gives another atom, as a superscript Roman numeral, as Zn(II) is written,
+  tied to its atom, so it moves with the atom in ChemDraw. The
+  charges are written either way.
+- **File name**: `NAME.cdxml` to start with. The file always goes
+  into the entry; only a structure with no workspace entry is asked
+  where to save.
+
+The status bar says what was written and what was left out, and
+warns when the view looks straight down a cell axis, where atoms
+behind one another fall on the same spot on the page.
+*Send to ChemDraft* and *Export Image…*'s CDXML draw the same way as
+the last export, without asking; until the dialog has been used, they
+draw in ACS with the cell and folded hydrogens.
+
+The command line and an assistant take the same picture:
+`xtal render FILE out.cdxml --view c` writes it with no OpenGL,
+looking along the named direction as the PNG render does. It takes
+the dialog's options as flags -- `--draw-style skeletal`,
+`--depth-cue` (the view's fade) or `--depth-cue=0.3,1,0.7` (start,
+end and amount, as fractions), `--color-by-element`, `--wedges` or
+`--no-wedges`, `--no-cell`, `--explicit-hydrogens` and
+`--oxidation-states` -- and an
+assistant's `render` the same as keywords. With none of them it
+draws in ACS with the cell and folded hydrogens, never in the last
+choice made in the dialog, so a script's file does not change when
+somebody exports by hand. A PNG refuses them.
 
 ## Worked example: a round trip through two formats
 

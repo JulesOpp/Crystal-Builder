@@ -100,6 +100,7 @@ from vtkmodules.vtkRenderingCore import (
     vtkWindowToImageFilter,
 )
 
+from xtal.view.projection import up_for
 from xtalapp.viewport import label_atlas, sketch
 from xtalapp.viewport import scene as scene_model
 from xtalapp.viewport.builder import AXIS_COLORS
@@ -2255,10 +2256,7 @@ class VtkScene:
         distance = camera.GetDistance() or 10.0
         camera.SetPosition(*(focal - direction * distance))
         if up is None:
-            trial = np.array([0.0, 0.0, 1.0])
-            if abs(np.dot(trial, direction)) > 0.9:
-                trial = np.array([0.0, 1.0, 0.0])
-            up = np.cross(direction, np.cross(trial, direction))
+            up = up_for(direction)
         camera.SetViewUp(*np.asarray(up, dtype=float))
         self.renderer.ResetCameraClippingRange()
 
@@ -2512,7 +2510,7 @@ def projection_for(renderer, size):
     by projecting a point one radius to the side of it, and the matrix
     alone does not say which way that is.
     """
-    from xtalapp.viewport.svg_export import Projection
+    from xtal.view.projection import Projection
 
     camera = renderer.GetActiveCamera()
     width, height = int(size[0]), int(size[1])

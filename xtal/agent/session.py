@@ -279,20 +279,38 @@ class Session:
     def render(self, path: PathName, view: View = "diagonal",
                size: tuple[int, int] = (800, 600),
                style: str | None = None, highlight: Sequence[int] = (),
-               show_cell: bool | None = None) -> VerbResult:
+               show_cell: bool | None = None,
+               draw_style: str | None = None,
+               depth_cue: bool | list[float] = False,
+               color_by_element: bool = False,
+               wedges: bool | None = None, cell: bool = True,
+               explicit_hydrogens: bool = False,
+               oxidation_states: bool = False) -> VerbResult:
         """A PNG of the current structure, drawn with the view
-        ``set_view`` gave it -- see :func:`xtal.agent.render.render`.
+        ``set_view`` gave it -- see :func:`xtal.agent.render.render`;
+        a ``path`` ending ``.cdxml`` writes that view for ChemDraw
+        instead, with no OpenGL, and says what it left out.
         ``view`` is ``"diagonal"``, ``"a"``, ``"b"``, ``"c"``, a
         lattice direction ``[u, v, w]``, or a plane ``{"hkl": [h, k,
         l]}`` seen face on, along its normal.  ``style`` and
         ``show_cell`` draw this picture otherwise without changing the
         view; left out, they are the view's own.  ``highlight`` names
         P1 atoms to draw selected, which is how to find the atoms a
-        diagnostic names."""
+        diagnostic names.  A ``.cdxml`` takes Export to ChemDraw's
+        options: ``draw_style`` (``"acs"`` or ``"skeletal"``),
+        ``depth_cue`` (true, or ``[start, end, strength]``),
+        ``color_by_element``, ``wedges`` (left out, the style's
+        choice), ``cell``, ``explicit_hydrogens`` and
+        ``oxidation_states``; a ``.png`` refuses them."""
         from xtal.agent.render import render
         answer = render(self.structure, path, view=view, size=size,
                         style=style, highlight=highlight,
-                        show_cell=show_cell, view_settings=self._view)
+                        show_cell=show_cell, view_settings=self._view,
+                        draw_style=draw_style, depth_cue=depth_cue,
+                        color_by_element=color_by_element,
+                        wedges=wedges, cell=cell,
+                        explicit_hydrogens=explicit_hydrogens,
+                        oxidation_states=oxidation_states)
         answer.atoms_before = answer.atoms_after = self.n_atoms
         self._record("render", {"path": str(path), "view": view},
                      answer)

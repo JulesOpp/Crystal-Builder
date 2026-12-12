@@ -80,7 +80,7 @@ means. Which site rows the answer carries is chosen when it is read:
 default: the sites a diagnostic names), `"all"` or `"none"`, as does
 `xtal inspect --sites`.
 
-### `render(path, view, size, style, highlight, show_cell)`
+### `render(path, view, size, style, highlight, show_cell, draw_style, depth_cue, color_by_element, wedges, cell, explicit_hydrogens, oxidation_states)`
 
 A PNG, drawn as the viewport draws it, in a subprocess. `view` is
 `"diagonal"`, `"a"`, `"b"`, `"c"`, a lattice direction `[u, v, w]`,
@@ -94,6 +94,32 @@ Everything else `set_view` set (rings, colour by, display ranges) is
 drawn too, except the projection: a headless render is always
 orthographic, so a straight channel looks straight. Comes back
 `ok=False` with `RENDER_UNAVAILABLE` where there is no OpenGL.
+
+A `path` ending `.cdxml` writes the same view for ChemDraw instead:
+the atoms and bonds on screen as chemistry, placed as the camera has
+them, hydrogens folded into their labels. It needs no OpenGL and no
+subprocess, and `data["summary"]` says what it held and what it left
+out (bonds leaving the view, markers, pores). There is no picture to
+look at; render a `.png` for that.
+
+A `.cdxml` is drawn as File ▸ Export to Draw ▸ Export to ChemDraw…'s
+dialog draws it, and the rest of the keywords are that dialog's:
+`draw_style` `"acs"` (ACS Document 1996, the default) or `"skeletal"`
+(the Skeletal style's proportions, its back greyed); `depth_cue` true
+(the view's own fade) or `[start, end, strength]`, three fractions,
+greying the back of the drawing towards white; `color_by_element`
+(heteroatom labels in the view's element colours); `wedges` (single
+bonds out of the page as wedges and hashes; left out, on in Skeletal
+and off in ACS); `cell` false to leave the cell's edges off the page;
+`explicit_hydrogens` to draw each hydrogen as an atom rather than in
+its neighbour's label; `oxidation_states` to tag each metal (and any
+atom the file gives one) with its oxidation state as a superscript
+numeral. Formal charges are written either way: a donor on a metal
+carries the bonds it is short (Cl-, a carboxylate's O-), the metal its
+oxidation state, the file's or else its common one, which
+`data["summary"]` names. `data["drawing"]` says what was chosen; asked
+for none, the file is the one it always was, never the person's last
+choice in the dialog. Asked of a `.png` they are refused.
 
 ### `view()`
 

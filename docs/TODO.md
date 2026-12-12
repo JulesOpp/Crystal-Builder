@@ -448,6 +448,15 @@ Raised while using the application; no phase yet.
 
 ## Interface
 
+### Set ChemDraft's CIF version gate (2026-12-08)
+
+File > Export to Draw > Send .cif to ChemDraft is greyed until
+`xtal.chemdraft.READS_CIF` names the ChemDraft release that opens
+Crystal Builder's CIF.  It is `None` because ChemDraft 1.2.4 opens
+only `.chemdraft`, `.cdxml` and `.cdx`.  Set it when Jeremiah names
+the release (jgassens/ChemDraft's 5C), and run the send on that build
+by hand.
+
 ### Double-clicking an entry's CIF beside its project
 
 Open Sample now reopens an entry's `.xtalproj` rather than its CIF

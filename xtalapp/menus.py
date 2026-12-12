@@ -169,6 +169,25 @@ def build_actions(window):
         tip="The net drawn on this structure as a .cgd file, for "
             "Systre to name -- a second opinion on the Net panel that "
             "does not come from the code that gave the first")
+    add("export_chemdraft", "Export to Chem&Draft...",
+        window.export_chemdraft,
+        tip="The structure as ChemDraft reads it -- every atom and "
+            "bond of the cell written out -- turned the way it is on "
+            "screen, beside it in the workspace.  Markers and the net "
+            "are left out")
+    add("export_chemdraw", "Export to ChemDra&w...",
+        window.export_chemdraw,
+        tip="The view as ChemDraw chemistry (CDXML) -- drawn as it "
+            "is on screen, hydrogens folded into their atoms' labels "
+            "-- beside the structure in the workspace")
+    add("send_chemdraft", "Send to C&hemDraft", window.send_chemdraft,
+        tip="Open the view in ChemDraft, as the CDXML Export Image "
+            "writes -- drawn as it is on screen -- saved in the "
+            "entry's chemdraft folder")
+    add("send_chemdraft_cif", "Send .ci&f to ChemDraft",
+        window.send_chemdraft_cif,
+        tip="Open the structure in ChemDraft as the CIF Export to "
+            "ChemDraft writes, turned the way it is on screen")
     add("export_stl", "Export as S&TL...", window.export_stl,
         tip="One unit cell with its bonds, as a model a 3D printer can "
             "take: in one color, meshed by Blender (see Preferences > "
@@ -710,6 +729,7 @@ def build_menus(window):
     bar = window.menuBar()
 
     file_menu = submenu(bar, "&File")
+    file_menu.aboutToShow.connect(window._refresh_chemdraft)
     window.actions_.fill_menu(file_menu, ["new", "open"])
     # The three ways to open something, together.  Recent was below
     # Close, at the far end of a menu whose top is where somebody
@@ -720,8 +740,16 @@ def build_menus(window):
     build_sample_menu(window)
     window.actions_.fill_menu(file_menu, [
         None, "save", "save_as",
-        None, "export", "export_net", "export_image", "export_stl",
-        "render_blender",
+        None, "export", "export_net", "export_image"])
+    # ChemDraft and ChemDraw are one intent -- the structure into a
+    # drawing program -- and four entries of it made the exports a
+    # list to read through.
+    window.draw_menu = submenu(file_menu, "Export to &Draw")
+    window.actions_.fill_menu(window.draw_menu, [
+        "export_chemdraft", "export_chemdraw",
+        None, "send_chemdraft", "send_chemdraft_cif"])
+    window.actions_.fill_menu(file_menu, [
+        "export_stl", "render_blender",
         None, "new_workspace", "open_workspace",
         None, "close_tab", "close_all_tabs"])
     file_menu.addSeparator()

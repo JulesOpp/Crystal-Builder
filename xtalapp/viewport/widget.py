@@ -838,8 +838,11 @@ class ViewportWidget(QWidget):
         *geometry*, projected by :meth:`save_vector`.  Neither takes a
         widget, which is why both can be exercised without one.
         """
-        if Path(path).suffix.lower() == ".svg":
+        suffix = Path(path).suffix.lower()
+        if suffix == ".svg":
             return self.save_vector(path, transparent=transparent)
+        if suffix == ".cdxml":
+            return self.save_cdxml(path)
         return write_image(self._interactor.GetRenderWindow(), path,
                            magnification=magnification,
                            transparent=transparent)
@@ -865,6 +868,40 @@ class ViewportWidget(QWidget):
             self._interactor.GetRenderWindow().GetSize())
         return write_svg(self.model, projection, path, names=names,
                          transparent=transparent)
+
+    def save_cdxml(self, path, options=None):
+        """Write the view as ChemDraw chemistry, through the live camera.
+
+        The camera is read exactly as :meth:`save_vector` reads it, so
+        the molecule lies on ChemDraw's page the way it lies on screen
+        -- turned, zoomed and in the perspective the user set.  What
+        CDXML cannot hold (a bond leaving the view, a marker, a pore)
+        is counted by :mod:`xtal.io.cdxml` and kept as
+        :attr:`last_summary`, for the status bar to say.  ``options``
+        is how it is drawn (``cdxml.DrawOptions``); ``None`` is the
+        file as it always was.
+        """
+        from xtal.io import cdxml
+
+        if self.document is None or self.model is None:
+            raise OSError("there is no view to write")
+        projection = projection_for(
+            self.scene.renderer,
+            self._interactor.GetRenderWindow().GetSize())
+        hidden = self.document.hidden_mask()
+        self.last_summary = cdxml.write(
+            self.model, projection, self.document.structure, path,
+            hidden=hidden, options=options)
+        return Path(path)
+
+    def camera_state(self) -> tuple[np.ndarray, np.ndarray, bool]:
+        """``(direction, up, parallel)`` of the live camera, cartesian
+        in the structure's frame -- what Export to ChemDraft writes as
+        the view."""
+        camera = self.scene.renderer.GetActiveCamera()
+        return (np.array(camera.GetDirectionOfProjection(), float),
+                np.array(camera.GetViewUp(), float),
+                bool(camera.GetParallelProjection()))
 
     def camera_direction(self) -> np.ndarray:
         camera = self.scene.renderer.GetActiveCamera()

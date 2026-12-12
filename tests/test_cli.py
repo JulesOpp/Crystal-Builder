@@ -474,3 +474,141 @@ def test_render_reads_a_parenthesised_view_as_a_plane(
                      "--view", view]) == 0
     assert views == [{"hkl": [1, 1, 0]}, {"hkl": [1, -1, 2]},
                      [1.0, 1.0, 0.0], "c"]
+
+
+def test_render_writes_cdxml_without_a_subprocess(
+        tmp_path, dry_ice, monkeypatch, capsys):
+    """``xtal render FILE x.cdxml`` is the view as ChemDraw chemistry,
+    and needs no GL: were it sent to the snapshot subprocess like a
+    PNG, a machine with no OpenGL -- every CI runner -- could not
+    write one."""
+    import importlib
+
+    render_module = importlib.import_module("xtal.agent.render")
+
+    def never(*args, **kwargs):
+        raise AssertionError("a CDXML render started a subprocess")
+
+    monkeypatch.setattr(render_module.subprocess, "run", never)
+    source = tmp_path / "dry_ice.cif"
+    write_cif(dry_ice, source)
+    out = tmp_path / "dry_ice.cdxml"
+    assert main(["render", str(source), str(out), "--view", "c"]) == 0
+    text = out.read_text()
+    assert text.startswith("<?xml") and "<CDXML" in text
+    assert "atoms" in capsys.readouterr().out
+
+
+def _cdxml_as_the_cli_draws_it(structure, view, options=None):
+    """The CDXML ``xtal render FILE x.cdxml --view VIEW`` should write,
+    made from the writer directly: the CLI's ball-and-stick scene seen
+    along ``view`` at its default size."""
+    from xtal.agent.render import settings_for
+    from xtal.io import cdxml
+    from xtal.view.builder import build_scene
+    from xtal.view.projection import direction_for, projection_along
+
+    settings = settings_for(None, {"style": "ball_stick"})
+    model = build_scene(structure, settings,
+                        view_direction=direction_for(structure.lattice,
+                                                     view))
+    projection = projection_along(model, structure.lattice, view,
+                                  (800, 600))
+    return cdxml.cdxml_string(model, projection, structure,
+                              options=options)
+
+
+def test_render_draws_a_cdxml_in_the_style_it_is_asked_for(
+        tmp_path, dry_ice):
+    """``--draw-style skeletal`` is the dialog's Skeletal: the file is
+    the writer's with ``SKELETAL`` options, byte for byte, and not the
+    ACS file with a flag beside it."""
+    from xtal.cli import _load
+    from xtal.io import cdxml
+
+    source = tmp_path / "dry_ice.cif"
+    write_cif(dry_ice, source)
+    out = tmp_path / "dry_ice.cdxml"
+    assert main(["render", str(source), str(out), "--view", "c",
+                 "--draw-style", "skeletal"]) == 0
+    expected = _cdxml_as_the_cli_draws_it(
+        _load(str(source)), "c", cdxml.DrawOptions(style=cdxml.SKELETAL))
+    assert out.read_text() == expected
+    assert out.read_text() != _cdxml_as_the_cli_draws_it(
+        _load(str(source)), "c")
+
+
+def test_a_cdxml_render_asked_for_nothing_is_the_file_it_always_was(
+        tmp_path, dry_ice):
+    """No drawing option is the ACS file written before there was a
+    choice -- what every script that already calls ``xtal render``
+    gets."""
+    from xtal.cli import _load
+
+    source = tmp_path / "dry_ice.cif"
+    write_cif(dry_ice, source)
+    out = tmp_path / "dry_ice.cdxml"
+    assert main(["render", str(source), str(out), "--view", "c"]) == 0
+    assert out.read_text() == _cdxml_as_the_cli_draws_it(
+        _load(str(source)), "c")
+
+
+def test_render_takes_every_option_of_the_chemdraw_dialog(
+        tmp_path, dry_ice, monkeypatch):
+    """Each flag reaches the ``DrawOptions`` the file is written with:
+    a depth cue's three numbers, colours, wedges off, no cell and the
+    hydrogens drawn."""
+    from xtal.io import cdxml
+
+    written = []
+    real = cdxml.write
+
+    def write(*args, options=None, **kwargs):
+        written.append(options)
+        return real(*args, options=options, **kwargs)
+
+    monkeypatch.setattr(cdxml, "write", write)
+    source = tmp_path / "dry_ice.cif"
+    write_cif(dry_ice, source)
+    out = tmp_path / "dry_ice.cdxml"
+    assert main(["render", str(source), str(out),
+                 "--depth-cue=0.2,0.9,0.5", "--color-by-element",
+                 "--no-wedges", "--no-cell",
+                 "--explicit-hydrogens", "--oxidation-states"]) == 0
+    options = written[-1]
+    assert options.depth_cue == pytest.approx((0.2, 0.9, 0.5))
+    assert options.color_by_element and options.wedges is False
+    assert not options.cell and not options.fold_hydrogens
+    assert options.oxidation_states
+    assert options.style is cdxml.ACS
+    assert options.color_of("O") == options.element_colors["O"]
+
+    assert main(["render", str(source), str(out), "--depth-cue"]) == 0
+    from xtal.view.settings import ViewSettings
+    view = ViewSettings()
+    assert written[-1].depth_cue == pytest.approx(
+        (view.depth_cue_start, view.depth_cue_end,
+         view.depth_cue_strength))
+
+
+def test_render_refuses_the_chemdraw_options_for_a_png(
+        tmp_path, rutile, monkeypatch, capsys):
+    """A PNG is the view as drawn: a Skeletal or depth-cued picture
+    asked of one is refused before anything renders, never drawn in
+    the view's style while the caller believes otherwise."""
+    import importlib
+
+    render_module = importlib.import_module("xtal.agent.render")
+
+    def never(*args, **kwargs):
+        raise AssertionError("a refused render started a subprocess")
+
+    monkeypatch.setattr(render_module.subprocess, "run", never)
+    source = tmp_path / "rutile.cif"
+    write_cif(rutile, source)
+    for flags in (["--draw-style", "skeletal"], ["--depth-cue"],
+                  ["--no-cell"], ["--wedges"]):
+        assert main(["render", str(source), str(tmp_path / "x.png"),
+                     *flags]) != 0
+        assert ".cdxml" in capsys.readouterr().err
+    assert not (tmp_path / "x.png").exists()

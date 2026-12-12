@@ -510,6 +510,75 @@ def test_render_in_the_window_grabs_the_viewport(monkeypatch, window,
     assert not document.stack._done
 
 
+def test_render_in_the_window_writes_cdxml_through_the_viewport(
+        monkeypatch, window, tmp_path, tab):
+    """A ``.cdxml`` an assistant asks the window for is the person's
+    view too: handed to the viewport, which writes it through its own
+    camera, and the answer says what the file left out."""
+    from types import SimpleNamespace
+
+    document, session = tab
+    viewport = window.tabs.widget(window.documents.index(document))
+    calls = []
+
+    def save_image(path, magnification=2, transparent=False):
+        calls.append(str(path))
+        with open(path, "w") as out:
+            out.write("<CDXML/>")
+        viewport.last_summary = SimpleNamespace(text="4 atoms, 3 bonds.")
+
+    monkeypatch.setattr(viewport, "save_image", save_image,
+                        raising=False)
+    out = tmp_path / "view.cdxml"
+    answer = session.render(out)
+    assert answer.ok, answer
+    assert calls == [str(out)]
+    assert answer.data["summary"] == "4 atoms, 3 bonds."
+    assert "4 atoms" in answer.message
+
+
+def test_render_in_the_window_hands_the_drawing_asked_for_to_save_cdxml(
+        monkeypatch, window, tmp_path, tab):
+    """``save_image`` writes a .cdxml with no options, so a drawing an
+    assistant asks the window for goes to ``save_cdxml`` itself -- in
+    the tab's own colours -- and is not quietly dropped on the way."""
+    from types import SimpleNamespace
+
+    from xtal.io import cdxml
+
+    document, session = tab
+    viewport = window.tabs.widget(window.documents.index(document))
+    calls = []
+
+    def save_cdxml(path, options=None):
+        calls.append(options)
+        with open(path, "w") as out:
+            out.write("<CDXML/>")
+        viewport.last_summary = SimpleNamespace(text="6 atoms.")
+
+    def save_image(path, magnification=2, transparent=False):
+        raise AssertionError("the drawing went through save_image")
+
+    monkeypatch.setattr(viewport, "save_cdxml", save_cdxml,
+                        raising=False)
+    monkeypatch.setattr(viewport, "save_image", save_image,
+                        raising=False)
+    out = tmp_path / "view.cdxml"
+    answer = session.render(out, draw_style="skeletal",
+                            color_by_element=True, wedges=False)
+    assert answer.ok, answer
+    [options] = calls
+    assert options.style is cdxml.SKELETAL
+    assert options.color_by_element and options.wedges is False
+    assert options.element_colors["Ti"] == tuple(
+        document.view.color_for("Ti"))
+    assert answer.data["drawing"]["style"] == "skeletal"
+    assert "draw_style" in answer.data["honoured"]
+
+    with pytest.raises(ValueError, match="cdxml"):
+        session.render(tmp_path / "view.png", draw_style="skeletal")
+
+
 def test_the_host_opens_a_new_tab_and_switches_between_them(
         window, tmp_path, rutile, quartz):
     """A document an assistant opens is a tab the person can see, and
