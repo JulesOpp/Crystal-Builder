@@ -107,6 +107,25 @@ def test_frames_carry_every_site_and_end_where_the_fit_ends(fitted):
     assert last.matrix.shape == (3, 3)
 
 
+def test_a_throttle_longer_than_the_fit_still_shows_the_atoms_move(data):
+    """One slow frame early on -- the first painted while the GUI
+    thread held the GIL, 250 ms for 20 ms of work -- throttled the
+    whole rest of a short fit, and its atoms stood still until the
+    answer landed.  The interval stands in for that frame: every stage
+    shows where it ended, however little the throttle lets through."""
+    frames = []
+    fit = rietveld(_rutile(), data, Radiation("cu"),
+                   on_frame=frames.append, frame_interval=3600.0)
+    stages = [frame.stage for frame in frames]
+    assert "positions" in stages
+    # the first step, and no more than one for each stage after it
+    assert len(stages) <= len(set(stages)) + 1
+    moved = frames[stages.index("positions")]
+    assert moved.frac[1][0] == pytest.approx(X_TRUE, abs=2e-3)
+    assert frames[-1].frac[1] == pytest.approx(
+        fit.structure.sites[1].frac, abs=1e-4)
+
+
 def test_stopping_a_rietveld_run_is_refused_as_a_result(data):
     """Half a refinement is not a structure: Stop raises, and putting
     the atoms back is the window's."""

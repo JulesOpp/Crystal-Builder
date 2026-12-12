@@ -1056,6 +1056,12 @@ class _Frames:
     cost, whichever is longer: a frame is 5 ms on rutile and 0.7 s on
     MFU-4l, so a fixed interval would double a framework's fit to
     watch it, and this caps watching at a quarter.
+
+    **A stage's last step is shown when the stage ends, if the throttle
+    skipped it.**  ``cost`` is elapsed time, and a frame made while the
+    GUI thread paints the one before it waits for the GIL: 250 ms for
+    20 ms of work, after which nothing was shown for longer than the
+    stages that move rutile's atoms take together.
     """
 
     def __init__(self, shadow, grid, on_frame, interval: float):
@@ -1070,6 +1076,8 @@ class _Frames:
         self.stage = ""
         self.last = -math.inf
         self.cost = 0.0
+        #: The newest accepted values, while the throttle holds them.
+        self.skipped = None
 
     def __call__(self, event) -> None:
         import time
@@ -1078,15 +1086,31 @@ class _Frames:
         if kind == "stage_start":
             self.paths = list(body.get("free_paths", ()))
             self.stage = str(body.get("stage", ""))
+            self.skipped = None
+            return
+        if kind == "stage_end":
+            # not after Stop, which puts the atoms back
+            if self.skipped is not None \
+                    and body.get("status") != "cancelled":
+                self._show(self.skipped)
+            self.skipped = None
             return
         if kind != "eval" or not body.get("accepted"):
-            return
-        now = time.monotonic()
-        if now - self.last < max(self.interval, 3.0 * self.cost):
             return
         values = body.get("values") or ()
         if len(values) != len(self.paths):
             return
+        if time.monotonic() - self.last < max(self.interval,
+                                              3.0 * self.cost):
+            self.skipped = values
+            return
+        self.skipped = None
+        self._show(values)
+
+    def _show(self, values) -> None:
+        import time
+
+        now = time.monotonic()
         phase = self.shadow.structure.phases[0]
         for atom, (x, y, z) in zip(phase.atoms, self.start, strict=True):
             atom.x.value, atom.y.value, atom.z.value = x, y, z
