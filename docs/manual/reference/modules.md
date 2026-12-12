@@ -897,7 +897,8 @@ Eigenvalues along a path through the Brillouin zone, from charges converged on a
 
 | Setting | Accepts | Default | What it is |
 |---|---|---|---|
-| **Path** | text |  | The corners to visit, as ASE names them: 'GXWKGLUWLK,UX'.  A comma is a jump.  Empty is ASE's recommended path for this cell |
+| **Convention** | one of HPKOT (seekpath), Setyawan–Curtarolo (ASE) | `hpkot` | Whose special points and whose path through them.  Both are read from the crystal's symmetry, and the points written in fractions of this cell's reciprocal vectors, the cell DFTB+ is given |
+| **Path** | text |  | The points to visit, as the convention names them, with Gamma written G: 'GXU,KGLWX'.  A comma is a jump.  Empty is the convention's own path for this crystal |
 | **Points per 1/A** | float, 2 to 500 | `40.0` | How finely each segment is sampled |
 | **Density of states beside it** | bool | `True` | Projected onto each element, from the run on the mesh that converges the charges -- no extra invocation, and as fine as that mesh |
 | **DOS broadening** | float, 0.005 to 2 eV | `0.1` |  |

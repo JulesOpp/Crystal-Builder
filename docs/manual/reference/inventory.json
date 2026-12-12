@@ -5287,11 +5287,18 @@
      "shell": "",
      "params": [
       {
+       "name": "convention",
+       "label": "Convention",
+       "accepts": "one of HPKOT (seekpath), Setyawan–Curtarolo (ASE)",
+       "default": "hpkot",
+       "help": "Whose special points and whose path through them.  Both are read from the crystal's symmetry, and the points written in fractions of this cell's reciprocal vectors, the cell DFTB+ is given"
+      },
+      {
        "name": "path",
        "label": "Path",
        "accepts": "text",
        "default": "",
-       "help": "The corners to visit, as ASE names them: 'GXWKGLUWLK,UX'.  A comma is a jump.  Empty is ASE's recommended path for this cell"
+       "help": "The points to visit, as the convention names them, with Gamma written G: 'GXU,KGLWX'.  A comma is a jump.  Empty is the convention's own path for this crystal"
       },
       {
        "name": "density",
