@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QMessageBox
 
+from xtal.core import symmetry
 from xtalapp import windows
 from xtalapp.dialogs.add_hydrogens import AddHydrogensDialog
 from xtalapp.dialogs.answered import answered
@@ -68,9 +69,11 @@ class SymmetryActions:
         if document is not None:
             self._report(SpaceGroupDialog.ask(document, self))
 
-    def standardize_cell(self, to_primitive: bool = False) -> None:
+    def standardize_cell(self, to_primitive: bool = False,
+                         symprec: float = symmetry.DEFAULT_SYMPREC
+                         ) -> None:
         self._run(lambda d: d.standardize_cell(
-            to_primitive=to_primitive))
+            symprec, to_primitive=to_primitive))
 
     def assign_wyckoff(self) -> None:
         self._run(lambda d: d.assign_wyckoff())

@@ -483,28 +483,22 @@ Decided with Julius: its **own window** (Cell ▸ Reciprocal space…),
 Setyawan-Curtarolo in a box, and export to QE, VASP, DFTB+, phonopy,
 CASTEP, CP2K and CSV.
 
-The window is there (Phases 1-4, 2026-12-12): the crystal's path in
-either cell, clicked or typed, and exported with the cell it belongs
-to.  What does not use it yet is the DFTB+ band dialog, which still
-asks `kpath.band_path` and so gives every centred cell written
-conventionally the simple-cubic path, and nothing on the command line
-or in the agent's verbs reaches `kpath_formats`.  What R5 holds to is
-the invariant in CLAUDE.md: a k-point's coordinates are written
-together with the cell they belong to, so every table and export names
-its basis.  The primitive cell is `kpath_formats.primitive_structure`'s
-and not `symmetry.standardize`'s, which has other axes for mC, oA and
-aP.
+Phases 1-5 are there (2026-12-12): the window, and the same path in
+the DFTB+ band dialog and run, `xtal kpath` and the agent's
+`band_path`.  What R6 holds to is the invariant in CLAUDE.md: a
+k-point's coordinates are written together with the cell they belong
+to.
 
 | Phase | Delivers | Main files | Size |
 |---|---|---|---|
-| **R5 — One path everywhere** | The DFTB+ band dialog on `special_path` with the convention box; `xtal kpath`; a read-only agent verb `band_path` (`READ_ONLY`, codes `SYMMETRY_UNREADABLE`, `FOLDED_CELL`, skill updated) | `xtalapp/dialogs/dftb_run.py`, `xtal/cli.py`, `xtal/agent/` | M |
 | **R6 — Layers** | A 2D zone and path for a layer (Gamma-M-K-Gamma on a hexagonal sheet); seekpath has no 2D convention | `xtal/analysis/kpath.py` | M |
 
-Settled 2026-12-12: the DFTB+ band dialog's default on a centred
-conventional cell becomes the crystal's HPKOT path in the cell's
-basis, with the folded note and a *Reduce to primitive cell* button
-(R5), and R6 is wanted, after R5.  R5 changes the DFTB+ half of the
-band-path row on the manual's citation page.
+R6 is wanted (settled 2026-12-12).
+
+*Reduce to primitive cell* on the Symmetry menu detects at 1e-5 A, so
+on MFU-4l, whose four decimals are coarser, it finds no centring and
+leaves 648 atoms.  The band dialog's button passes
+`p1.SPECIAL_POSITION_TOL`; the menu's command should too.
 
 ---
 

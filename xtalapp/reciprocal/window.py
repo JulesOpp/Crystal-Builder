@@ -494,9 +494,7 @@ class ReciprocalWindow(QMainWindow):
             count = int(round(count))
             self.basis_box.setItemText(
                 row, f"{label} ({count} atom{'s' * (count != 1)})")
-        # The folding is the cell's, and the primitive one has none.
-        said = [note for note in path.notes
-                if self.basis == "cell" or "folded" not in note]
+        said = path.notes_in(self.basis)
         self.note.setText("\n\n".join(said))
         self.note.setVisible(bool(said))
 
@@ -515,12 +513,8 @@ class ReciprocalWindow(QMainWindow):
             f"{path.group_found}, {path.bravais}"
             + (f" (declared {path.group_declared})"
                if path.group_declared != path.group_found else ""))
-        # Without the atoms it is ASE's path of the cell's shape that
-        # is shown, whichever was asked for, or Gamma and nobody's.
-        whose = "setyawan-curtarolo" if path.fallback else path.convention
         self.citation.setText(
-            f"Cite {kpath.CONVENTIONS.get(whose).citation}"
-            if path.runs or not path.fallback else "")
+            f"Cite {path.citation}" if path.citation else "")
         self.convention_box.setEnabled(not path.fallback)
         self.time_reversal.setEnabled(
             not path.fallback and not _centrosymmetric(path.group_found))

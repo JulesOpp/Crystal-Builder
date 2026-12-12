@@ -283,6 +283,35 @@ class KPath(BandPath):
         times over the bands calculated in it are folded."""
         return abs(int(round(np.linalg.det(self.to_cell))))
 
+    @property
+    def whose(self) -> str:
+        """The convention this path is of, which is the one to cite.
+        Where the atoms could not be read that is ASE's, whichever was
+        asked for: it is what drew a path from the cell's shape."""
+        return "setyawan-curtarolo" if self.fallback else self.convention
+
+    @property
+    def citation(self) -> str:
+        """The paper to cite, or nothing for Gamma alone, which is
+        nobody's."""
+        return CONVENTIONS.get(self.whose).citation if (
+            self.runs or not self.fallback) else ""
+
+    @property
+    def cautions(self) -> tuple:
+        """The notes that change what a band structure run in the cell
+        in front means: folded, or not the crystal's path at all.  The
+        rest are only worth knowing -- a file in P1 that is of a higher
+        group is an ordinary file."""
+        return tuple(note for note in self.notes
+                     if self.fallback or "folded" in note)
+
+    def notes_in(self, basis: str) -> tuple:
+        """The notes that hold of the points written in ``basis``.  The
+        folding is the cell's, and the primitive one has none."""
+        return tuple(note for note in self.notes
+                     if basis == "cell" or "folded" not in note)
+
     def lattice(self, basis: str) -> Lattice:
         """The cell whose reciprocal vectors ``basis`` is."""
         if basis not in BASES:

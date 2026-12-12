@@ -35,11 +35,23 @@ from xtal.modules.registry import (
 #: functions at run time, and this module declares their parameters
 #: without importing them.
 
+def _conventions() -> tuple:
+    from xtal.analysis.kpath import CONVENTIONS
+    return tuple((name, CONVENTIONS.get(name).label)
+                 for name in CONVENTIONS.names())
+
+
 BAND_PARAMS = (
+    Param("convention", "Convention", kind="choice", default="hpkot",
+          choices=_conventions,
+          help="Whose special points and whose path through them.  Both "
+               "are read from the crystal's symmetry, and the points "
+               "written in fractions of this cell's reciprocal vectors, "
+               "the cell DFTB+ is given"),
     Param("path", "Path", kind="text", default="",
-          help="The corners to visit, as ASE names them: "
-               "'GXWKGLUWLK,UX'.  A comma is a jump.  Empty is ASE's "
-               "recommended path for this cell"),
+          help="The points to visit, as the convention names them, with "
+               "Gamma written G: 'GXU,KGLWX'.  A comma is a jump.  "
+               "Empty is the convention's own path for this crystal"),
     Param("density", "Points per 1/A", kind="float", default=40.0,
           minimum=2.0, maximum=500.0, step=5.0, decimals=0,
           help="How finely each segment is sampled"),
@@ -194,9 +206,11 @@ def _dos(job):
     return dos.density_of_states(job)
 
 
-def _ase() -> Availability:
-    from xtal.analysis import kpath
-    return Availability(True) if kpath.installed() else kpath.NOT_INSTALLED
+def _band_path() -> Availability:
+    """The default convention's.  Without ASE the other is refused by
+    the run and greyed in the dialog."""
+    from xtal.analysis.kpath import CONVENTIONS
+    return CONVENTIONS.get("hpkot").availability()
 
 
 def _band_structure(job):
@@ -240,7 +254,7 @@ DFTB = Module(
                tip="Eigenvalues along a path through the Brillouin "
                    "zone, from charges converged on a mesh",
                params=BAND_PARAMS, run=_band_structure,
-               dialog="band-structure", kind="bands", check=_ase),
+               dialog="band-structure", kind="bands", check=_band_path),
         Action(name="dos", label="Density of states...",
                tip="Total and projected onto each element, on a dense "
                    "mesh",

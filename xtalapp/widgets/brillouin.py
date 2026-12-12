@@ -222,6 +222,22 @@ class BrillouinView(QWidget):
         self._aim()
         self.update()
 
+    def set_zone(self, block) -> None:
+        """A :class:`~xtal.modules.report.Zone`: what a run was given,
+        round which the crystal's zone is drawn where the cell holds
+        several primitive ones."""
+        cell = Lattice(np.asarray(block.lattice, dtype=float))
+        if abs(np.linalg.det(block.to_cell)) < 1.5:
+            self.set_lattice(cell.matrix)
+            self.set_path(dict(block.points), block.runs)
+            return
+        self.set_kpath(kpath.KPath(
+            dict(block.points), block.runs, cell=cell,
+            primitive=Lattice(np.linalg.inv(block.to_cell).T
+                              @ cell.matrix),
+            to_cell=block.to_cell, bravais=block.bravais,
+            convention=block.convention))
+
     def _set_zones(self, cell, primitive) -> None:
         own = kpath.brillouin_zone(cell)
         self.folded_zone = None if primitive is None else own
@@ -1008,6 +1024,5 @@ def save_zone(zone_block, path, size=(520, 520), scale: int = 2) -> Path:
     """A :class:`~xtal.modules.report.Zone` as a PNG or an SVG for the
     run folder, in the window's colours as the plots beside it are."""
     view = BrillouinView()
-    view.set_lattice(zone_block.lattice)
-    view.set_path(dict(zone_block.points), zone_block.runs)
+    view.set_zone(zone_block)
     return view.save(path, size, scale, palette=None)

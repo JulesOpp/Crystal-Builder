@@ -19,6 +19,11 @@ reported relative to it.
 ``bands.dat`` and ``bands.csv`` are written into the run folder, so the
 numbers outlive the panel; the zone picture is drawn by the panel and
 saved beside them.
+
+The path is the crystal's (:func:`xtal.analysis.kpath.special_path`),
+its points in fractions of the reciprocal vectors of the cell DFTB+ is
+given, which is the one in front.  Where that holds several primitive
+cells the bands are folded, and the report says so.
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ import shutil
 
 import numpy as np
 
-from xtal.analysis import kpath
+from xtal.analysis import kpath, kpath_formats
 from xtal.ff.dftb import hsd, outputs
 from xtal.modules.dftb_runs import common, dos
 from xtal.modules.job import JobResult
@@ -39,13 +44,19 @@ def band_structure(job) -> JobResult:
     structure = job.structure
     options = common.options_of(job)
     common.refuse(structure, options)
-    path = kpath.band_path(structure.lattice)
+    try:
+        path = kpath.special_path(
+            structure, str(job.param("convention", "hpkot")))
+    except (RuntimeError, ValueError) as exc:
+        return JobResult.failure(str(exc))
     text = str(job.param("path", "") or "").strip()
     if text:
         try:
             path = path.with_text(text)
         except ValueError as exc:
             return JobResult.failure(str(exc))
+    if not path.runs:                   # no symmetry read, and no ASE
+        return JobResult.failure(" ".join(path.notes))
     lines = kpath.klines(path, structure.lattice,
                          float(job.param("density",
                                          kpath.DEFAULT_DENSITY)))
@@ -92,6 +103,7 @@ def band_structure(job) -> JobResult:
             title="Band structure", x=x,
             energies=eigen.energies - fermi, ticks=tuple(ticks),
             fermi=fermi, kpoints=_kpoints(lines),
+            basis=kpath_formats.basis_text(path, "cell"),
             note="Energies relative to the Fermi level of the run on "
                  "the mesh.")
         # UTF-8 by name: the tick labels carry a Gamma, and Windows
@@ -102,21 +114,25 @@ def band_structure(job) -> JobResult:
                                              encoding="utf-8")
 
     gap = block.gap()
+    zone = Zone(title="Brillouin zone",
+                lattice=np.asarray(structure.lattice.matrix, float),
+                points=tuple(sorted(path.points.items())),
+                runs=path.runs, convention=path.whose,
+                bravais=path.bravais, to_cell=path.to_cell)
     rows = [Row.number("Fermi level", fermi, "eV"),
             Row.number("Band gap", gap[1] - gap[0], "eV") if gap
             else Row("Band gap", "none", "",
                      note="A band crosses the Fermi level."),
             Row("Path", path.text),
+            Row("Convention", zone.source),
             Row("k-points", str(lines.n_points))]
-    zone = Zone(title="Brillouin zone",
-                lattice=np.asarray(structure.lattice.matrix, float),
-                points=tuple(sorted(path.points.items())),
-                runs=path.runs)
     message = (f"band structure along {path.text}: "
                + (f"gap {gap[1] - gap[0]:.3f} eV" if gap else "no gap"))
     return JobResult(message=message, report=Report(
         title="DFTB+ band structure",
-        blocks=(Table("Summary", tuple(rows)), block)
+        blocks=(Table("Summary", tuple(rows), note=" ".join(
+                    n for n in path.notes if n not in path.cautions),
+                      warning=" ".join(path.cautions)), block)
         + ((density,) if density is not None else ()) + (zone,)))
 
 

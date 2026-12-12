@@ -410,6 +410,8 @@ class Bands:
     note: str = ""
     #: Fractional k per point, for the exported table.
     kpoints: np.ndarray | None = None
+    #: Which cell those are fractions of, for its header.
+    basis: str = ""
 
     def gap(self) -> tuple[float, float] | None:
         """``(highest occupied, lowest empty)`` in eV relative to the
@@ -443,6 +445,9 @@ class Bands:
         head = "# x(1/A)" + ("  k1 k2 k3" if self.kpoints is not None
                              else "") + "  energies (eV, E_F = 0)"
         rows.append(head)
+        if self.kpoints is not None and self.basis:
+            rows.append(f"# k in fractions of the reciprocal vectors "
+                        f"of {self.basis}")
         rows.append("# ticks: " + "  ".join(
             f"{x:.5f}={label}" for x, label in self.ticks))
         for spin in range(self.energies.shape[0]):
@@ -654,17 +659,37 @@ class Zone:
     runs.  ``lattice`` is the real-space matrix, from which the panel
     works out the zone (:func:`xtal.analysis.kpath.brillouin_zone`) --
     the block holds what was run, not a picture of it.
+
+    The points are fractions of that cell's vectors.  ``to_cell`` is
+    :attr:`KPath.to_cell <xtal.analysis.kpath.KPath.to_cell>`, with
+    which the crystal's zone is drawn round a cell that holds several
+    primitive ones.  A report saved before these were recorded has the
+    defaults, and is drawn as the cell's own zone, as it was.
     """
 
     title: str = ""
     lattice: np.ndarray = field(default_factory=lambda: np.eye(3))
     points: tuple = ()              # (label, (k1, k2, k3)) fractional
     runs: tuple = ()                # runs of labels, as a BandPath
+    #: A name of :data:`xtal.analysis.kpath.CONVENTIONS`: whose points
+    #: these are, since the same letter is another vector elsewhere.
+    convention: str = ""
+    bravais: str = ""
+    to_cell: tuple = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+
+    @property
+    def source(self) -> str:
+        """Whose path it is and what kind of lattice it was read as."""
+        from xtal.analysis.kpath import CONVENTIONS
+        if self.convention not in CONVENTIONS:
+            return ""
+        label = CONVENTIONS.get(self.convention).label
+        return f"{label}, {self.bravais}" if self.bravais else label
 
     def as_text(self) -> str:
         path = ",".join("".join(run) for run in self.runs)
-        return f"{self.title}\npath {path}" if self.title \
-            else f"path {path}"
+        return "\n".join(line for line in (
+            self.title, f"path {path}", self.source) if line)
 
 
 @dataclass(frozen=True)

@@ -706,3 +706,66 @@ def test_opening_into_another_workspace_says_the_file_stayed_where_it_was(
     again = Session.open(first.path, workspace=tmp_path / "first")
     assert not any(d.code == "WORKSPACE_IGNORED"
                    for d in again.opened.diagnostics)
+
+
+# ----------------------------------------------------------------------
+#  band_path
+# ----------------------------------------------------------------------
+
+def test_band_path_names_the_cell_its_points_belong_to(halite):
+    """An assistant hands the numbers on into an input file: without
+    the cell beside them it has no way to know whose they are."""
+    s = Session(halite)
+    answer = s.band_path()
+    assert answer.ok
+    assert answer.data["path"] == "GXU,KGLWX"
+    assert answer.data["basis"] == "cell"
+    assert answer.data["points"]["X"] == [0, 1, 0]
+    assert answer.data["cell"]["a"] == pytest.approx(5.64, abs=0.01)
+    assert answer.data["bravais"] == "cF2"
+    assert "Hinuma" in answer.data["cite"]
+    assert [d.code for d in answer.diagnostics] == ["FOLDED_CELL"]
+
+    other = s.band_path(basis="primitive")
+    assert other.data["points"]["X"] == [0.5, 0, 0.5]
+    assert other.data["cell"]["a"] == pytest.approx(3.99, abs=0.01)
+    assert not other.diagnostics
+    assert [row["label"] for row in other.data["vertices"]] == [
+        "G", "X", "U", "K", "G", "L", "W", "X"]
+    assert not s.history()
+
+
+@pytest.mark.slow
+def test_the_folded_cells_remedy_unfolds_it():
+    """The remedy names the tolerance the folding was counted at.  At
+    spglib's own, MFU-4l's four decimals hide the centring, and an
+    assistant that followed it would be told the same again."""
+    s = Session.open("resources/samples/MFU4l.cif")
+    assert "FOLDED_CELL" in [d.code for d in s.band_path().diagnostics]
+    assert s.standardize(symprec=0.05, to_primitive=True).ok
+    assert "FOLDED_CELL" not in [
+        d.code for d in s.band_path().diagnostics]
+
+
+def test_band_path_says_when_the_atoms_could_not_be_read():
+    """The path is then of the cell's shape, which for a centred
+    crystal is the wrong one, and is not the convention's."""
+    pytest.importorskip("ase")
+    s = Session.open("resources/samples/CFA1.cif")
+    answer = s.band_path(basis="primitive")
+    assert answer.ok
+    assert [d.code for d in answer.diagnostics] == ["SYMMETRY_UNREADABLE"]
+    assert answer.data["basis"] == "cell"
+    assert answer.data["convention"] == "setyawan-curtarolo"
+
+
+def test_band_path_refuses_what_it_does_not_have(halite, monkeypatch):
+    from xtal.analysis import kpath
+    s = Session(halite)
+    refused = s.band_path(convention="bradley")
+    assert not refused.ok and "hpkot" in refused.message
+    assert not s.band_path(basis="reciprocal").ok
+    assert not s.band_path(density=0).ok
+    monkeypatch.setattr(kpath, "installed", lambda: False)
+    missing = s.band_path(convention="setyawan-curtarolo")
+    assert [d.code for d in missing.diagnostics] == ["MODULE_UNAVAILABLE"]

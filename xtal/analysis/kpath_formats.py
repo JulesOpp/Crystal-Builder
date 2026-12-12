@@ -227,6 +227,65 @@ def path_text(path_format: PathFormat, path: kp.KPath,
     return path_format.write(rows, _header(path, basis), density)
 
 
+def table_text(path: kp.KPath, basis: str = "cell",
+               density: float = kp.DEFAULT_DENSITY) -> str:
+    """The path's vertices as columns for a terminal, under the cell
+    they belong to.  ASCII, as every file here is: a Windows console
+    may have no Gamma."""
+    rows = kp.vertex_table(path, basis, density)
+    cells = [("point", "k1", "k2", "k3", "kx", "ky", "kz", "distance",
+              "samples")]
+    for number, row in enumerate(rows):
+        last = number == len(rows) - 1
+        cells.append((
+            plain(row.label), *(_short(v) for v in row.k),
+            *(f"{round(v, 4) + 0.0:.4f}" for v in row.cartesian),
+            f"{row.distance:.4f}",
+            str(row.samples) if row.samples
+            else "" if last else "jump"))
+    widths = [max(len(row[i]) for row in cells) for i in range(9)]
+    table = ["  ".join(
+        text.ljust(width) if i == 0 else text.rjust(width)
+        for i, (text, width) in enumerate(zip(row, widths, strict=True))
+        ).rstrip() for row in cells]
+    cite = [_ascii(f"Cite {path.citation}")] if path.citation else []
+    return _lines(
+        [line for said in (*_header(path, basis), *cite)
+         for line in textwrap.wrap(said, 78)], [""], table,
+        ["", "kx, ky, kz and distance are in 1/A, the 2 pi included."])
+
+
+def as_dict(path: kp.KPath, basis: str = "cell",
+            density: float = kp.DEFAULT_DENSITY) -> dict:
+    """The path for a program to read: the points, the vertices in
+    order, and the cell they are fractions of, which the Cartesian
+    ones are in the frame of."""
+    lattice = path.lattice(basis)
+    names = ("a", "b", "c", "alpha", "beta", "gamma")
+    return {
+        "path": path.text,
+        # Both are the cell's where no symmetry was read.
+        "basis": "cell" if path.fallback else basis,
+        "basis_is": basis_text(path, basis),
+        "cell": {**dict(zip(names, map(float, lattice.parameters),
+                            strict=True)),
+                 "vectors": np.asarray(lattice.matrix).tolist()},
+        "folds": path.folds,
+        "convention": path.whose,
+        "cite": path.citation,
+        "bravais": path.bravais,
+        "space_group": path.group_found,
+        "points": {name: list(k)
+                   for name, k in path.in_basis(basis).items()},
+        "vertices": [{"label": row.label, "k": list(row.k),
+                      "cartesian": list(row.cartesian),
+                      "distance": row.distance, "samples": row.samples,
+                      "run": row.run}
+                     for row in kp.vertex_table(path, basis, density)],
+        "notes": list(path.notes_in(basis)),
+    }
+
+
 def basis_text(path: kp.KPath, basis: str) -> str:
     """Which cell the fractions are of, and its shape."""
     a, b, c, alpha, beta, gamma = path.lattice(basis).parameters
@@ -254,11 +313,16 @@ def _header(path: kp.KPath, basis: str) -> list[str]:
             f"{basis_text(path, basis)}"]
     if found:
         said.append(f"Path: {found}")
-    # The folding is the cell's, and the primitive cell has none.
-    said += [note for note in path.notes
-             if basis == "cell" or "folded" not in note]
-    return [line.translate(_PLAIN).encode("ascii", "replace").decode()
-            for line in said]
+    said += path.notes_in(basis)
+    return [_ascii(line) for line in said]
+
+
+def _ascii(text: str) -> str:
+    return text.translate(_PLAIN).encode("ascii", "replace").decode()
+
+
+def _short(value: float) -> str:
+    return f"{round(value, 6) + 0.0:g}"
 
 
 def _comments(mark: str, header) -> list[str]:
@@ -407,5 +471,5 @@ def write_with_cell(path_format: PathFormat, structure: Structure,
 
 
 __all__ = ["COPY_TOL", "FORMATS", "PathFormat", "Written",
-           "basis_text", "file_names", "path_text", "plain",
-           "primitive_structure", "write_with_cell"]
+           "as_dict", "basis_text", "file_names", "path_text", "plain",
+           "primitive_structure", "table_text", "write_with_cell"]

@@ -500,3 +500,21 @@ Shipped 2026-12-12.
 9. docs/MENUS.md is the record of a redesign and not a live map, so it
    was not touched. The manual has a section on the Cell page rather
    than a chapter of its own.
+
+## What Phase 5 found different
+
+Shipped 2026-12-12.
+
+1. **The `primitive` action reduces nothing on MFU-4l**: it detects at
+   1e-5 Å. The dialog's button runs the same command at the tolerance
+   the folding was counted at (0.05 Å); the menu is unchanged.
+2. **`report.Zone` records `to_cell` and the Bravais type too**: X of a
+   conventional fcc cell is outside that cell's own zone, so the results
+   draw the crystal's round it. An old report has the defaults.
+3. The band entry no longer needs ASE, only its second convention does.
+4. `KPath.whose` and `.citation` hold the rule for a fallback path.
+5. `xtal kpath` refuses a primitive-basis format with no `--out`, having
+   nowhere to put the cell, and an existing file without `--force`.
+6. Run with real DFTB+ on silicon: along the path every level of the
+   primitive cell is one of the conventional cell's, to the digits
+   printed.

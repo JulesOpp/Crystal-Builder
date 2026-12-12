@@ -246,6 +246,24 @@ H28        H_      certain
 38 atoms typed: C_2x4, C_Rx12, Cr6f3x2, H_x10, O_3x10
 ```
 
+### `xtal kpath`
+
+```{index} single: xtal kpath
+```
+
+The crystal's band path, as the {ref}`reciprocal space window
+<reciprocal-space>` gives it: a table of the points, under the cell they
+are fractions of.  `--basis primitive` writes them for the standard
+primitive cell.  With `--format` (`qe`, `vasp`, `dftb`, `phonopy`,
+`castep`, `cp2k`, `csv`) it is written as that code reads it, into the
+folder `--out` names, and a path in the primitive basis has its cell
+written beside it.  Files already there are kept unless you add
+`--force`:
+
+```console
+$ xtal kpath MOF-5.cif --format qe --basis primitive --out bands
+```
+
 ## Converting and preparing
 
 ```{index} single: command line; convert
