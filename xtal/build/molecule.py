@@ -30,7 +30,7 @@ from xtal.core.lattice import Lattice
 from xtal.core.structure import Bond, Structure
 
 #: How much empty space to leave around a molecule that gets a cell of
-#: its own.  The same 5 A :func:`xtal.io.xyz._padded_box` gives a
+#: its own.  The same 5 A :func:`xtal.io.xyz.padded_box` gives a
 #: cell-less XYZ, so a molecule built here and one read from a file
 #: land in the same size of box.
 PAD = 5.0
