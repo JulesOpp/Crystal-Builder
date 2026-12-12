@@ -469,6 +469,47 @@ from the command line (`xtal run mof.random`). Decided with Julius:
 
 ---
 
+## Reciprocal space: the zone, its paths and their coordinates
+
+Planned 2026-11-16 from a user's suggestion: reciprocal lattice and
+Brillouin zone, selectable high-symmetry paths, and the coordinates
+of the points along them, "similar to XCrySDen" with a modern
+interface.  The full plan, with its measurements, is
+`docs/plans/reciprocal-space.md`; branch
+`features/reciprocal-space` from main, one commit per phase.
+
+Decided with Julius: its **own window** (Cell ▸ Reciprocal space…),
+**HPKOT through seekpath** as the default convention with ASE's
+Setyawan-Curtarolo in a box, and export to QE, VASP, DFTB+, phonopy,
+CASTEP, CP2K and CSV.
+
+The path itself is the crystal's since Phase 1
+(`kpath.special_path`, 2026-12-12), and nothing in the window reaches
+it yet: the DFTB+ band dialog still asks `kpath.band_path`, which
+gives every centred cell written conventionally the simple-cubic
+path.  What R2 to R5 hold to is the invariant in CLAUDE.md: a
+k-point's coordinates are written together with the cell they belong
+to, so every table and export names its basis and a primitive-basis
+export writes the primitive cell beside it.  That cell is
+`KPath.primitive` and not `symmetry.standardize`'s, which has other
+axes for mC, oA and aP.
+
+| Phase | Delivers | Main files | Size |
+|---|---|---|---|
+| **R2 — Formats** | QE `crystal_b`, VASP line mode, DFTB+ `Klines`, phonopy `BAND`, CASTEP, CP2K, CSV; jumps as each code reads them; the cell written beside a primitive-basis export | `xtal/analysis/kpath_formats.py` | M |
+| **R3 — The zone view** | Shaded faces, b1-b3, the folded zone of a non-primitive cell, hover coordinates, click to build the path (shift-click a new run) | `xtalapp/widgets/brillouin.py` | M |
+| **R4 — The window** | Cell ▸ Reciprocal space…: lattice, symmetry and notes, path editor and custom points, points table with a basis box, Export / Copy / Open primitive cell (a new tab; this one untouched) | `xtalapp/reciprocal/window.py`, `xtalapp/menus.py` | L |
+| **R5 — One path everywhere** | The DFTB+ band dialog on `special_path` with the convention box; `xtal kpath`; a read-only agent verb `band_path` (`READ_ONLY`, codes `SYMMETRY_UNREADABLE`, `FOLDED_CELL`, skill updated) | `xtalapp/dialogs/dftb_run.py`, `xtal/cli.py`, `xtal/agent/` | M |
+| **R6 — Layers** | A 2D zone and path for a layer (Gamma-M-K-Gamma on a hexagonal sheet); seekpath has no 2D convention | `xtal/analysis/kpath.py` | M |
+
+Settled 2026-12-12: the DFTB+ band dialog's default on a centred
+conventional cell becomes the crystal's HPKOT path in the cell's
+basis, with the folded note and a *Reduce to primitive cell* button
+(R5), and R6 is wanted, after R5.  The manual's citation page and its
+"Reciprocal space" chapter go with R4, when there is a window to show.
+
+---
+
 # Not scheduled
 
 Raised while using the application; no phase yet.

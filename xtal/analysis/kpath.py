@@ -13,6 +13,16 @@ in the reciprocal basis of the cell it was handed, which is the only
 basis DFTB+ can be given them in.  It is the ``ase`` extra, and the
 band-structure entry greys out naming it; the check is ``find_spec``.
 
+**But a cell's shape is not its crystal.**  ASE reads the metric and
+nothing else, so every centred crystal written in its conventional
+cell -- halite, MOF-5, HKUST-1, MFU-4l -- was given the simple-cubic
+path.  :func:`special_path` reads the space group off the atoms first,
+by default through seekpath (the HPKOT convention), and
+:class:`KPath` carries every point in two bases: the cell in front and
+the crystal's standard primitive cell.  **A k-point's coordinates are
+written together with the cell they belong to**: fcc X is (0, 1, 0) in
+the conventional cell, which is Gamma there.
+
 **The zone itself needs nothing but scipy.**  It is the Wigner-Seitz
 cell of the reciprocal lattice -- every point nearer the origin than
 any other reciprocal lattice point -- which is the Voronoi cell of the
@@ -29,20 +39,29 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
-from dataclasses import dataclass, field
+import warnings
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.spatial import ConvexHull, Voronoi
 
 from xtal import install
+from xtal.core import p1, symmetry
+from xtal.core.lattice import Lattice
+from xtal.ff import markers
 from xtal.ff.dftb.hsd import KLines
-from xtal.params import Availability
+from xtal.params import Availability, Registry
 
 #: Points per reciprocal Angstrom along the path.
 DEFAULT_DENSITY = 40
 
-#: How a label is shown.  ASE spells Gamma ``G``.
-GREEK = {"G": "Γ"}
+#: How a label is shown.  Gamma is spelled ``G`` everywhere a path is
+#: typed, as ASE spells it, so the point HPKOT itself calls G (two of
+#: its lattices have one) is ``G_1`` here: see :func:`_hpkot_name`.
+GREEK = {"G": "Γ", "DELTA": "Δ", "LAMBDA": "Λ", "SIGMA": "Σ"}
+HPKOT_G = "G_1"
+SUBSCRIPTS = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
 
 NOT_INSTALLED = Availability(
     False, "the band path needs ASE, which works out the special points "
@@ -53,6 +72,16 @@ def installed() -> bool:
     return importlib.util.find_spec("ase") is not None
 
 
+def _seekpath_available() -> Availability:
+    """seekpath is a core dependency, so it is missing only from a
+    checkout installed before it was one."""
+    if importlib.util.find_spec("seekpath") is not None:
+        return Availability(True)
+    return Availability(
+        False, "the HPKOT path needs seekpath, which reads the special "
+               "points off the crystal", install.packages(["seekpath"]))
+
+
 def reciprocal(lattice) -> np.ndarray:
     """The reciprocal vectors as rows, with the 2 pi."""
     return 2 * np.pi * np.linalg.inv(
@@ -60,7 +89,13 @@ def reciprocal(lattice) -> np.ndarray:
 
 
 def pretty(label: str) -> str:
-    return GREEK.get(label, label)
+    """``SIGMA_0`` as the paper prints it, Σ₀."""
+    stem, prime = label.rstrip("'"), label[len(label.rstrip("'")):]
+    if stem == HPKOT_G:
+        return "G" + prime
+    name, _, index = stem.partition("_")
+    return (GREEK.get(name, name) + index.translate(SUBSCRIPTS)
+            + prime)
 
 
 # ======================================================================
@@ -81,7 +116,7 @@ class BandPath:
         return ",".join("".join(run) for run in self.runs)
 
     def with_text(self, text: str) -> BandPath:
-        return BandPath(self.points, parse_path(text, self.points))
+        return replace(self, runs=parse_path(text, self.points))
 
 
 def band_path(lattice) -> BandPath:
@@ -169,6 +204,337 @@ def positions(lines: KLines, lattice) -> tuple[np.ndarray, list]:
             ticks.append((here, pretty(label)))
         previous = k
     return np.array(x), ticks
+
+
+# ======================================================================
+#  THE CRYSTAL'S PATH
+# ======================================================================
+
+@dataclass(frozen=True)
+class Convention:
+    """A published choice of special points and of the path through
+    them, and whom to cite for it."""
+
+    name: str
+    label: str
+    citation: str
+    availability: Callable[[], Availability]
+
+
+class ConventionRegistry(Registry):
+    noun = "k-path convention"
+
+
+#: In the order a chooser lists them, the default first.
+CONVENTIONS = ConventionRegistry()
+CONVENTIONS.register(Convention(
+    "hpkot", "HPKOT (seekpath)",
+    "Y. Hinuma, G. Pizzi, Y. Kumagai, F. Oba and I. Tanaka, Comput. "
+    "Mater. Sci. 128, 140 (2017), doi:10.1016/j.commatsci.2016.10.015",
+    _seekpath_available))
+CONVENTIONS.register(Convention(
+    "setyawan-curtarolo", "Setyawan–Curtarolo (ASE)",
+    "W. Setyawan and S. Curtarolo, Comput. Mater. Sci. 49, 299 "
+    "(2010), doi:10.1016/j.commatsci.2010.05.010",
+    lambda: Availability(True) if installed() else NOT_INSTALLED))
+
+BASES = ("cell", "primitive")
+
+
+@dataclass(frozen=True, kw_only=True)
+class KPath(BandPath):
+    """A crystal's path, with both cells its points can be written in.
+
+    ``points`` are in the basis of the cell the structure is in, so
+    this is a :class:`BandPath` to everything that takes one with that
+    cell's lattice.
+    """
+
+    #: The cell the structure is in.
+    cell: Lattice
+    #: The standard primitive cell, in the convention's own Cartesian
+    #: frame.  HPKOT's, which is **not** always the one
+    #: ``symmetry.standardize(to_primitive=True)`` makes: that is
+    #: spglib's, and for a C-centred monoclinic, an A-centred or a
+    #: triclinic crystal its axes are others, and these coordinates
+    #: are wrong in it.
+    primitive: Lattice
+    #: ``k_cell = k_primitive @ to_cell``.  Whole numbers, because
+    #: every edge of the cell is a lattice vector of the crystal; the
+    #: same matrix takes a position the other way, ``x_primitive =
+    #: to_cell @ x_cell``.
+    to_cell: tuple
+    #: The kind of lattice in the convention's words: ``cF2``, ``FCC``.
+    bravais: str = ""
+    group_found: str = ""
+    group_declared: str = ""
+    convention: str = "hpkot"
+    #: Whether the atoms could not be read, and this is the path of
+    #: the cell's shape alone.  Both bases are then the cell's.
+    fallback: bool = False
+    #: What a person reading the coordinates has to know, a sentence
+    #: each.
+    notes: tuple = ()
+
+    @property
+    def folds(self) -> int:
+        """How many primitive cells the cell holds, which is how many
+        times over the bands calculated in it are folded."""
+        return abs(int(round(np.linalg.det(self.to_cell))))
+
+    def lattice(self, basis: str) -> Lattice:
+        """The cell whose reciprocal vectors ``basis`` is."""
+        if basis not in BASES:
+            raise ValueError(f"unknown basis: {basis!r}; have "
+                             f"{', '.join(BASES)}")
+        return self.cell if basis == "cell" else self.primitive
+
+    def in_basis(self, basis: str) -> dict:
+        """The points in fractions of that cell's reciprocal
+        vectors."""
+        if self.lattice(basis) is self.cell:
+            return dict(self.points)
+        back = np.linalg.inv(self.to_cell)
+        # The inverse of a whole matrix has a whole numerator, and
+        # writing it so is what keeps X at 0.5 and not 0.49999999.
+        back = np.rint(back * self.folds) / self.folds
+        return {name: _triple(np.array(k) @ back)
+                for name, k in self.points.items()}
+
+
+def special_path(structure, convention: str = "hpkot",
+                 time_reversal: bool = True,
+                 symprec: float = p1.SPECIAL_POSITION_TOL) -> KPath:
+    """The path of the crystal ``structure`` is, whatever cell it is
+    written in.
+
+    ``symprec`` is the tolerance a site is on a special position to,
+    and not seekpath's 1e-5: MFU-4l's four decimals are coarser than
+    that, and at 1e-5 it is orthorhombic.  Markers are held back.
+
+    ``time_reversal=False`` adds the path through -k for a crystal
+    with no inversion centre, where the bands there are others.
+
+    A structure whose atoms spglib refuses -- two on one place, as in
+    a disordered file -- gets the path of its cell's shape, or Gamma
+    alone without ASE, with ``fallback`` set and a note saying so.
+    """
+    for needed in (CONVENTIONS.get(convention).availability(),
+                   _seekpath_available()):    # the cell is its, always
+        if not needed:
+            raise RuntimeError(needed.reason)
+    symmetry._check_symprec(symprec)
+    declared = structure.space_group
+    structure, _kept = markers.hold_back(structure)
+    try:
+        found = symmetry.detect(structure, symprec)
+        primitive, to_cell, points, runs, bravais, notes = _hpkot(
+            structure, found, symprec)
+    except ValueError as exc:
+        return _shape_alone(structure.lattice, declared, convention,
+                            str(exc))
+    if convention == "setyawan-curtarolo":
+        # ASE over the crystal's own cell, not the one in front: the
+        # metric it reads is then the lattice's.
+        path = band_path(primitive)
+        points, runs, notes = path.points, path.runs, []
+        bravais = _ase_name(primitive)
+    if not time_reversal and not found.space_group.is_centrosymmetric:
+        points, runs = _with_minus_k(points, runs)
+
+    group = found.space_group
+    if group.number != declared.number:
+        notes.append(
+            f"The atoms have the symmetry {group.short_name}, not the "
+            f"{declared.short_name} this structure declares; the path "
+            f"is {group.short_name}'s.")
+    path = KPath(
+        {name: _triple(np.array(k) @ np.array(to_cell))
+         for name, k in points.items()}, runs,
+        cell=structure.lattice, primitive=primitive, to_cell=to_cell,
+        bravais=bravais, group_found=group.short_name,
+        group_declared=declared.short_name, convention=convention)
+    if path.folds > 1:
+        notes.append(
+            f"This cell holds {path.folds} primitive cells, so bands "
+            f"calculated in it are folded {path.folds} times.")
+    return replace(path, notes=tuple(notes))
+
+
+def _hpkot(structure, found, symprec: float) -> tuple:
+    """``(primitive, to_cell, points, runs, lattice type, notes)``
+    from seekpath, the points in the primitive cell's basis."""
+    import seekpath
+    from seekpath.hpkot import EdgeCaseWarning
+
+    cell, _back, _atoms = symmetry._spglib_cell(structure)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always", EdgeCaseWarning)
+        try:
+            out = seekpath.get_path(cell, symprec=symprec)
+        except Exception as exc:         # spglib's, and seekpath's own
+            raise ValueError(f"seekpath refused it: {exc}") from exc
+    edges = [str(w.message) for w in said
+             if issubclass(w.category, EdgeCaseWarning)]
+
+    primitive = np.array(out["primitive_lattice"], dtype=float)
+    # x_std = P x_cell is spglib's and exact, and the standard and the
+    # primitive lattice are in one Cartesian frame; nothing here goes
+    # through the rotation between that frame and the structure's.
+    to_cell = (np.linalg.inv(primitive.T) @ found.std_lattice.T
+               @ found.transformation_matrix)
+    whole = np.rint(to_cell)
+    if np.abs(to_cell - whole).max() > 0.1 or not round(
+            np.linalg.det(whole)):
+        raise ValueError("the primitive cell found does not fit a "
+                         "whole number of times into this one")
+    points = {_hpkot_name(name): _triple(k)
+              for name, k in out["point_coords"].items()}
+    runs = _joined([(_hpkot_name(a), _hpkot_name(b))
+                    for a, b in out["path"]])
+    notes = [f"This lattice is on the border between two shapes of "
+             f"zone ({text}), and a small change of the cell may "
+             f"change the path." for text in edges]
+    return (Lattice(primitive),
+            tuple(tuple(int(v) for v in row) for row in whole),
+            points, runs, out["bravais_lattice_extended"], notes)
+
+
+def _hpkot_name(name: str) -> str:
+    return {"GAMMA": "G", "G": HPKOT_G}.get(name, name)
+
+
+def _ase_name(lattice) -> str:
+    from ase.cell import Cell
+    return Cell(lattice.matrix).get_bravais_lattice().variant
+
+
+def _triple(k) -> tuple:
+    """Plain floats, and no -0."""
+    return tuple(float(v) + 0.0 for v in k)
+
+
+def _joined(pairs) -> tuple:
+    """``(G,X), (X,U), (K,G)`` as runs: ``(G,X,U), (K,G)``."""
+    runs: list[list] = []
+    for start, stop in pairs:
+        if runs and runs[-1][-1] == start:
+            runs[-1].append(stop)
+        else:
+            runs.append([start, stop])
+    return tuple(tuple(run) for run in runs)
+
+
+def _with_minus_k(points: dict, runs: tuple) -> tuple[dict, tuple]:
+    """The path, and then the same one through -k, primed as HPKOT
+    primes it."""
+    def primed(name):
+        return name if name == "G" else f"{name}'"
+
+    return ({**points, **{primed(name): _triple(-np.array(k))
+                          for name, k in points.items()}},
+            runs + tuple(tuple(primed(name) for name in run)
+                         for run in runs))
+
+
+def _shape_alone(lattice, declared, convention: str,
+                 reason: str) -> KPath:
+    """What is left when the atoms cannot be read."""
+    try:
+        path = band_path(lattice) if installed() else None
+    except Exception:            # ASE, on a cell it has no name for
+        path = None
+    if path is None:
+        path = BandPath({"G": (0.0, 0.0, 0.0)}, ())
+        given = ("only the zone of this cell and Γ are given"
+                 + ("" if installed() else
+                    "; with ASE there would be the path of the cell's "
+                    "shape"))
+    else:
+        given = "this is the path of the cell's shape alone"
+    return KPath(
+        path.points, path.runs, cell=lattice, primitive=lattice,
+        to_cell=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+        group_declared=declared.short_name, convention=convention,
+        fallback=True,
+        notes=(f"No symmetry could be read from the atoms ({reason}), "
+               f"so {given}. Structure ▸ Prepare for simulation may "
+               f"put the atoms right.",))
+
+
+# ======================================================================
+#  THE RECIPROCAL LATTICE, AND A PATH AS A TABLE
+# ======================================================================
+
+@dataclass(frozen=True)
+class ReciprocalLattice:
+    """a*, b*, c* as rows, with the 2 pi or without it.
+
+    Without is the crystallographer's, and what a d spacing is read
+    off; with it is the wave vector's.
+    """
+
+    vectors: np.ndarray
+    lengths: tuple
+    angles: tuple
+    volume: float
+    #: The first zone's volume in 1/A^3, always with the 2 pi: a
+    #: wave vector carries it however the vectors beside it are
+    #: written.
+    zone_volume: float
+    two_pi: bool
+
+    @classmethod
+    def of(cls, lattice, two_pi: bool = False) -> ReciprocalLattice:
+        found = lattice.reciprocal(two_pi)
+        return cls(found.matrix, found.lengths, found.angles,
+                   found.volume, (2 * np.pi) ** 3 / lattice.volume,
+                   two_pi)
+
+
+@dataclass(frozen=True)
+class Vertex:
+    """One named point of a path, in the order the path visits it."""
+
+    label: str
+    #: In fractions of the basis cell's reciprocal vectors.
+    k: tuple
+    #: In 1/A, the 2 pi included, in that cell's Cartesian frame.
+    cartesian: tuple
+    #: Along the path, in 1/A; nothing is added across a jump.
+    distance: float
+    #: How many k-points :func:`klines` puts between here and the next
+    #: vertex, that one counted; 0 where a run ends.
+    samples: int
+    #: Which run it is in; a new one is a jump.
+    run: int
+
+
+def vertex_table(path: KPath, basis: str = "cell",
+                 density: float = DEFAULT_DENSITY) -> tuple:
+    """The path's vertices as rows, in ``basis``: what a window lists
+    and a format writes.  The distances and the counts are
+    :func:`klines`' and :func:`positions`', so a table and the
+    calculation sampled from it agree."""
+    lattice = path.lattice(basis)
+    points = path.in_basis(basis)
+    lines = klines(BandPath(points, path.runs), lattice, density)
+    if not lines.segments:
+        return ()
+    x, _ticks = positions(lines, lattice)
+    counts = [count for count, _k in lines.segments]
+    b = reciprocal(lattice)
+    rows = []
+    for run, names in enumerate(path.runs):
+        for place, name in enumerate(names):
+            number = len(rows)
+            rows.append(Vertex(
+                name, points[name],
+                _triple(np.array(points[name]) @ b),
+                float(x[sum(counts[:number + 1]) - 1]),
+                counts[number + 1] if place < len(names) - 1 else 0,
+                run))
+    return tuple(rows)
 
 
 # ======================================================================

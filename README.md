@@ -148,7 +148,7 @@ pytest -q
 ```
 
 `pip install -e .` alone installs only the headless core (numpy, scipy,
-gemmi, spglib) — the force field included.  The `[gui]` extra adds
+gemmi, spglib, seekpath) — the force field included.  The `[gui]` extra adds
 PySide6 and VTK.
 
 ## Optional features
@@ -184,7 +184,7 @@ checkout was last installed, and an extra added since is refused with
 checkout itself rewrites that metadata.
 
 `mace`, `orb` and `mattersim` are their own lines because they are not a small ask:
-PyTorch is gigabytes of wheel, against the four packages the core
+PyTorch is gigabytes of wheel, against the few packages the core
 installs.
 
 ### In a packaged build

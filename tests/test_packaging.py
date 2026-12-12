@@ -601,3 +601,35 @@ def test_qt_s_network_is_named_to_pyinstaller():
     its hook is what collects the tls plugins; naming the module is
     what makes sure the hook runs."""
     assert "PySide6.QtNetwork" in bundle.HIDDEN_IMPORTS
+
+
+def test_a_build_carries_seekpaths_tables_and_spglibs_metadata(
+        monkeypatch):
+    """seekpath reads each lattice's points from text files beside its
+    code, and asks ``importlib.metadata`` which spglib it has: neither
+    is an import, so a traced build has neither, and every band path
+    in it would quietly be the one of the cell's shape."""
+    assert "seekpath" in bundle.COLLECT
+
+    pytest.importorskip("PyInstaller")
+    monkeypatch.setattr(bundle, "COLLECT", ["seekpath"])
+    landed = {PurePosixPath(Path(destination).as_posix())
+              / Path(source).name
+              for source, destination in bundle.datas()}
+    tables = PurePosixPath("seekpath/hpkot/band_path_data/cF2")
+    assert {tables / "path.txt", tables / "points.txt",
+            tables / "k_vector_parameters.txt"} <= landed
+    assert [path for path in landed
+            if path.name.startswith("spglib-")
+            and path.name.endswith(".dist-info")]
+
+
+def test_what_seekpath_imports_is_declared_for_it():
+    """seekpath 2.2.1 imports ``packaging`` and does not require it,
+    so a headless install of the core alone would have no path."""
+    from packaging.requirements import Requirement
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    names = {Requirement(r).name
+             for r in project["project"]["dependencies"]}
+    assert {"seekpath", "packaging", "spglib"} <= names

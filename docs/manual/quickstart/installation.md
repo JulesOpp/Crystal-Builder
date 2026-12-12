@@ -163,9 +163,9 @@ worth reporting.
 
 The source install is for anybody who wants the machine-learned
 engines, a plug-in, or the `xtal` command line.  It needs Python 3.11
-or later.  The core installs four packages -- numpy, scipy, gemmi
-{cite}`wojdyr2022gemmi` and spglib {cite}`togo2024spglib` -- and
-everything else is an *extra*:
+or later.  The core installs a few small packages -- numpy, scipy,
+gemmi {cite}`wojdyr2022gemmi`, spglib {cite}`togo2024spglib` and
+seekpath -- and everything else is an *extra*:
 
 ```bash
 git clone https://github.com/JulesOpp/Crystal-Builder
