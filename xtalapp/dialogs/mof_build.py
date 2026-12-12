@@ -1151,13 +1151,15 @@ class _SlotRow(QWidget):
 
     def _default(self, fitting) -> str:
         """What a node row starts on: :data:`DEFAULT_NODES` where it is
-        offered, else the first monodentate block, else the first."""
+        offered, else the first monodentate carbon-ended block, else
+        the first.  Carbon-ended, because PORMAKE2's ``M1`` sorts
+        ahead of every cluster and meets none of PORMAKE's linkers."""
         names = [b.name for b in fitting]
         chosen = DEFAULT_NODES.get(self.slot.coordination)
         if chosen in names:
             return chosen
         mono = next((b.name for b in fitting
-                     if not b.is_polydentate), "")
+                     if not b.is_polydentate and b.ends == "carbon"), "")
         return mono or (names[0] if names else "")
 
     def refresh(self, catalog: Catalog) -> None:

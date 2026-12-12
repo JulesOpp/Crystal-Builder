@@ -239,7 +239,26 @@ imports it yet. `scripts/record_pormake2.py` was dropped because
 upstream cannot be run here. The comparison is against the vendored
 PORMAKE, which is itself held to the upstream recording.
 
-## Phase 1 — the v2 library (`scripts/pormake2_blocks.py`, `xtal/mof/pormake*/database/bbs_v2/`)
+## Phase 1 — the v2 library — SHIPPED 2026-12-11
+
+As planned, at `xtal/mof/pormake2/database/`, with three changes found
+on the way:
+- **`ends` is by origin, not by role.** PORMAKE2's role inference reads
+  about 70 of PORMAKE's own blocks as donors (azole, pyridine,
+  chain_n), and the app already builds its pyridyls on paddlewheels.
+- **The ends rule moved here from Phase 2** (`build._check_ends`), with
+  *Suggest linkers* and the picker's default keeping to carbon-ended
+  blocks. Otherwise the new blocks were offered where they build
+  garbage.
+- **A build with any v2 block is refused as "not available yet"**
+  (`build._resolve`, `decorate.trial`): PORMAKE's reader fails on the
+  `# x_roles` lines. Phase 2 replaces that refusal with the routing.
+
+Measured: the first catalogue read goes from about 0.45-0.77 s to
+0.57-0.69 s (heavy swap, noisy), the roles of all 1971 blocks take
+0.18 s, and `linkers.profile` takes 0.04 s over the v2 blocks.
+
+### As planned
 
 - The script copies the 1092 v2 files from a PM2 checkout, renaming
   them (Decision 3) and changing only the name line. It also writes

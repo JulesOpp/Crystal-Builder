@@ -114,13 +114,41 @@ place in a worker thread, and the import is not traced into a bundle.
 `atoms.get_cell_lengths_and_angles()` → `atoms.cell.cellpar()`, which
 ase deprecated, and the suite raises deprecations as errors.
 
+## The v2 blocks and the screening data
+
+`database/` holds PORMAKE2's `bbs/v2` and `data/`, copied **byte for
+byte** by `scripts/pormake2_blocks.py` from a checkout of the same
+commit (`--check` compares them, and
+`tests/test_mof_pormake2_library.py` runs it when `PORMAKE2_CHECKOUT`
+names a clone):
+
+| Upstream | Here | Files |
+|---|---|---|
+| `bbs/v2/Node_metal/M<n>.xyz` | `database/bbs/M<n>.xyz` | 88 |
+| `bbs/v2/Node_nonmetal/N<n>.xyz` | `database/bbs/P2N<n>.xyz` | 777 |
+| `bbs/v2/Edge_metal/E<n>.xyz` | `database/bbs/P2E<n>.xyz` | 227 |
+| `data/` | `database/data/` (same layout) | 3 |
+
+**Only the file names change.** PORMAKE2 reuses PORMAKE's `N`/`E`
+names for different blocks, and the catalogue is keyed by name with a
+later folder winning, so its E27 (an imidazolate) would have replaced
+PORMAKE's E27 everywhere. A block's name is its file stem in both
+readers, so no file is edited. `M<n>` collide with nothing and keep
+their names, which PORMAKE2's assembler reads (a one-metal block
+named `M...` is placed as a metal node). `database/aliases.json` maps
+upstream's names to ours; the catalogue resolves `v2:E40` through it.
+The data are where `checker.py` already looks for them.
+
+PORMAKE's `.xyz` reader takes the `# x_roles = ...` lines after a v2
+linker's bonds for bonds and fails on them; ours skips them, and reads
+them through PORMAKE2's own `metadata.py`, loaded by file so the
+catalogue does not import the builder.
+
 ## What is not vendored
 
 - `random_mof_generation/` (random sampling of nets and blocks).
-- `database/`: the topologies (above), `bbs/v1` (PORMAKE's 867, which
-  we ship already), `bbs/v2` (1092 blocks) and `data/` (oxidation
-  states and donor limits). `checker.py` and `Database()` still name
-  their upstream locations and are not called yet.
+- `database/topologies` (above) and `bbs/v1` (PORMAKE's 867, which we
+  ship already).
 - `examples/`, `tests/`, `source_data/` and the notebooks, and every
   Markdown file but `LICENSE`.
 
@@ -146,11 +174,14 @@ differences, a fresh interpreter that builds with it and loads none of
 jax, jaxlib, pymatgen or networkx, an ordinary build that never loads
 this tree, the shared `Topology`, unambiguous builds against PORMAKE
 site for site, and this file and the licence.
+`tests/test_mof_pormake2_library.py`: the blocks, their names, their
+roles and ends, and the joint rule they meet.
 `tests/test_packaging.py` collects both into a bundle.
 
 ## Updating it
 
 Clone the new commit. Copy the same files into a commit of their own,
 byte for byte, then re-apply the changes above and re-run the
-comparison table with both trees. If a new upstream module imports
+comparison table with both trees. Then run
+`scripts/pormake2_blocks.py CHECKOUT` for the blocks. If a new upstream module imports
 jax or pymatgen, the import test fails first.

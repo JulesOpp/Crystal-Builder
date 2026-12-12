@@ -826,8 +826,16 @@ def trial(net, blocks, log=None) -> Placed:
     33.9 A with BTC and 55.7 A with TATB, against In-sod-ZMOF-102's
     33.75 and -320's 57.31.
     """
-    from xtal.mof.build import _Logging, import_pormake
+    from xtal.mof.build import MofError, _Logging, import_pormake
 
+    # PORMAKE's reader fails on PORMAKE2's "# x_roles" lines; the same
+    # refusal build._resolve makes, before anything is read.
+    v2 = sorted(b.name for b in blocks.values() if b.ends != "carbon")
+    if v2:
+        raise MofError(
+            f"{', '.join(v2)} {'is' if len(v2) == 1 else 'are'} "
+            f"PORMAKE2's, and building with PORMAKE2's blocks is not "
+            f"available yet")
     key = (net.name, tuple(sorted((k, str(b.path))
                                   for k, b in blocks.items())))
     if key in _TRIALS:

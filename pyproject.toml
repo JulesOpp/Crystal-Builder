@@ -213,8 +213,13 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
 "xtal.mof.pormake" = ["database/topologies/*.cgd", "database/bbs/*.xyz",
                       "LICENSE.md", "PROVENANCE.md"]
 # PORMAKE2's code, vendored beside PORMAKE's: its licence and the
-# record of what was changed.
-"xtal.mof.pormake2" = ["LICENSE", "PROVENANCE.md"]
+# record of what was changed, and its v2 blocks (1092 files, renamed
+# P2N/P2E by scripts/pormake2_blocks.py) with the oxidation-state and
+# donor-limit tables its checker reads.
+"xtal.mof.pormake2" = ["LICENSE", "PROVENANCE.md", "database/bbs/*.xyz",
+                       "database/aliases.json", "database/data/*.csv",
+                       "database/data/README.md",
+                       "database/data/oxidation_states/*.json"]
 # The four polydentate blocks this application ships of its own.  Four
 # files, and the only ones anywhere whose connection points stand for
 # more than one atom -- without them the builder has 867 blocks and

@@ -119,10 +119,11 @@ class Suggestion:
 
 def profile(block) -> Candidate | None:
     """A catalogue block as a :class:`Candidate`, or ``None`` for one
-    with a metal in it (a node, whatever its count) or fewer than two
-    points."""
+    with a metal in it (a node, whatever its count), fewer than two
+    points, or donor ends (PORMAKE2's, which meet single metals and
+    not the clusters the requirement is measured between)."""
     n = len(block.connections)
-    if n < 2 or block.has_metal:
+    if n < 2 or block.has_metal or block.ends != "carbon":
         return None
     positions = np.asarray(block.positions, dtype=float)
     points = list(block.connections)

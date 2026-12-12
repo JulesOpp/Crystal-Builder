@@ -992,6 +992,7 @@ def _resolve(request: BuildRequest, catalog: Catalog):
                 f"point(s) and {slot.label.lower()} needs "
                 f"{slot.coordination}")
         (edges if slot.is_edge else nodes)[slot.key] = block
+    _check_ends(topology, slots, nodes, edges)
     if not topology.is_layer:
         asked = [what for what, value in
                  (("an interlayer spacing", request.spacing),
@@ -1004,6 +1005,58 @@ def _resolve(request: BuildRequest, catalog: Catalog):
                 f"means nothing on it; that is for a layer net, such "
                 f"as hcb, hxl, sql or kgm")
     return topology, nodes, edges
+
+
+#: The ends that may meet at a joint (:attr:`BuildingBlock.ends`).
+#: PORMAKE's convention -- a carbon end on a carbon end, the bond made
+#: between the two atoms the X atoms stood for -- and PORMAKE2's, a
+#: donor's atoms on a lone metal.
+JOINS = (frozenset({"carbon"}), frozenset({"donor", "metal"}))
+
+_ENDS = {"carbon": "carbon ends",
+         "donor": "donor atoms, which bind a single metal",
+         "metal": "a single metal, which donor atoms bind"}
+
+
+def _check_ends(topology, slots, nodes: dict, edges: dict) -> None:
+    """Refuse a joint whose two ends cannot meet, naming both blocks.
+
+    A donor-ended linker on a cluster node would put the linker's
+    carboxylate or azolate where the cluster's own carboxylate carbon
+    already is: it builds, and it is not a framework.  Every block from
+    before PORMAKE2 is carbon-ended, so nothing that built before is
+    refused.
+    """
+    pairs = []
+    for slot in slots:
+        if not slot.is_edge:
+            continue
+        a, b = (nodes.get(k) for k in slot.key)
+        linker = edges.get(slot.key)
+        if linker is not None:
+            pairs += [(linker, a), (linker, b)]
+        else:
+            pairs.append((a, b))
+    for one, other in pairs:
+        if one is None or other is None:
+            continue
+        if frozenset({one.ends, other.ends}) in JOINS:
+            continue
+        raise MofError(
+            f"{one.name}'s connection points are {_ENDS[one.ends]}, and "
+            f"{other.name}'s are {_ENDS[other.ends]}: on "
+            f"{topology.name} they would meet, and a joint pairs carbon "
+            f"with carbon or donor atoms with a single metal")
+    v2 = sorted({block.name for block in (*nodes.values(), *edges.values())
+                 if block.ends != "carbon"})
+    if v2:
+        # PORMAKE's reader takes PORMAKE2's "# x_roles = ..." lines
+        # for bonds and fails on them, and its builder has no
+        # single-metal placement: these go to xtal.mof.pormake2.
+        raise MofError(
+            f"{', '.join(v2)} {'is' if len(v2) == 1 else 'are'} "
+            f"PORMAKE2's, and building with PORMAKE2's blocks is not "
+            f"available yet")
 
 
 # ======================================================================

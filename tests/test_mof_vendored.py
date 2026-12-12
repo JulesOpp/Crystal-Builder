@@ -320,8 +320,10 @@ def test_a_two_node_build_still_identifies_as_the_net_asked_for():
     import tempfile
 
     catalogue = Catalog.default()
-    three = next(b.name for b in catalogue.fitting(3) if b.has_metal)
-    four = next(b.name for b in catalogue.fitting(4) if b.has_metal)
+    three = next(b.name for b in catalogue.fitting(3)
+                 if b.has_metal and b.ends == "carbon")
+    four = next(b.name for b in catalogue.fitting(4)
+                if b.has_metal and b.ends == "carbon")
     with tempfile.TemporaryDirectory() as folder:
         outcome = build(
             BuildRequest.parse("tbo", f"0={three},1={four}", "E32"),
