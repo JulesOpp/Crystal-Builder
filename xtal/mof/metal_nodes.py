@@ -144,5 +144,22 @@ def shape_of(block: BuildingBlock) -> str:
     return "shape of the block, held"
 
 
+def label(block: BuildingBlock) -> str:
+    """A single metal as a picker names it: ``Zn, tetrahedral, shape
+    held`` or ``Zn, the net decides``."""
+    metal = next(iter(block.body_symbols), "")
+    shape = shape_of(block)
+    if shape.endswith(", held"):
+        return f"{metal}, {shape.removesuffix(', held')}, shape held"
+    return f"{metal}, the net decides"
+
+
+def is_held(block: BuildingBlock) -> bool:
+    """Whether a single metal keeps its own shape, or takes the net's
+    angles as PORMAKE2's ``M1``-``M88`` do."""
+    return not label(block).endswith("the net decides")
+
+
 __all__ = ["CODES", "ELEMENTS", "SINGLE_METALS", "allowed",
-           "donor_limits", "named", "shape_of", "template", "templates"]
+           "donor_limits", "is_held", "label", "named", "shape_of",
+           "template", "templates"]

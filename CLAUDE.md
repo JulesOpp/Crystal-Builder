@@ -814,7 +814,10 @@ stress case).
   pyridyl linkers that build against paddlewheels today.
   `build._check_ends` refuses any other pair by name before anything
   is built: a donor-ended linker on a carboxylate cluster builds, and
-  is not a framework. *Suggest linkers* offers carbon-ended blocks
+  is not a framework. **The rule is `xtal/mof/ends.py`**, and the
+  picker greys by it (`barred`), each row by the node rows *above* it
+  only: greyed both ways, a cluster and its carbon linker hold each
+  other there. A chosen block is never taken off a row; Build waits. *Suggest linkers* offers carbon-ended blocks
   only.
 - **A built framework's bonds are its blocks' own and its joints',
   never perceived.** `build.state_bonds` stores the blocks' bond

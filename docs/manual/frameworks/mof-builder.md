@@ -83,7 +83,12 @@ the slot is coordinated, and nothing else fits it at all**: a
 beside it, connection points as open rings.  The search box above the
 rows narrows every row at once, by name (`N59`) or by composition --
 `6C 4N 3Zn` asks for exactly those counts, a bare `Zn` only that zinc
-be present, and every word in the box must hold.  The
+be present, and every word in the box must hold.  It also takes what
+binds at a block's ends (`azolate`, `carboxylate`, `pyridine`), a
+single metal's shape (`tetrahedral`) and a block's name in the
+PORMAKE2 paper (`v2:E40`).  A block already chosen stays chosen, and
+listed, when the search does not match it, so you can search for the
+node first and the linker after.  The
 **Monodentate** and **Polydentate** boxes split the blocks by whether
 any connection point stands for more than one atom (a chelate, as in
 MFU-4l or Ni{sub}`3`(HITP){sub}`2`); all of PORMAKE's are
@@ -94,6 +99,65 @@ that slot, checked against its coordination as you type; see
 
 A linker slot may be left empty.  Then the nodes are joined directly,
 which is what PORMAKE builds for a net with no linker in it.
+
+(mof-single-metals)=
+## Single-metal nodes, and which blocks join
+
+```{index} single: single-metal node
+```
+```{index} single: building block; ends
+```
+```{index} single: PORMAKE2
+```
+
+The blocks in a row are listed in three groups, by what their
+connection points join to, and the box beside each list narrows that
+row to one of them:
+
+Carbon ends
+: PORMAKE's blocks, and any you draw.  A joint is nearly always a bond
+  between two carbons, as between a carboxylate on a cluster and the
+  ring of a linker.
+
+Single metal
+: One metal atom and nothing else.  *Zn, tetrahedral, shape held*
+  (`Zn_T4`) keeps its polyhedron, whatever the net asks for; *Zn, the
+  net decides* (`M2`) takes its angles from the net instead.  The ones
+  whose shape is held are listed first.
+
+Donor atoms
+: The linkers (`P2E27`) and nodes (`P2N12`) of PORMAKE2
+  {cite}`lee2026pormake2`, which end in the atoms that bind a metal.
+  The list says what they are: *donor atoms (azolate)*.
+
+**Carbon ends join carbon ends, and donor atoms join a single metal.**
+No other pair is a joint, and the builder refuses one.  So that you do
+not find that out at **Build**, what cannot be joined to the node rows
+*above* it is greyed, and its tooltip names the block in the way.  An
+empty linker slot counts too: its two nodes would meet each other, and
+two metals do not.
+
+Work from the top row down.  The first node is limited only by the net
+itself, so it is where you change from one kind of framework to the
+other.  Nothing you chose is taken away: a linker that the new node
+cannot take stays in its row with the reason under it, and **Build**
+waits until you choose another
+({numref}`fig-frameworks-mof-builder-metal`).
+
+:::{figure} /figures/frameworks/mof-builder-metal.png
+:name: fig-frameworks-mof-builder-metal
+:width: 100%
+
+A tetrahedral zinc chosen on **sod** over a linker with carbon ends.
+The row says why they cannot be joined, and **Build** is greyed.
+:::
+
+A build with a single metal is made by PORMAKE2, which ships inside
+the application as PORMAKE does.  Its report gives the metal's bonds
+and angles as built, and warns when PORMAKE2's tables do not allow the
+metal the charge, or the number of donor atoms, that the linkers give
+it.  The tables are a screen and not proof; the framework is built
+either way.
 
 ## How a block fits a slot
 
@@ -367,6 +431,46 @@ Eight nodes in the cell can alternate, and the disagreement goes from
 48 across 24 edges -- a quarter turn at every one, as the fit left them
 -- to none.  The same build with `-p orientation=as-found` runs no
 rule, prints no *Joint twist left* row, and is what PORMAKE makes.
+
+## Worked example: ZIF-8 on sod
+
+```{index} single: ZIF-8; building
+```
+
+ZIF-8 has no cluster: each node is one zinc, and an imidazolate joins
+two of them through its nitrogens.  Its net is sodalite, **sod**.
+
+1. Open {ref}`Build a framework (MOF)… <cmd-module.mof.build>` and
+   choose **sod** in the topology list.
+2. On *Node 1, 4-connected*, set the box beside the list to **Single
+   metal** and choose *Zn, tetrahedral, shape held* (`Zn_T4`).
+3. Type `azolate 3C` in the search box and choose **P2E27** on the
+   linker row: the bare imidazolate, C{sub}`3`H{sub}`3`N{sub}`2`.  The
+   methyl group of ZIF-8's own linker is not on it.
+4. Under *How it is built*, set **Node orientation** to **By energy
+   (symmetric)**, and press **Build**.
+
+The same build from the command line:
+
+```console
+$ xtal run mof.build -p topology=sod -p nodes=Zn_T4 -p edges=P2E27 -p orientation=energy --workspace ws
+[...]
+204 atoms; the framework is sod, as asked -- blocks fit to 0.170 A, closest contact 2.15 A, 48 joint(s) bonded, 48 Zn-N bond(s) 1.93-1.93 A
+[...]
+Cell                       16.895 x 16.895 x 16.895 A
+Linkers ranked by          UFF (uff4mof)
+Candidates                                          48
+P2E27 turned                                      45.0  deg
+[...]
+Zn_T4 (tetrahedral, held)  48 Zn-N bond(s) 1.93-1.93 A
+[...]
+```
+
+The RMSD of 0.170 Å is the zinc keeping its tetrahedron on a net whose
+angles are not quite tetrahedral.  Under the default orientation the
+same blocks come out with a closest contact of 1.63 Å, because the
+rings crowd one another; {doc}`orientation` says what the energy
+ranking does about it.
 
 ## Settings
 

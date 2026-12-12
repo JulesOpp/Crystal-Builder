@@ -174,6 +174,14 @@ def pormake2_blocks() -> Path | None:
     return root if root.is_dir() else None
 
 
+@lru_cache(maxsize=64)
+def _is_v2(folder: Path) -> bool:
+    """Whether a folder is PORMAKE2's, asked once of each: finding the
+    package is 70 us, and the picker asks it of every block."""
+    v2 = pormake2_blocks()
+    return v2 is not None and _resolved(folder) == _resolved(v2)
+
+
 @lru_cache(maxsize=1)
 def pormake2_aliases() -> dict[str, str]:
     """PORMAKE2's v2 block name -> ours (``E40`` -> ``P2E40``), from
@@ -301,7 +309,10 @@ class BuildingBlock:
         return replace(self, path=path)
 
     def _lines(self) -> list[str]:
-        return (self.text or _text(self.path)).splitlines()
+        return self._source().splitlines()
+
+    def _source(self) -> str:
+        return self.text or (_text(self.path) if self.path else "")
 
     @property
     def members(self) -> dict[int, tuple[int, ...]]:
@@ -371,9 +382,9 @@ class BuildingBlock:
     def body_symbols(self) -> tuple[str, ...]:
         """The real atoms: what is left once the connection points are
         gone, and the only ones that reach the framework."""
+        points = set(self.connections)
         return tuple(s for i, s in enumerate(self.symbols)
-                     if i not in set(self.connections)
-                     and s != CONNECTION)
+                     if i not in points and s != CONNECTION)
 
     @property
     def composition(self) -> dict[str, int]:
@@ -412,8 +423,15 @@ class BuildingBlock:
     @property
     def roles(self) -> tuple[str, ...]:
         """What each connection point is: ``carboxylate``, ``azole``,
-        ``pyridine``, ``c_endpoint`` ... (:attr:`endpoint_metadata`)."""
-        return tuple(self.endpoint_metadata["x_roles"])
+        ``pyridine``, ``c_endpoint`` ... (:attr:`endpoint_metadata`).
+
+        Kept by what the file says rather than on the block, which is a
+        fresh copy in every catalogue: the MOF builder writes the roles
+        of 560 blocks each time it opens, 40 ms of ring searches."""
+        key = (self.symbols, self.bonds, self._source())
+        if key not in _ROLES:
+            _ROLES[key] = tuple(self.endpoint_metadata["x_roles"])
+        return _ROLES[key]
 
     @property
     def stated_charge(self) -> float | None:
@@ -427,7 +445,7 @@ class BuildingBlock:
         stated = _pormake2_metadata().parse_metadata_lines(self._lines())
         return stated.get("charge")
 
-    @property
+    @cached_property
     def ends(self) -> str:
         """What this block's connection points join to: ``"metal"``,
         ``"donor"`` or ``"carbon"``.
@@ -443,10 +461,8 @@ class BuildingBlock:
         """
         if len(self.body_symbols) == 1 and self.has_metal:
             return "metal"
-        v2 = pormake2_blocks()
-        if v2 is not None and _resolved(self.path.parent) == _resolved(v2):
-            return "donor"
-        return "carbon"
+        return ("donor" if self.path is not None
+                and _is_v2(self.path.parent) else "carbon")
 
     def summary(self) -> str:
         """The line the picker shows beside the name."""
@@ -454,6 +470,10 @@ class BuildingBlock:
         return (f"{self.n_connections}-connected{metal}  ·  "
                 f"{self.formula}")
 
+
+#: :attr:`BuildingBlock.roles` already worked out, by what the block's
+#: file says.
+_ROLES: dict[tuple, tuple[str, ...]] = {}
 
 #: A composition query's tokens: an optional leading count and one or
 #: two letters that might be an element symbol -- ``6C``, ``Zn``,
@@ -522,17 +542,63 @@ def matches_search(block: BuildingBlock, query: str) -> bool:
     A composition search, plus names: a word that reads as an element
     or a count and an element is composition -- ``6C``, ``Zn``, ``N``
     -- and any other word must appear in the block's name -- ``N59``,
-    ``paddle``.  Every word is ANDed.  The split is by what a word can
-    be rather than by trying both, because ``N`` tried as a name
-    fragment is in every one of PORMAKE's 700-odd node names and would
-    make a search for nitrogen a search for nothing.
+    ``paddle`` -- or in what else it is called (:func:`search_words`):
+    the paper's name ``v2:E40``, a role, ``azolate``, or a single
+    metal's shape, ``tetrahedral``.  Every word is ANDed.  The split is
+    by what a word can be rather than by trying both, because ``N``
+    tried as a name fragment is in every one of PORMAKE's 700-odd node
+    names and would make a search for nitrogen a search for nothing.
     """
     fragments = [word.lower() for word in str(query or "").split()
                  if _parse_composition(word) == ({}, frozenset())]
     name = block.name.lower()
-    if not all(fragment in name for fragment in fragments):
-        return False
+    missing = [f for f in fragments if f not in name]
+    if missing:
+        words = search_words(block)
+        if not all(any(f in word for word in words) for f in missing):
+            return False
     return matches_composition(block, query)
+
+
+#: One word for each role the files and PORMAKE2's inference spell two
+#: ways: a v2 file says ``azolate`` and ``pyridine_N`` where
+#: ``metadata.infer_endpoint_metadata`` says ``azole`` and ``pyridine``.
+ROLE_NAMES = {"azole": "azolate", "pyridine_N": "pyridine",
+              "pyrimidine_N": "pyrimidine",
+              "chain_N": "chain nitrogen", "chain_n": "chain nitrogen"}
+
+
+def role_names(block: BuildingBlock) -> tuple[str, ...]:
+    """What binds at a block's connection points, each kind once and
+    spelled one way (:data:`ROLE_NAMES`).  Not the ``c_endpoint`` of an
+    X on carbon, which is no donor."""
+    return tuple(dict.fromkeys(
+        ROLE_NAMES.get(role, role) for role in block.roles
+        if not role.endswith("_endpoint")))
+
+
+def search_words(block: BuildingBlock) -> tuple[str, ...]:
+    """What a block is called besides its name, lower case: the paper's
+    name for a PORMAKE2 block, a single metal's shape, and its roles in
+    every spelling there is, so one word finds them all."""
+    if block.ends == "metal":
+        from xtal.mof.metal_nodes import label
+
+        words = label(block).lower().replace(",", "").split()
+        return (f"v2:{block.name.lower()}", *words)
+    roles = role_names(block)
+    words = [*roles, *(spelled.lower() for spelled, role in
+                       ROLE_NAMES.items() if role in roles)]
+    paper = _paper_names().get(block.name)
+    if paper and block.ends == "donor":
+        words.append(f"v2:{paper.lower()}")
+    return tuple(words)
+
+
+@lru_cache(maxsize=1)
+def _paper_names() -> dict[str, str]:
+    """Our name -> PORMAKE2's (``P2E40`` -> ``E40``)."""
+    return {ours: paper for paper, ours in pormake2_aliases().items()}
 
 
 def read_building_block(path) -> BuildingBlock:

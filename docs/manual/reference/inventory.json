@@ -2058,14 +2058,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2158,14 +2158,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2258,14 +2258,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2358,14 +2358,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",

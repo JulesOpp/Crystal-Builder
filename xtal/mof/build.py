@@ -59,6 +59,7 @@ import numpy as np
 
 from xtal.core.structure import TOPOLOGY, Bond
 from xtal.mof.catalog import Catalog, CatalogError, Slot
+from xtal.mof.ends import refusal
 
 #: How far :func:`closest_contact` looks.  Nothing unbonded within
 #: 3 A is an open framework, not a verdict, and looking further costs
@@ -1261,19 +1262,9 @@ def _resolve(request: BuildRequest, catalog: Catalog):
     return topology, nodes, edges
 
 
-#: The ends that may meet at a joint (:attr:`BuildingBlock.ends`).
-#: PORMAKE's convention -- a carbon end on a carbon end, the bond made
-#: between the two atoms the X atoms stood for -- and PORMAKE2's, a
-#: donor's atoms on a lone metal.
-JOINS = (frozenset({"carbon"}), frozenset({"donor", "metal"}))
-
-_ENDS = {"carbon": "carbon ends",
-         "donor": "donor atoms, which bind a single metal",
-         "metal": "a single metal, which donor atoms bind"}
-
-
 def _check_ends(topology, slots, nodes: dict, edges: dict) -> None:
-    """Refuse a joint whose two ends cannot meet, naming both blocks.
+    """Refuse a joint whose two ends cannot meet, naming both blocks
+    (:mod:`xtal.mof.ends`, which the picker greys by).
 
     A donor-ended linker on a cluster node would put the linker's
     carboxylate or azolate where the cluster's own carboxylate carbon
@@ -1281,26 +1272,9 @@ def _check_ends(topology, slots, nodes: dict, edges: dict) -> None:
     before PORMAKE2 is carbon-ended, so nothing that built before is
     refused.
     """
-    pairs = []
-    for slot in slots:
-        if not slot.is_edge:
-            continue
-        a, b = (nodes.get(k) for k in slot.key)
-        linker = edges.get(slot.key)
-        if linker is not None:
-            pairs += [(linker, a), (linker, b)]
-        else:
-            pairs.append((a, b))
-    for one, other in pairs:
-        if one is None or other is None:
-            continue
-        if frozenset({one.ends, other.ends}) in JOINS:
-            continue
-        raise MofError(
-            f"{one.name}'s connection points are {_ENDS[one.ends]}, and "
-            f"{other.name}'s are {_ENDS[other.ends]}: on "
-            f"{topology.name} they would meet, and a joint pairs carbon "
-            f"with carbon or donor atoms with a single metal")
+    why = refusal(topology.name, slots, nodes, edges)
+    if why:
+        raise MofError(why)
 
 
 # ======================================================================

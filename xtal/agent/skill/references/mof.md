@@ -19,8 +19,8 @@ print(s.inspect())
 | Parameter | Meaning |
 |---|---|
 | `topology` | the RCSR name: `pcu`, `dia`, `tbo`, `soc`, `hcb`, `sph` … 3227 nets ship, 283 of them merged nets only Jiang et al. (2024) name |
-| `nodes` | `N16` for a net with one kind of node, `0=N19,1=N59` for several |
-| `edges` | `E14`, or `0-0=E32,0-1=E14`; empty joins nodes directly |
+| `nodes` | `N16` for a net with one kind of node, `0=N19,1=N59` for several; a single metal is `Zn_T4` or `M2` (below) |
+| `edges` | `E14`, or `0-0=E32,0-1=E14`; empty joins nodes directly; `v2:E27` is a name from the PORMAKE2 paper |
 | `repeat` | tile the net first: `2x2x2`, or `2` |
 | `orientation` | `consistent` (default), `energy` (linkers turned by symmetry and ranked by energy) or `as-found` (PORMAKE's own) |
 | `angle_step` | `energy` only: degrees between candidates (default 15) |
@@ -44,10 +44,52 @@ six = catalog.fitting(6)                          # every 6-connected block
 zinc = [b.name for b in six if matches_composition(b, "4Zn")]
 ```
 
+`matches_search(block, query)`, from the same module, is the window's
+search box: it also finds a block by what binds at its ends (`azolate`,
+`carboxylate`, `pyridine`), by the paper's name (`v2:E40`) and, for a
+single metal, by its shape (`tetrahedral`).
+
 Known combinations: MOF-5 is `pcu` + `N16` (the Zn4O(CO2)6 cluster) +
 `E14` (the benzene of BDC), 2x2x2 for the conventional cell. HKUST-1 is
 `tbo`. A layer net (`hcb`, `sql`, `kgm`, `hxl`) builds sheets that are
 stacked afterwards, never by the builder.
+
+## Single-metal nodes, and which ends meet
+
+A block's `ends` says what its connection points join to, and **a joint
+pairs carbon with carbon, or donor atoms with a single metal, and
+nothing else**. Any other pair is a failed build naming both blocks.
+
+| `ends` | Blocks | Meets |
+|---|---|---|
+| `carbon` | PORMAKE's, ours, the user's: `N16`, `E14` | `carbon` |
+| `donor` | PORMAKE2's `P2N<n>` nodes and `P2E<n>` linkers | `metal` |
+| `metal` | `Zn_T4`, `Cu_SP4` ..., and `M1`-`M88` | `donor` |
+
+- **Shape held** is `<metal>_<shape>`: `TP3`, `T4`, `SP4`, `TBP5`,
+  `SPY5`, `OC6`, `PBP7`, `SAP8`, `CUB8`. The metal keeps its polyhedron.
+  Prefer these.
+- **`M<n>`: the net decides** the angles. On a net that strains them
+  they come out far from the metal's own; the report gives them.
+- `v2:E40` is the paper's E40, here `P2E40`. **Plain `E40` is
+  PORMAKE's, a different molecule**: write `v2:` for a name read in the
+  PORMAKE2 paper. `M42` is the same in both.
+- With `edges` empty the two nodes meet each other, so a metal needs a
+  `donor` node beside it. On a net with one kind of node a metal always
+  needs a linker, and a `donor` node cannot be used.
+
+ZIF-8 is `sod` + `Zn_T4` + `P2E27` (imidazolate), best with
+`orientation="energy"`. To ask before building:
+
+```python
+from xtal.mof.ends import refusal
+net = catalog.topology("sod")
+print(refusal("sod", net.slots(),
+              {0: catalog.building_block("Zn_T4")},
+              {(0, 0): catalog.building_block("v2:E27")}) or "they meet")
+```
+
+A single-metal build can answer `BUILD_CHARGE`; see *Judging a build*.
 
 ## Partitioning the pores (pacs)
 

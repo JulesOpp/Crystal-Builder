@@ -122,12 +122,16 @@ PARAMS = (
           help="Which block goes in which node slot: 'N59' when the "
                "net has one kind of node, or '0=N19,1=N59' when it "
                "has more.  A block fits a slot only when it has as "
-               "many connection points as the slot is coordinated."),
+               "many connection points as the slot is coordinated.  "
+               "A single metal is 'Zn_T4' with its shape held, or "
+               "'M2' with its angles left to the net, and takes only "
+               "a block of donor atoms."),
     Param("edges", "Linkers", kind="text",
           help="Which linker goes on which kind of edge: 'E32', or "
                "'0-0=E32,0-1=E14'.  Left empty the nodes are joined "
                "directly, which is what PORMAKE builds for a net with "
-               "no linker in it."),
+               "no linker in it.  'v2:E27' is a linker by its name in "
+               "the PORMAKE2 paper, here 'P2E27'."),
     Param("repeat", "Repeat the net", kind="text", default="1x1x1",
           help="How many times to tile the net before anything is "
                "placed on it -- '2x2x2', or '2' for the same in all "

@@ -75,9 +75,10 @@ from PySide6.QtWidgets import (
 
 from xtal.ff.registry import ENGINES
 from xtal.modules.mof import PARAMS
-from xtal.mof import Catalog, decorate, merged
+from xtal.mof import Catalog, decorate, merged, metal_nodes
 from xtal.mof.build import BuildRequest
-from xtal.mof.catalog import matches_search
+from xtal.mof.catalog import CatalogError, matches_search, role_names
+from xtal.mof.ends import ENDS, barred, refusal
 from xtal.mof.orient import ENERGY
 from xtal.mof.rotation import said
 from xtal.references import (
@@ -102,9 +103,10 @@ from xtalapp.dialogs.supertetrahedra_box import OFFERED as ST_FIRST
 from xtalapp.dialogs.supertetrahedra_box import SupertetrahedraBox
 from xtalapp.docks.columns import Collapsible
 from xtalapp.docks.ff_panel import panel_engine, panel_options
+from xtalapp.widgets.choices import set_choice_enabled
 from xtalapp.widgets.links import SourceLinks
 from xtalapp.widgets.net_search import NetSearch, add_row, net_list
-from xtalapp.widgets.tone import HINT, set_tone
+from xtalapp.widgets.tone import HINT, WARNING, set_tone
 
 #: What an edge slot offers instead of a linker.  A net has edges
 #: whether or not anything is put on them, and PORMAKE builds an empty
@@ -260,13 +262,17 @@ class MofBuildDialog(QDialog):
 
         self.composition = QLineEdit(self)
         self.composition.setPlaceholderText(
-            "Search building blocks by name or composition -- N59, "
-            "6C 4N 3Zn, or Zn")
+            "Search building blocks -- N59, 6C 4N 3Zn, azolate or "
+            "v2:E40")
         self.composition.setToolTip(
             "A count and a symbol asks for exactly that many -- "
             "6C.  A bare symbol asks only that it be present -- Zn.  "
-            "Any other word must be in the block's name -- N59.  "
-            "Every word in the box is ANDed together.")
+            "Any other word must be in the block's name -- N59 -- or "
+            "in PORMAKE2's own name for it -- v2:E40 -- or be what "
+            "binds at its ends -- azolate, carboxylate, pyridine -- or "
+            "a single metal's shape -- tetrahedral.  "
+            "Every word in the box is ANDed together.  The block "
+            "already chosen in a row stays chosen.")
         self.composition.textChanged.connect(self._apply_composition)
 
         # Two boxes rather than a three-way choice, as the kinds are
@@ -447,6 +453,14 @@ class MofBuildDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(self.scroll, 1)
         layout.addWidget(self.sources)
+        # Outside the scroll as well: the row that says why may be
+        # below the net list, and Build greyed with nothing on screen
+        # to say so is a dead button.
+        self.waiting = QLabel(self)
+        self.waiting.setWordWrap(True)
+        set_tone(self.waiting, WARNING)
+        self.waiting.hide()
+        layout.addWidget(self.waiting)
         layout.addWidget(buttons)
         self._fit_to_screen()
 
@@ -646,12 +660,14 @@ class MofBuildDialog(QDialog):
                 widget.hide()
                 widget.deleteLater()
         self._rows = []
+        self._slots = ()
         try:
             slots = self._topology.slots()
         except Exception as exc:                    # noqa: BLE001
             self._refuse(f"{self._topology.name} cannot be built on: "
                          f"{exc}")
             return
+        self._slots = slots
         roles = decorate.roles(self._topology)
         for slot in slots:
             # A filled net's trimer is 7- to 9-connected, and the
@@ -674,7 +690,7 @@ class MofBuildDialog(QDialog):
         # common case and its rows belong at the top.
         self.slots_layout.addStretch(1)
         self._describe(slots)
-        self.build_button.setEnabled(True)
+        self._update_ends()
         self._update_partition()
 
     def _only(self, slot) -> frozenset | None:
@@ -709,7 +725,42 @@ class MofBuildDialog(QDialog):
                 finally:
                     self._propagating = False
         if not self._propagating:
+            self._update_ends()
             self._update_partition()
+
+    def _update_ends(self) -> None:
+        """Grey what cannot be joined in every row, and say what the
+        blocks already chosen cannot be.
+
+        **Nothing is changed but what was clicked.**  A metal chosen
+        over a carbon linker leaves that linker in its row, greyed and
+        with the reason under it, and Build waits: taken off instead,
+        going back to the cluster would have lost it.
+        """
+        chosen = {row.slot.key: row.chosen() for row in self._rows}
+        nodes = {row.slot.key: chosen[row.slot.key]
+                 for row in self._rows if not row.slot.is_edge}
+        edges = {row.slot.key: chosen[row.slot.key]
+                 for row in self._rows
+                 if row.slot.is_edge and chosen[row.slot.key]}
+        linkers = {b.ends for b in self.catalog.fitting(2)}
+        for row in self._rows:
+            row.set_barred(barred(row.slot, self._slots, nodes, linkers))
+        name = self._topology.name
+        why = refusal(name, self._slots, nodes, edges)
+        for row in self._rows:
+            # Under the linker row whose joint it is: every joint is
+            # one edge's.
+            row.say(refusal(name, (row.slot,), nodes, edges)
+                    if why and row.slot.is_edge else "")
+        stuck = [row.slot.label for row in self._rows
+                 if not row.problem.isHidden()]
+        self.waiting.setText(
+            f"Nothing can be built yet: {', '.join(stuck)} cannot be "
+            f"joined.")
+        self.waiting.setVisible(bool(why))
+        self.build_button.setEnabled(not why)
+        self.build_button.setToolTip(why)
 
     def _update_partition(self) -> None:
         """Tell the partition and linker-set sections what is chosen
@@ -791,7 +842,9 @@ class MofBuildDialog(QDialog):
     def _refuse(self, why: str) -> None:
         self.details.setText(
             f"<b>{self._topology.name}</b><br>{why}")
+        self.waiting.hide()
         self.build_button.setEnabled(False)
+        self.build_button.setToolTip("")
 
     def _apply_composition(self, text: str) -> None:
         for row in self._rows:
@@ -1054,6 +1107,14 @@ class LinkerSetBuildDialog(MofBuildDialog):
 #: net a dialog opened that its entry did not name blocks for.
 DEFAULT_NODES = {6: "N589"}
 
+#: The picker's groups, one per kind of end, in the order listed.
+#: PORMAKE's own first, where every block chosen before PORMAKE2's
+#: were there still is.
+GROUPS = {"carbon": "Joined by carbon ends",
+          "metal": "Single metal",
+          "donor": "Joined by donor atoms"}
+
+
 class _SlotRow(QWidget):
     """What goes in one slot: a label, a choice, and a picture.
 
@@ -1065,6 +1126,13 @@ class _SlotRow(QWidget):
     same rule stated the other way round, and is why the button that
     draws one lives on this row rather than somewhere general: the
     dialog that opens already knows the number to check against.
+
+    The blocks come in three groups, by what they are joined by
+    (:data:`GROUPS`), and *Joined by* narrows the row to one of them.
+    It is the row's own and not the dialog's, because a framework of
+    single metals wants metals in one row and donor atoms in the next.
+    What cannot be joined to the rows above is greyed, with the reason
+    as its tooltip (:mod:`xtal.mof.ends`).
     """
 
     #: A block was drawn and written for this row -- the name it was
@@ -1089,6 +1157,13 @@ class _SlotRow(QWidget):
         self._catalog = catalog
         self._composition = str(composition or "")
         self._denticity = (bool(denticity[0]), bool(denticity[1]))
+        #: Kind of end -> why this row cannot take it, from the dialog.
+        self._barred: dict[str, str] = {}
+        #: Kind of end -> its entries in the combo; ``""`` is "no
+        #: linker".
+        self._entries: dict[str, list[int]] = {}
+        #: The chosen block, where the search does not match it.
+        self._aside = ""
         self.combo = QComboBox(self)
         # As wide as the row gives it, not as its longest entry: 212
         # entries held every builder's rows at 715 px, past the
@@ -1108,13 +1183,28 @@ class _SlotRow(QWidget):
         self.preview.setFixedSize(190, 140)
         self.combo.currentIndexChanged.connect(self._on_changed)
 
+        self.joined_by = QComboBox(self)
+        self.joined_by.addItem("Any ends", "")
+        for kind, name in ENDS.items():
+            if kind != "metal" or not slot.is_edge:
+                self.joined_by.addItem(name.capitalize(), kind)
+        self.joined_by.setToolTip(
+            "List only the blocks joined one way.  Carbon ends join "
+            "carbon ends; donor atoms bind a single metal.")
+        self.joined_by.currentIndexChanged.connect(self._rebuild)
+
         heading = QLabel(f"<b>{slot.label}</b>", self)
         self.count = QLabel(self)
         set_tone(self.count, HINT)
+        self.problem = QLabel(self)
+        self.problem.setWordWrap(True)
+        set_tone(self.problem, WARNING)
+        self.problem.hide()
 
         picker = QHBoxLayout()
         picker.setContentsMargins(0, 0, 0, 0)
         picker.addWidget(self.combo, 1)
+        picker.addWidget(self.joined_by)
         picker.addWidget(self.draw_button)
 
         grid = QGridLayout(self)
@@ -1122,29 +1212,36 @@ class _SlotRow(QWidget):
         grid.addWidget(heading, 0, 0)
         grid.addLayout(picker, 1, 0)
         grid.addWidget(self.count, 2, 0)
-        grid.addWidget(self.preview, 0, 1, 3, 1)
+        grid.addWidget(self.problem, 3, 0)
+        grid.addWidget(self.preview, 0, 1, 4, 1)
         grid.setColumnStretch(0, 1)
         self._rebuild()
 
     def _fitting(self) -> list:
-        """The blocks that fit this slot, narrowed further by
-        whatever search and kind are asked for -- the coordination
-        rule (:meth:`Catalog.fitting`), the search box and the
-        denticity boxes are all "offer only what could be right", the
-        same principle stated three times."""
+        """Every block that fits this slot: the coordination rule
+        (:meth:`Catalog.fitting`) and :attr:`only`."""
         found = list(self._catalog.fitting(self.slot.coordination))
         for count in self.also:
             found += self._catalog.fitting(count)
         if self.only is not None:
             found = [b for b in found
                      if b.name in self.only or self._drawn_here(b)]
+        return found
+
+    def _narrowed(self, found: list) -> list:
+        """Those of ``found`` that answer the search box, the denticity
+        boxes and *Joined by*: "offer only what could be right", as the
+        coordination rule is."""
+        kind = self.joined_by.currentData()
+        if kind:
+            found = [b for b in found if b.ends == kind]
         mono, poly = self._denticity
         if not (mono and poly):
             found = [b for b in found if b.is_polydentate == poly]
         query = self._composition.strip()
         if query:
             found = [b for b in found if matches_search(b, query)]
-        return _ordered(found)
+        return found
 
     def shown_smiles(self) -> str:
         """The block in the picture as a starred SMILES, for Draw to
@@ -1170,23 +1267,39 @@ class _SlotRow(QWidget):
             return False
 
     def _on_changed(self, *_args) -> None:
-        name = self.block()
-        self.preview.set_block(
-            self._catalog.building_block(name) if name else None)
+        self.preview.set_block(self.chosen())
         self.changed.emit()
 
     def block(self) -> str:
         return str(self.combo.currentData() or "")
 
+    def chosen(self):
+        """The block itself, read from this row's own catalogue, or
+        ``None``."""
+        name = self.block()
+        return self._catalog.building_block(name) if name else None
+
     def set_block(self, name: str) -> bool:
         index = self.combo.findData(str(name or ""))
+        if index < 0 and str(name).startswith("v2:"):
+            # The paper's name, as a command line may have spelled it.
+            try:
+                index = self.combo.findData(
+                    self._catalog.building_block(name).name)
+            except CatalogError:
+                pass
         if index >= 0:
             self.combo.setCurrentIndex(index)
         return index >= 0
 
-    def _rebuild(self) -> None:
+    def _rebuild(self, *_args) -> None:
         """Repopulate the combo from :meth:`_fitting`, keeping
         whatever was chosen if it still fits.
+
+        **Kept though the search no longer matches it**, at the top of
+        the list: ``azolate`` typed for the linker used to empty the
+        zinc out of the node row, which no azolate is, so two rows
+        could not be searched for one after the other.
 
         The one place the combo is ever filled, called from
         construction and from every reason the fitting list can
@@ -1196,9 +1309,12 @@ class _SlotRow(QWidget):
         more code for a saving nobody would see.
         """
         kept = self.block()
-        fitting = self._fitting()
+        fits = self._fitting()
+        fitting = _ordered(self._narrowed(fits))
+        shown = {b.name for b in fitting}
         self.combo.blockSignals(True)
         self.combo.clear()
+        self._entries = {}
         if self.slot.is_edge:
             # A net has edges whether or not anything is put on them,
             # and PORMAKE builds an empty one as a direct bond between
@@ -1206,21 +1322,88 @@ class _SlotRow(QWidget):
             # framework with no linker is -- so it is offered rather
             # than reached by leaving a box blank.
             self.combo.addItem(NO_LINKER, "")
+            self._entries[""] = [0]
+        self._aside = next((b.name for b in fits if b.name == kept
+                            and kept not in shown), "")
+        if self._aside:
+            self._head("Chosen, and not in this search")
+            self._add(self._catalog.building_block(kept))
+        group = None
         for block in fitting:
-            self.combo.addItem(f"{block.name}    {block.summary()}",
-                               block.name)
+            if block.ends != group:
+                group = block.ends
+                self._head(GROUPS[group])
+            self._add(block)
+        self._grey(self._barred)
         self.combo.blockSignals(False)
-        self.count.setText(f"{len(fitting)} block(s) fit")
         if not kept and not self.slot.is_edge:
             kept = self._default(fitting)
-        self.set_block(kept)
+        if not self.set_block(kept):
+            # Not the first entry, which is a group's name.
+            self.combo.setCurrentIndex(-1)
+        self.joined_by.setVisible(
+            len({b.ends for b in fits}) > 1
+            or bool(self.joined_by.currentData()))
         self._on_changed()
+
+    def _head(self, title: str) -> None:
+        """The name of a group, which is no choice."""
+        self.combo.addItem(title)
+        at = self.combo.count() - 1
+        set_choice_enabled(self.combo, at, False)
+        font = self.combo.font()
+        font.setBold(True)
+        self.combo.setItemData(at, font, Qt.FontRole)
+
+    def _add(self, block) -> None:
+        self.combo.addItem(_line(block), block.name)
+        self._entries.setdefault(block.ends, []).append(
+            self.combo.count() - 1)
+
+    def set_barred(self, why: dict) -> None:
+        """Grey the kinds of end in ``why``, each with its reason."""
+        changed = {kind for kind in (*ENDS, "")
+                   if why.get(kind) != self._barred.get(kind)}
+        if changed:
+            self._barred = dict(why)
+            self.combo.blockSignals(True)
+            self._grey(changed)
+            self.combo.blockSignals(False)
+
+    def _grey(self, kinds) -> None:
+        """Make the entries of these kinds what :attr:`_barred` says,
+        and count what is left.  Only these: greying 580 entries again
+        at every click was most of what a click cost."""
+        for kind in kinds:
+            why = self._barred.get(kind)
+            for at in self._entries.get(kind, ()):
+                set_choice_enabled(self.combo, at, not why)
+                self.combo.setItemData(at, why, Qt.ToolTipRole)
+        counts = {kind: len(at) for kind, at in self._entries.items()
+                  if kind}
+        if self._aside:
+            counts[self._catalog.building_block(self._aside).ends] -= 1
+        fit = sum(counts.values())
+        joined = sum(n for kind, n in counts.items()
+                     if kind not in self._barred)
+        said = f"{fit} block(s) fit"
+        if joined < fit:
+            said += f", {joined} can be joined"
+        if self._aside:
+            said += ", besides the one chosen"
+        self.count.setText(said)
+
+    def say(self, problem: str) -> None:
+        """Why the blocks chosen cannot meet across this edge."""
+        self.problem.setText(problem)
+        self.problem.setVisible(bool(problem))
 
     def _default(self, fitting) -> str:
         """What a node row starts on: :data:`DEFAULT_NODES` where it is
         offered, else the first monodentate carbon-ended block, else
         the first.  Carbon-ended, because PORMAKE2's ``M1`` sorts
         ahead of every cluster and meets none of PORMAKE's linkers."""
+        fitting = [b for b in fitting if b.ends not in self._barred]
         names = [b.name for b in fitting]
         chosen = DEFAULT_NODES.get(self.slot.coordination)
         if chosen in names:
@@ -1281,7 +1464,9 @@ def _rcsr_page(topology) -> tuple:
 
 
 def _ordered(blocks) -> list:
-    """Metals first, then by name, the numbers in a name counted.
+    """By group (:data:`GROUPS`), then metals first, then by name, the
+    numbers in a name counted; the single metals whose shape is held
+    come ahead of PORMAKE2's, whose angles are the net's.
 
     A node slot is nearly always a metal cluster and an edge slot
     nearly always is not, so putting the metals at the top of both
@@ -1290,8 +1475,23 @@ def _ordered(blocks) -> list:
     blocks N1 to N719, and sorted as text N10 and N100 come before
     N2, so a block looked for by its number is not where it should be.
     """
-    return sorted(blocks, key=lambda b: (not b.has_metal,
-                                         _natural(b.name)))
+    groups = list(GROUPS)
+    return sorted(blocks, key=lambda b: (
+        groups.index(b.ends), not b.has_metal,
+        b.ends == "metal" and not metal_nodes.is_held(b),
+        _natural(b.name)))
+
+
+def _line(block) -> str:
+    """A block in a row's list: its name, what it is joined by, and
+    what it is made of."""
+    if block.ends == "metal":
+        return f"{block.name}    {metal_nodes.label(block)}"
+    ends = ENDS[block.ends]
+    roles = ", ".join(role_names(block)) if block.ends == "donor" else ""
+    if roles:
+        ends = f"{ends} ({roles})"
+    return f"{block.name}    {block.summary()}  ·  {ends}"
 
 
 def _natural(name: str) -> tuple:

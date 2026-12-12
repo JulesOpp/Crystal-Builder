@@ -471,7 +471,41 @@ What differs from the plan below:
   - `test_consistent_is_still_the_default_and_unchanged`
 - **Size:** M.
 
-## Phase 5 — the window and the agent (`xtalapp/`, `xtal/agent/`)
+## Phase 5 — the window and the agent — SHIPPED 2026-12-11
+
+- **One rule for both**, `xtal/mof/ends.py`: `refusal` is what
+  `build._check_ends` raises, `barred` what the picker greys, and both
+  ask `meet`. `tests/test_mof_ends.py` holds them to each other over
+  every combination of ends on four kinds of net.
+- **The picker reads downwards.** A row is greyed by the node rows
+  above it and never by one below. Greyed against every neighbour at
+  once, MOF-5 has no first click that leads to ZIF-8: the cluster bars
+  the donor linker, the carbon linker bars the metal, and an empty
+  linker bars both. The same file holds that every framework that
+  builds is reached from any other, top row first.
+- **Nothing is taken off a row.** A linker the new node cannot take
+  stays, with the reason under it, and Build is greyed until it is
+  changed. A saved request that cannot be joined opens the same way.
+- Three groups in a row's list (carbon ends, *Single metal* with the
+  held shapes first, donor atoms), and *Any ends* beside it narrows
+  **that row**: a framework of single metals wants metals in one row
+  and donors in the next, so one filter for the dialog was no use.
+- The search takes `v2:E40`, roles in either spelling (`azole` finds
+  what `azolate` does) and shapes. **The chosen block survives a search
+  that does not match it**; it used to be emptied out of its row.
+- On a net of one node every donor node is greyed: two donor ends
+  would need a metal as the linker between them.
+
+| | Before | After |
+|---|---|---|
+| Open on `pcu` | 384 ms | 389 ms |
+| Open on `sod`, `Zn_T4`, `P2E27` | 396 ms | 410 ms |
+| Change a block, same ends | 1-2 ms | 4 ms |
+| Change a block, other ends | 1-2 ms | 20-23 ms |
+| Change net, `sod` to `dia` | 61 ms | 68 ms |
+| Search | 30 ms | 34-40 ms |
+
+### As planned
 
 - Block picker: a *Single metal* group (templates and `M<n>`, by
   count); an *Ends* column and filter; search on aliases and roles
