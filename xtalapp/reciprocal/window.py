@@ -55,10 +55,10 @@ from PySide6.QtWidgets import (
 from xtal.analysis import kpath
 from xtal.analysis import kpath_formats as formats
 from xtal.core.elements import is_dummy
-from xtal.core.spacegroup import SpaceGroup
 from xtal.workspace import safe_name
 from xtalapp import windows
 from xtalapp.docks import scrolling
+from xtalapp.reciprocal.choice import layer_hint, show_choices
 from xtalapp.reciprocal.point import AddPointDialog
 from xtalapp.widgets.brillouin import AXIS_NAMES, BASIS_NAMES, BrillouinView
 from xtalapp.widgets.tone import HINT, WARNING, WARNING_BOX, set_tone
@@ -175,16 +175,11 @@ class ReciprocalWindow(QMainWindow):
         self.group.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.convention_box = QComboBox()
         self.convention_box.setToolTip(
-            "Whose special points and whose path through them")
-        for name in kpath.CONVENTIONS.names():
-            convention = kpath.CONVENTIONS.get(name)
-            self.convention_box.addItem(convention.label, name)
-            here = convention.availability()
-            if not here:
-                row = self.convention_box.count() - 1
-                item = self.convention_box.model().item(row)
-                item.setEnabled(False)
-                item.setToolTip(here.reason)
+            "Whose special points and whose path through them. "
+            "Automatic is HPKOT's, and for a layer with vacuum beside "
+            "it the part of that in its plane.")
+        for name, label in kpath.choices():
+            self.convention_box.addItem(label, name)
         self.convention_box.currentIndexChanged.connect(
             self._on_convention)
         self.time_reversal = QCheckBox("Time reversal")
@@ -194,6 +189,9 @@ class ReciprocalWindow(QMainWindow):
             "where the bands at -k are not those at k: the path then "
             "goes through both")
         self.time_reversal.toggled.connect(lambda _on: self.refresh())
+        self.layer_hint = QLabel()
+        self.layer_hint.setWordWrap(True)
+        set_tone(self.layer_hint, HINT)
         self.citation = QLabel()
         self.citation.setWordWrap(True)
         self.citation.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -207,6 +205,7 @@ class ReciprocalWindow(QMainWindow):
         row.addWidget(self.time_reversal)
         form.addRow("Convention", row)
         layout.addLayout(form)
+        layout.addWidget(self.layer_hint)
         # Across the box: in the form it was a narrow column, cut off.
         layout.addWidget(self.citation)
         return box
@@ -477,6 +476,8 @@ class ReciprocalWindow(QMainWindow):
         self.table.setRowCount(0)
         self.lattice_table.clearContents()
         self.basis_box.setEnabled(False)
+        # What was asked for may be what cannot be had.
+        self.convention_box.setEnabled(True)
         self._show_export()
 
     def _show_all(self) -> None:
@@ -515,9 +516,16 @@ class ReciprocalWindow(QMainWindow):
                if path.group_declared != path.group_found else ""))
         self.citation.setText(
             f"Cite {path.citation}" if path.citation else "")
-        self.convention_box.setEnabled(not path.fallback)
+        show_choices(self.convention_box, path)
+        hint = layer_hint(path)
+        self.layer_hint.setText(hint)
+        self.layer_hint.setVisible(bool(hint))
+        # Without the atoms there is one path of the cell's shape, or
+        # with a layer two.
+        self.convention_box.setEnabled(
+            not path.fallback or path.sheet is not None)
         self.time_reversal.setEnabled(
-            not path.fallback and not _centrosymmetric(path.group_found))
+            not path.fallback and not path.centric)
 
     def _show_lattice(self) -> None:
         if self.path is None:
@@ -545,8 +553,11 @@ class ReciprocalWindow(QMainWindow):
         _a, _b, _c, *angles = lattice.parameters
         self.volumes.setText(
             "α, β, γ = " + ", ".join(f"{v:.2f}°" for v in angles)
-            + f"\nVolume {lattice.volume:.3f} Å³, of its Brillouin zone "
-              f"{back.zone_volume:.4g} 1/Å³")
+            + f"\nVolume {lattice.volume:.3f} Å³, "
+            + (f"area of its flat Brillouin zone "
+               f"{self.path.zone_measure(self.basis):.4g} 1/Å²"
+               if self.path.flat else
+               f"of its Brillouin zone {back.zone_volume:.4g} 1/Å³"))
 
     def _show_points(self) -> None:
         if self.path is None:
@@ -707,9 +718,3 @@ def _short(value: float) -> str:
     """Four figures, and no -0 or 1e-17 from the arithmetic."""
     return f"{round(value, 6) + 0.0:.4g}"
 
-
-def _centrosymmetric(group: str) -> bool:
-    try:
-        return SpaceGroup.from_name(group).is_centrosymmetric
-    except ValueError:
-        return False

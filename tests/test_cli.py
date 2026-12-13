@@ -576,3 +576,27 @@ def test_xtal_kpath_writes_no_primitive_cell_it_could_not_find(
                  "--basis", "primitive", "--out", str(tmp_path)]) == 0
     assert [p.name for p in tmp_path.iterdir()] == ["CFA1_kpath.in"]
     assert "No symmetry could be read" in capsys.readouterr().err
+
+
+def test_xtal_kpath_gives_a_layer_the_path_in_its_plane(
+        graphene, tmp_path, capsys):
+    cif = tmp_path / "graphene.cif"
+    write_cif(graphene, cif)
+    assert main(["kpath", str(cif)]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Layer, in its plane (HPKOT); plane (0 0 1), 15.00 A" in out
+    assert "M 0.5 0 0" in out and "K 0.333333 0.333333 0" in out
+    assert main(["kpath", str(cif), "--convention", "hpkot"]) == 0
+    assert "\nH " in capsys.readouterr().out
+
+
+def test_xtal_kpath_takes_a_sheet_out_of_a_stack_and_not_out_of_a_crystal(
+        halite_cif, capsys):
+    stack = "resources/samples/NiHITP.cif"
+    assert main(["kpath", stack]) == 0
+    assert "\nH " in capsys.readouterr().out
+    assert main(["kpath", stack, "--convention", "layer"]) == 0
+    out = capsys.readouterr().out
+    assert "\nH " not in out and "stacked 3.24 A apart" in out
+    assert main(["kpath", halite_cif, "--convention", "layer"]) == 1
+    assert "not a layer" in capsys.readouterr().err

@@ -676,6 +676,9 @@ class Zone:
     convention: str = ""
     bravais: str = ""
     to_cell: tuple = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
+    #: The plane of a layer whose path stayed in it, by its Miller
+    #: indices, and then the zone is flat; empty for a path in space.
+    plane: tuple = ()
 
     @property
     def source(self) -> str:

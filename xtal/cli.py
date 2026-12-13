@@ -940,9 +940,13 @@ def build_parser() -> argparse.ArgumentParser:
                       "points, or a k-path file for Quantum ESPRESSO, "
                       "VASP, DFTB+, phonopy, CASTEP or CP2K")
     p.add_argument("file")
-    p.add_argument("--convention", choices=kpath.CONVENTIONS.names(),
-                   default="hpkot",
-                   help="whose points and whose path (default: "
+    p.add_argument("--convention",
+                   choices=[name for name, _ in kpath.choices()],
+                   default=kpath.AUTO,
+                   help="whose points and whose path; auto is hpkot, "
+                        "and for a structure with vacuum beside it "
+                        "layer, the path in its plane, which can also "
+                        "be asked of a stack of sheets (default: "
                         "%(default)s)")
     p.add_argument("--basis", choices=kpath.BASES, default="cell",
                    help="write the points in fractions of this cell's "

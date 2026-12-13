@@ -196,7 +196,9 @@ def test_the_cell_basis_is_right_in_every_bravais_lattice(file):
 
     from xtal.core import symmetry
     structure = _read_poscar(file)
-    path = kpath.special_path(structure)
+    # By name: CuO2 and PbSe here have 6 and 9 A of nothing between
+    # their sheets, and are layers when nobody says otherwise.
+    path = kpath.special_path(structure, "hpkot")
     assert path.bravais == file.parent.name
     expected = seekpath.get_path_orig_cell(
         symmetry._spglib_cell(structure)[0],
@@ -331,7 +333,8 @@ def test_a_convention_that_cannot_run_says_what_is_missing(
 
 
 def test_conventions_default_first_and_each_says_whom_to_cite():
-    assert kpath.CONVENTIONS.names() == ["hpkot", "setyawan-curtarolo"]
+    assert kpath.CONVENTIONS.names()[:2] == ["hpkot",
+                                             "setyawan-curtarolo"]
     assert all("10.1016/j.commatsci." in convention.citation
                for convention in kpath.CONVENTIONS)
 

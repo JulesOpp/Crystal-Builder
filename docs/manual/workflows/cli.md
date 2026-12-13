@@ -280,6 +280,13 @@ X         0     1     0  0.0000  0.2429  0.0000    1.0900
 kx, ky, kz and distance are in 1/A, the 2 pi included.
 ```
 
+A layer with vacuum beside it, graphene for one, gets the path that
+stays in its plane, and the *Path* line names the plane.
+`--convention` chooses instead: `hpkot` for the path of a crystal,
+`setyawan-curtarolo` for ASE's, or `layer` for the path in the plane of
+one sheet of a stack such as graphite.  `layer` is refused for a
+structure with no sheets in it.
+
 `--basis primitive` writes them for the standard primitive cell.  With
 `--format` (`qe`, `vasp`, `dftb`, `phonopy`, `castep`, `cp2k`, `csv`) it
 is written as that code reads it, into the folder `--out` names, and a

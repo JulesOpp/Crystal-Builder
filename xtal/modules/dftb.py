@@ -36,15 +36,16 @@ from xtal.modules.registry import (
 #: without importing them.
 
 def _conventions() -> tuple:
-    from xtal.analysis.kpath import CONVENTIONS
-    return tuple((name, CONVENTIONS.get(name).label)
-                 for name in CONVENTIONS.names())
+    from xtal.analysis.kpath import choices
+    return choices()
 
 
 BAND_PARAMS = (
-    Param("convention", "Convention", kind="choice", default="hpkot",
+    Param("convention", "Convention", kind="choice", default="auto",
           choices=_conventions,
-          help="Whose special points and whose path through them.  Both "
+          help="Whose special points and whose path through them: "
+               "HPKOT's, and for a layer with vacuum beside it the "
+               "part in its plane, unless another is chosen.  Both "
                "are read from the crystal's symmetry, and the points "
                "written in fractions of this cell's reciprocal vectors, "
                "the cell DFTB+ is given"),

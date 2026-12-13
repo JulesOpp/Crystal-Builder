@@ -275,6 +275,10 @@ def as_dict(path: kp.KPath, basis: str = "cell",
         "cite": path.citation,
         "bravais": path.bravais,
         "space_group": path.group_found,
+        # Whichever path this is: there is another one to ask for.
+        "layer": None if path.sheet is None else {
+            "plane": list(path.sheet.plane), "gap": path.sheet.gap,
+            "vacuum": path.sheet.vacuum},
         "points": {name: list(k)
                    for name, k in path.in_basis(basis).items()},
         "vertices": [{"label": row.label, "k": list(row.k),
@@ -311,6 +315,9 @@ def _header(path: kp.KPath, basis: str) -> list[str]:
              if not path.fallback else "")
     said = [f"k-points in fractions of the reciprocal vectors of "
             f"{basis_text(path, basis)}"]
+    if path.flat:
+        found = f"{found or kp.CONVENTIONS.get(path.convention).label}; " \
+                f"{path.sheet.text}"
     if found:
         said.append(f"Path: {found}")
     said += path.notes_in(basis)

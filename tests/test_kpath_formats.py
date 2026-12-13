@@ -690,3 +690,77 @@ def test_every_file_is_written_whole_or_not_at_all(
                                       tmp_path, density=99)
     assert [file.read_text(encoding="utf-8") for file in first] == before
     assert len(list(tmp_path.iterdir())) == 2
+
+
+# ----------------------------------------------------------------------
+#  A layer
+# ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", NAMES)
+def test_every_format_writes_a_layers_path_in_its_plane(name, graphene):
+    """Gamma, M, K, Gamma and the third fraction 0, by the formats and
+    readers a crystal's path goes through."""
+    path = kpath.special_path(graphene)
+    text = _text(name, path, "cell")
+    body = " ".join(_body(name, text))
+    assert text.isascii()
+    if name == "phonopy":
+        assert "BAND = 0 0 0  0.5 0 0  0.3333333333 0.3333333333 0  " \
+            "0 0 0" in body
+        return
+    if name == "csv":
+        rows = list(csv.DictReader(io.StringIO(text)))
+        assert [row["label"] for row in rows] == ["GAMMA", "M", "K",
+                                                  "GAMMA"]
+        assert {float(row["k3"]) for row in rows} == {0}
+        return
+    places = 8 if name == "dftb" else 10
+    for k in ((0.5, 0, 0), (1 / 3, 1 / 3, 0)):
+        want = " ".join(f"{v:.{places}f}" for v in k)
+        assert want in " ".join(body.split()), name
+
+
+@pytest.mark.parametrize("name", ["qe", "dftb", "phonopy", "castep",
+                                  "cp2k"])
+def test_the_header_of_a_layers_path_says_which_plane_it_is_in(
+        name, graphene):
+    """Read a month later, a path with no kz in it has to say that it
+    was meant to have none."""
+    header = " ".join(_text(name, kpath.special_path(graphene),
+                            "cell").split())
+    assert "P6/mmm, hp; Layer, in its plane (HPKOT)" in header
+    assert "plane (0 0 1), 15.00 A of vacuum" in header
+
+
+def _supercell_of_a_stack_of_two():
+    """Two kinds of atom in a sheet of no symmetry but the plane's, in
+    a cell of two of its own, whose vacuum is along a."""
+    return Structure.from_arrays(
+        Lattice(np.array([[13.0, 0.4, 0.3], [0, 5.0, 0], [0, 1.4, 4.2]])),
+        ["C", "N", "C", "N"],
+        [[0.5, 0.10, 0.20], [0.53, 0.30, 0.65],
+         [0.5, 0.60, 0.20], [0.53, 0.80, 0.65]], space_group="P1")
+
+
+def test_a_layers_primitive_cell_is_the_one_its_points_belong_to():
+    """The band structure in miniature, over a layer that leans, is
+    folded, and has its vacuum along a: the levels agree only where
+    the atoms, the cell and the fractions all belong together."""
+    layer = _supercell_of_a_stack_of_two()
+    path = kpath.special_path(layer)
+    assert path.flat and path.folds == 2
+    assert path.sheet.plane == (1, 0, 0)
+    small = kpath_formats.primitive_structure(layer, path)
+    assert p1.expand(small).n_atoms == 2
+    assert _worst_point(layer, small, path) < 1e-6
+
+
+def test_a_layers_path_as_data_says_what_plane_and_how_much_vacuum(
+        graphene, halite):
+    data = kpath_formats.as_dict(kpath.special_path(graphene))
+    assert data["layer"] == {"plane": [0, 0, 1],
+                             "gap": pytest.approx(15.0), "vacuum": True}
+    assert data["convention"] == "layer"
+    json.dumps(data)
+    assert kpath_formats.as_dict(kpath.special_path(halite))["layer"] \
+        is None

@@ -739,3 +739,11 @@ def phenyl_catalog(tmp_path):
         shutil.copyfile(os.path.join(RECORDED_BLOCKS, f"{name}.xyz"),
                         folder / f"{name}.xyz")
     return Catalog.default(also_blocks=(str(folder),))
+
+
+@pytest.fixture
+def graphene() -> Structure:
+    """One flat sheet, P6/mmm (#191), in 15 A of vacuum: a layer."""
+    return Structure.from_arrays(
+        Lattice.from_parameters(2.46, 2.46, 15.0, 90, 90, 120), ["C"],
+        [[1 / 3, 2 / 3, 0.5]], space_group="P6/mmm")

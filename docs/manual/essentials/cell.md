@@ -172,8 +172,9 @@ conventional cell, four times smaller.
 2. Read the path.  It is worked out from the symmetry of the *atoms*,
    which the **Symmetry** box names beside the group the file declares
    when the two differ.  **Convention** is whose points and path:
-   HPKOT {cite}`hinuma2017hpkot` or Setyawan and Curtarolo
-   {cite}`setyawan2010kpath`.  **Time reversal** is for a crystal with
+   HPKOT {cite}`hinuma2017hpkot`, Setyawan and Curtarolo
+   {cite}`setyawan2010kpath`, or **Layer**, the path in the plane of a
+   sheet.  **Automatic** is HPKOT, and Layer where there is vacuum.  **Time reversal** is for a crystal with
    no inversion centre: clear it when the bands at −**k** need not be
    those at **k**, as in a magnetic crystal.
 3. Change the path if you want another.  Type it, with Γ written `G`
@@ -207,6 +208,30 @@ The reciprocal vectors in the **Lattice** box are written without the
 2π, so that a length is 1/*d*; tick **Include 2π** for the other
 convention.  The Cartesian k-points and the distances along the path
 always include it.
+
+```{index} single: k-points; path of a layer
+```
+**A layer** -- graphene, a slab, one sheet of a 2D framework -- has
+bands only in its plane, and *Automatic* gives it a path that stays
+there: Γ–M–K–Γ on a hexagonal sheet.  The zone is then drawn flat,
+seen from above ({numref}`fig-reciprocal-space-layer`).  A structure counts as a layer when there is 5 Å or
+more of empty space beside exactly one of its planes, whichever way
+the cell is set; the box says which plane and how wide.  The points
+are HPKOT's own, less those out of the plane, so that is the paper to
+cite.
+
+:::{figure} /figures/essentials/reciprocal-space-layer.png
+:name: fig-reciprocal-space-layer
+:width: 100%
+
+The same window on graphene: the zone is a hexagon, and the path stays
+in it.
+:::
+
+Sheets stacked in contact, as in graphite or Ni₃(HITP)₂, are a crystal
+whose bands also run from one sheet to the next, so they open on the
+three-dimensional path.  Choose **Layer** for the path in the plane of
+one.  The entry is grey where there are no sheets.
 
 If the symmetry cannot be read from the atoms -- disordered positions
 on top of one another, for example -- the window shows the path of the

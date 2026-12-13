@@ -469,39 +469,6 @@ from the command line (`xtal run mof.random`). Decided with Julius:
 
 ---
 
-## Reciprocal space: the zone, its paths and their coordinates
-
-Planned 2026-11-16 from a user's suggestion: reciprocal lattice and
-Brillouin zone, selectable high-symmetry paths, and the coordinates
-of the points along them, "similar to XCrySDen" with a modern
-interface.  The full plan, with its measurements, is
-`docs/plans/reciprocal-space.md`; branch
-`features/reciprocal-space` from main, one commit per phase.
-
-Decided with Julius: its **own window** (Cell ▸ Reciprocal space…),
-**HPKOT through seekpath** as the default convention with ASE's
-Setyawan-Curtarolo in a box, and export to QE, VASP, DFTB+, phonopy,
-CASTEP, CP2K and CSV.
-
-Phases 1-5 are there (2026-12-12): the window, and the same path in
-the DFTB+ band dialog and run, `xtal kpath` and the agent's
-`band_path`.  What R6 holds to is the invariant in CLAUDE.md: a
-k-point's coordinates are written together with the cell they belong
-to.
-
-| Phase | Delivers | Main files | Size |
-|---|---|---|---|
-| **R6 — Layers** | A 2D zone and path for a layer (Gamma-M-K-Gamma on a hexagonal sheet); seekpath has no 2D convention | `xtal/analysis/kpath.py` | M |
-
-R6 is wanted (settled 2026-12-12).
-
-*Reduce to primitive cell* on the Symmetry menu detects at 1e-5 A, so
-on MFU-4l, whose four decimals are coarser, it finds no centring and
-leaves 648 atoms.  The band dialog's button passes
-`p1.SPECIAL_POSITION_TOL`; the menu's command should too.
-
----
-
 # Not scheduled
 
 Raised while using the application; no phase yet.
@@ -629,6 +596,15 @@ and bonds, a type applied to a selection, typing over the hovered atom
   and then builds off its shapes with a note.
 
 ## Symmetry
+
+### Reduce to primitive cell finds no centring on MFU-4l
+
+The Symmetry menu's command detects at 1e-5 A, so on MFU-4l, whose
+four decimals are coarser than that, it finds no centring and leaves
+648 atoms.  DFTB+'s band dialog has a button that runs the same
+command at `p1.SPECIAL_POSITION_TOL` (0.05 A), the tolerance the
+folding beside it was counted at, and gets the primitive cell; the
+menu's command should pass it too.
 
 ### Merge duplicates cannot see a site duplicated by its own group
 

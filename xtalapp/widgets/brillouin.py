@@ -26,6 +26,9 @@ view somebody has made editable: where the path is somebody else's --
 the band dialog's text box, the run a result came from -- a click that
 changed the picture alone would show a path nothing else has.
 
+**A layer's zone is flat**, a polygon in the plane of the layer, and is
+looked at from above.
+
 A ``QPainter`` drawing with an orthographic projection -- not VTK,
 which would be a second GL context in a dialog for a few dozen
 polygons -- turned by dragging, the way the viewport's trackball
@@ -128,7 +131,8 @@ class _Solid:
             ahead = np.roll(ring, -1, axis=0)
             normal = np.cross(ring, ahead).sum(axis=0)
             normal /= np.linalg.norm(normal) or 1.0
-            if normal @ ring.mean(axis=0) < 0:
+            # A flat zone's one face has Gamma in it, and no outside.
+            if len(zone.faces) > 1 and normal @ ring.mean(axis=0) < 0:
                 normal = -normal
             normals.append(normal)
             offsets.append(float(normal @ ring.mean(axis=0)))
@@ -136,21 +140,33 @@ class _Solid:
                 self.beside[tuple(sorted(pair))].append(number)
         self.normals, self.offsets = np.array(normals), np.array(offsets)
 
+    @property
+    def flat(self) -> bool:
+        return len(self.zone.faces) == 1
+
     def facing(self, rotation) -> np.ndarray:
         """Which faces look at the viewer.  Asked of the normal and
         not of the face's middle, which in a skewed zone can be on the
         near side of a face that looks away."""
         toward = (self.normals @ rotation.T)[:, 2]
         # One face is a flat zone, which has no far side to hide.
-        return (toward > 1e-9) | (len(toward) == 1)
+        return (toward > 1e-9) | self.flat
 
     def exit(self, direction) -> float:
         """How far from Gamma a unit direction leaves the solid."""
-        along = self.normals @ direction
+        normals, offsets = self.normals, self.offsets
+        if self.flat:
+            if abs(normals[0] @ direction) > 1e-6:
+                return 0.0              # it leaves at once, upwards
+            ring = self.vertices[list(self.zone.faces[0])]
+            normals = np.cross(np.roll(ring, -1, axis=0) - ring,
+                               normals[0])
+            offsets = (normals * ring).sum(axis=1)
+        along = normals @ direction
         out = along > 1e-9
         if not out.any():
             return 0.0
-        return float((self.offsets[out] / along[out]).min())
+        return float((offsets[out] / along[out]).min())
 
 
 class BrillouinView(QWidget):
@@ -201,23 +217,25 @@ class BrillouinView(QWidget):
         its points and its path, and the zone of the cell inside where
         that is another one."""
         before, self._kpath = self._kpath, path
-        to_cell = np.array(path.to_cell, dtype=float)
-        # In the frame of the cell in front: the path's own primitive
-        # lattice is in the convention's, where a is along x whichever
-        # way this cell's is.
-        primitive = np.linalg.inv(to_cell).T @ np.asarray(
-            path.cell.matrix, dtype=float)
-        self._set_zones(path.cell,
-                        Lattice(primitive) if path.folds > 1 else None)
+        # A layer whose cell only holds more of the vacuum has one
+        # zone, though its bands are folded.
+        smaller = path.zone_measure("primitive") > 1.5 * \
+            path.zone_measure("cell")
+        self._set_zones(path.cell, path.zone("primitive"),
+                        path.zone("cell") if smaller else None)
         if before is None or (before.bravais, before.to_cell) != (
                 path.bravais, path.to_cell):
             self._aimed = False
+        if before is not None and before.flat != path.flat:
+            # It was the other zone somebody turned.
+            self._aimed = self._turned = False
         self.set_path(path.points, path.runs)
 
     def set_lattice(self, matrix) -> None:
         """A cell's own zone, whatever its crystal is."""
         self._kpath = None
-        self._set_zones(Lattice(np.asarray(matrix, dtype=float)), None)
+        cell = Lattice(np.asarray(matrix, dtype=float))
+        self._set_zones(cell, kpath.brillouin_zone(cell), None)
         self._aimed = False
         self._aim()
         self.update()
@@ -227,7 +245,7 @@ class BrillouinView(QWidget):
         round which the crystal's zone is drawn where the cell holds
         several primitive ones."""
         cell = Lattice(np.asarray(block.lattice, dtype=float))
-        if abs(np.linalg.det(block.to_cell)) < 1.5:
+        if abs(np.linalg.det(block.to_cell)) < 1.5 and not block.plane:
             self.set_lattice(cell.matrix)
             self.set_path(dict(block.points), block.runs)
             return
@@ -236,15 +254,14 @@ class BrillouinView(QWidget):
             primitive=Lattice(np.linalg.inv(block.to_cell).T
                               @ cell.matrix),
             to_cell=block.to_cell, bravais=block.bravais,
-            convention=block.convention))
+            convention=block.convention,
+            sheet=(kpath.Sheet(tuple(block.plane), 0.0)
+                   if block.plane else None)))
 
-    def _set_zones(self, cell, primitive) -> None:
-        own = kpath.brillouin_zone(cell)
-        self.folded_zone = None if primitive is None else own
-        self.zone = own if primitive is None else \
-            kpath.brillouin_zone(primitive)
-        self._solid = _Solid(self.zone)
-        self._folded = None if primitive is None else _Solid(own)
+    def _set_zones(self, cell, zone, folded) -> None:
+        self.zone, self.folded_zone = zone, folded
+        self._solid = _Solid(zone)
+        self._folded = None if folded is None else _Solid(folded)
         self.reciprocal = kpath.reciprocal(cell)
         self._real = np.asarray(cell.matrix, dtype=float)
         self._set_arrows()
@@ -333,6 +350,10 @@ class BrillouinView(QWidget):
         """Choose where to look from, once for each zone and never
         over a view somebody turned."""
         if self._aimed or self._turned or self._solid is None:
+            return
+        if self._solid.flat:
+            self._aimed = True
+            self.rotation = _looking(-self._solid.normals[0])
             return
         spots = [self.arrows / np.linalg.norm(
             self.arrows, axis=1)[:, None] * self._solid.reach * ARROW]
@@ -617,6 +638,9 @@ class BrillouinView(QWidget):
         for vector, color, name in zip(self.arrows, ink.axes,
                                        AXIS_NAMES, strict=True):
             unit = vector / np.linalg.norm(vector)
+            if self._solid.flat and abs(
+                    self._solid.normals[0] @ unit) > 0.999:
+                continue                # a dot over Gamma from above
             turned = unit @ self.rotation.T
             arrows.append(_Arrow(
                 name, color, turned * self._solid.exit(unit),
@@ -721,7 +745,8 @@ class BrillouinView(QWidget):
     def _legend(self) -> tuple:
         if self._folded is None or not self.show_folded:
             return ()
-        return ("The crystal's zone",
+        return (f"The {'layer' if self._solid.flat else 'crystal'}'s "
+                f"zone",
                 f"This cell's, folded {self._kpath.folds} times")
 
     def _legend_height(self) -> float:

@@ -34,6 +34,7 @@ from xtal.ff.dftb import params as dftb_params
 from xtalapp.dialogs.answered import answered
 from xtalapp.dialogs.module_form import ModuleDialog
 from xtalapp.docks.ff_panel import panel_options
+from xtalapp.reciprocal.choice import show_choices
 from xtalapp.widgets.tone import HINT, WARNING_BOX, set_tone
 
 
@@ -89,7 +90,6 @@ class BandStructureDialog(DftbRunDialog):
         self.path: kpath.KPath | None = None
         self.path_edit = self.form.widgets["path"]
         self.convention_box = self.form.widgets["convention"]
-        _grey_unavailable(self.convention_box)
         self.note = QLabel("")
         self.note.setWordWrap(True)
         self.reduce_button = QPushButton("Reduce to primitive cell")
@@ -143,7 +143,7 @@ class BandStructureDialog(DftbRunDialog):
             try:
                 self.path = kpath.special_path(
                     self.document.structure,
-                    self.convention_box.currentData())
+                    self._convention_for(self.document.structure))
                 self.view.set_kpath(self.path)
             except (RuntimeError, ValueError) as exc:
                 self.path, problem = None, str(exc)
@@ -155,6 +155,17 @@ class BandStructureDialog(DftbRunDialog):
         if not (keep and self._is_path(text)):
             self._write(self.path.text)
         self._path_changed()
+
+    def _convention_for(self, structure) -> str:
+        """The one in the box, unless that is a layer's, remembered
+        from the last run, and this is none."""
+        box = self.convention_box
+        if box.currentData() == kpath.LAYER and kpath.find_sheet(
+                structure) is None:
+            box.blockSignals(True)
+            box.setCurrentIndex(box.findData(kpath.AUTO))
+            box.blockSignals(False)
+        return box.currentData()
 
     def _is_path(self, text: str) -> bool:
         try:
@@ -179,8 +190,10 @@ class BandStructureDialog(DftbRunDialog):
         action = getattr(self.parent(), "actions_", {}).get("primitive")
         self.reduce_button.setEnabled(
             action is not None and action.isEnabled())
+        show_choices(self.convention_box, path)
         self.convention_box.setEnabled(
-            path is not None and not path.fallback)
+            path is not None and (not path.fallback
+                                  or path.sheet is not None))
         self.citation.setText(
             f"Cite {path.citation}" if path and path.citation else "")
 
@@ -250,15 +263,6 @@ class BandStructureDialog(DftbRunDialog):
 
 def _numbers(k) -> str:
     return " ".join(f"{round(v, 4) + 0.0:g}" for v in k)
-
-
-def _grey_unavailable(box) -> None:
-    """A convention that cannot be read here is listed, with why."""
-    for row in range(box.count()):
-        here = kpath.CONVENTIONS.get(box.itemData(row)).availability()
-        if not here:
-            box.model().item(row).setEnabled(False)
-            box.model().item(row).setToolTip(here.reason)
 
 
 def frozen_labels(window) -> list[str]:

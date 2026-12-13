@@ -769,3 +769,30 @@ def test_band_path_refuses_what_it_does_not_have(halite, monkeypatch):
     monkeypatch.setattr(kpath, "installed", lambda: False)
     missing = s.band_path(convention="setyawan-curtarolo")
     assert [d.code for d in missing.diagnostics] == ["MODULE_UNAVAILABLE"]
+
+
+def test_band_path_of_a_layer_stays_in_its_plane_and_says_it_is_one(
+        graphene, halite):
+    """An assistant asked for graphene's bands is handed Gamma, M, K,
+    Gamma without having to know to ask; the plane is in the data."""
+    s = Session(graphene)
+    answer = s.band_path()
+    assert answer.ok and answer.data["path"] == "GMKG"
+    assert answer.data["layer"]["plane"] == [0, 0, 1]
+    assert answer.data["layer"]["vacuum"]
+    assert answer.data["convention"] == "layer"
+    assert not answer.diagnostics
+    assert s.band_path(convention="hpkot").data["path"] \
+        == "GMKGALHA,LM,HK"
+    refused = Session(halite).band_path(convention="layer")
+    assert not refused.ok and "not a layer" in refused.message
+
+
+def test_band_path_of_a_stack_names_the_sheets_it_could_be_asked_for():
+    s = Session.open("resources/samples/NiHITP.cif")
+    usual = s.band_path()
+    assert usual.data["path"] == "GMKGALHA,LM,HK"
+    assert usual.data["layer"]["vacuum"] is False
+    sheet = s.band_path(convention="layer")
+    assert sheet.data["path"] == "GMKG"
+    assert [d.code for d in sheet.diagnostics] == ["SYMMETRY_NOTE"]

@@ -287,11 +287,102 @@ document it was opened over.
 
 ## Phase 6: a layer's path stays in its plane
 
-For NiHITP, graphene and slabs: when the structure is a layer (vacuum
-along c, or built as one), the window offers the 2D path (Γ–M–K–Γ for
-a hexagonal sheet) and draws the 2D zone. seekpath has no 2D
-convention, so this would be our own small table for the five 2D
-Bravais lattices. Size: M.
+Asked for: graphene, NiHITP and slabs get a 2D path (Γ–M–K–Γ on a
+hexagonal sheet) and a 2D zone. Designed 2026-12-12 on what follows.
+
+### What is a layer — measured
+
+The widest empty spacing between lattice planes, over every plane of
+the crystal (markers held back), in all 56 shipped samples and some
+built for it:
+
+| Structure | Widest empty spacing | Planes with over 2.5 Å |
+|---|---|---|
+| graphene (sample, and the builder's) | 20 Å, 15 Å | 1 |
+| slabs, 15 Å of vacuum: NaCl, Si, rutile, Cu, MFI, HKUST-1, NiHITP | 15.0–18.2 Å | 1 at 5 Å |
+| graphite, NiHITP, black P, 2H-MoS₂ | 3.36, 3.24, 3.11, 2.98 Å | 1 |
+| CsCl, NaCl | 2.92, 2.81 Å | 6, 3 |
+| Bi₂Te₃ | 2.92 Å (and 2.61 Å between its sheets) | 4 |
+| every framework and zeolite | under 1.75 Å | 0 |
+| a chain, and a molecule, in a box | 13–20 Å | 36, 425 |
+
+1. **The atoms' positions decide, and the bond graph is not asked.**
+   The graph says SIFSIX-1-Cu is 2-periodic (its long Cu–F bonds are
+   not perceived) though there is nothing between its "sheets" to see;
+   and a file just read has no stored graph, so `xtal kpath` and the
+   window would have disagreed about one crystal.
+2. **A layer has one plane with 5 Å or more of nothing beside it**
+   (`VACUUM`): wider than any contact (3.4 Å), narrower than any vacuum
+   somebody puts in. More than one such plane is a chain or a molecule
+   in a box, and no layer. **A stack of sheets has one plane with
+   2.5 Å or more** (`STACKED`). All planes are looked at, not the
+   three faces of the cell, so the vacuum may lie along any axis or
+   none of them. It costs 0.8 s on MIL-101 (16 000 atoms), most of it
+   in hundreds of planes a small sample of the atoms rules out.
+3. A stack the rule misses (Bi₂Te₃, or sheets that interlock) is
+   refused with the reason; it keeps its 3D path.
+
+### The path
+
+4. **The convention is HPKOT's own**: the points and segments of its
+   path that lie in the plane of the layer, with HPKOT's letters. A
+   letter is then one vector whichever path is shown, the paper to
+   cite is the one already cited, and seekpath is the test of our
+   table: the path it gives for a sheet of each lattice, less what
+   leaves the plane.
+
+   | Lattice | Type | From | Points | Path |
+   |---|---|---|---|---|
+   | oblique | mp | mP1 (unique axis up) | Γ Y₂ A B, corners H H₂ H₄ | Y₂–Γ–A, Γ–B in HPKOT's order |
+   | rectangular | op | oP1 | Γ X S Y | Γ–X–S–Y–Γ |
+   | centred rectangular | oc | oC1 | Γ Y S, corners Σ₀ C₀ | Γ–Y–C₀, Σ₀–Γ–S |
+   | square | tp | tP1 | Γ X M | Γ–X–M–Γ |
+   | hexagonal | hp | hP2 | Γ M K | Γ–M–K–Γ |
+
+   a ≤ b in the two rectangular ones and the oblique one, which is
+   obtuse, so a name does not depend on how the cell was written.
+5. **It is a third entry of `CONVENTIONS`** (`layer`), and not a
+   second function: everything Phase 5 did reads that registry. The
+   default becomes `auto`: `layer` where there is vacuum, `hpkot`
+   otherwise, so nothing changes for a crystal, and HPKOT's 3D path
+   of a layer is one choice away.
+6. **The 2D lattice is read from the atoms.** The translations are the
+   ones Phase 1 already finds (`to_cell`), the in-plane ones picked
+   out by whole-number arithmetic. The rotations are spglib's, of the
+   crystal for a stack; of the layer **stood on its own with c
+   straight up** for one in vacuum, because a leaning c, which is
+   nothing physical there, makes graphene triclinic.
+7. **In the plane is Cartesian.** Where the cell's third edge is along
+   the normal the third fraction is 0. Where it leans, the fraction
+   that keeps k in the plane is not 0, and a note says why. In a stack
+   that leans (ABC graphite) the zone-edge points are one sheet's
+   special points and not the stack's, which is also said.
+8. `to_cell`, the folding note and the primitive cell work as in 3D:
+   the standard primitive cell is the 2D one with the shortest edge
+   out of the plane third. Two sheets to a cell in separate vacuum
+   fold too.
+9. Atoms spglib refuses: the type is of the cell's shape in the plane,
+   `fallback`, with the note. ASE is not needed for it.
+10. `KPath.sheet` (the plane and the gap) is filled for every path, so
+    the window can offer the 2D one over a stack and grey it out
+    elsewhere. `KPath.zone(basis)` is the zone to draw, flat for a
+    layer; `report.Zone.plane` records it.
+
+### Tests
+
+- `tests/test_kpath_layers.py`: what is a layer (every row of the table); the
+  five lattices against seekpath; corners are equidistant from three
+  lattice points; vacuum along a, b, c and a diagonal plane give one
+  path; a leaning cell stays in the plane; supercell, centred cell and
+  doubled c fold; a marker in the vacuum; spglib's refusal; a crystal
+  gets exactly the path it had.
+- `tests/test_kpath_formats.py`: each format on graphene; the band
+  structure in miniature across both cells.
+- `tests/test_brillouin_view.py`, `test_reciprocal_window.py`,
+  `test_dftb_bands.py`, `test_cli.py`, `test_agent_session.py`: each
+  door on a layer, a stack and a crystal.
+
+Size: M.
 
 ---
 
@@ -518,3 +609,33 @@ Shipped 2026-12-12.
 6. Run with real DFTB+ on silicon: along the path every level of the
    primitive cell is one of the conventional cell's, to the digits
    printed.
+
+## What Phase 6 found different
+
+Shipped 2026-12-12.
+
+1. **No table of our own was needed, only HPKOT's less what leaves
+   the plane** (decision 4), and no second function: `layer` is a third
+   entry of `CONVENTIONS`, so every door had it by asking for `auto`.
+2. **Two of seekpath's own example crystals are sheets**: oP1 CuO₂
+   (5.96 Å of nothing) and oF3 PbSe (9.09 Å). They get the layer path
+   by default, and the test that holds us to seekpath asks for `hpkot`
+   by name.
+3. **Not offered**: Bi₂Te₃, whose van der Waals gap is no wider than
+   several others of its planes, and stacks whose sheets interlock.
+   They keep the path of the crystal.
+4. **The box and its hint are one module** (`xtalapp/reciprocal/
+   choice.py`) for the window and the band dialog. Automatic's entry
+   says what it comes to, and Layer is grey, with the reason, where
+   there are no sheets.
+5. **`KPath.centric` replaced the window's own inversion test**: in
+   the plane a two-fold axis along the normal does what an inversion
+   centre does in space, so *Time reversal* is moot for a layer that
+   has either.
+6. **The flat zone is measured as an area** (1/Å²), is seen from above
+   when it opens, and its reciprocal vector along the normal is not
+   drawn: it would point at the reader.
+7. Checked on 80 slabs cut from the simple samples along six planes,
+   each again in two other cells, sheared and doubled at random: the
+   same lattice, the same points and the folding the cell implies, all
+   five plane lattices among them.

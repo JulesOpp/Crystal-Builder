@@ -5289,9 +5289,9 @@
       {
        "name": "convention",
        "label": "Convention",
-       "accepts": "one of HPKOT (seekpath), Setyawan–Curtarolo (ASE)",
-       "default": "hpkot",
-       "help": "Whose special points and whose path through them.  Both are read from the crystal's symmetry, and the points written in fractions of this cell's reciprocal vectors, the cell DFTB+ is given"
+       "accepts": "one of Automatic, HPKOT (seekpath), Setyawan–Curtarolo (ASE), Layer, in its plane (HPKOT)",
+       "default": "auto",
+       "help": "Whose special points and whose path through them: HPKOT's, and for a layer with vacuum beside it the part in its plane, unless another is chosen.  Both are read from the crystal's symmetry, and the points written in fractions of this cell's reciprocal vectors, the cell DFTB+ is given"
       },
       {
        "name": "path",

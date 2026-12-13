@@ -23,7 +23,8 @@ saved beside them.
 The path is the crystal's (:func:`xtal.analysis.kpath.special_path`),
 its points in fractions of the reciprocal vectors of the cell DFTB+ is
 given, which is the one in front.  Where that holds several primitive
-cells the bands are folded, and the report says so.
+cells the bands are folded, and the report says so.  A layer's path
+stays in its plane unless another is chosen.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ def band_structure(job) -> JobResult:
     common.refuse(structure, options)
     try:
         path = kpath.special_path(
-            structure, str(job.param("convention", "hpkot")))
+            structure, str(job.param("convention", kpath.AUTO)))
     except (RuntimeError, ValueError) as exc:
         return JobResult.failure(str(exc))
     text = str(job.param("path", "") or "").strip()
@@ -118,7 +119,8 @@ def band_structure(job) -> JobResult:
                 lattice=np.asarray(structure.lattice.matrix, float),
                 points=tuple(sorted(path.points.items())),
                 runs=path.runs, convention=path.whose,
-                bravais=path.bravais, to_cell=path.to_cell)
+                bravais=path.bravais, to_cell=path.to_cell,
+                plane=path.sheet.plane if path.flat else ())
     rows = [Row.number("Fermi level", fermi, "eV"),
             Row.number("Band gap", gap[1] - gap[0], "eV") if gap
             else Row("Band gap", "none", "",

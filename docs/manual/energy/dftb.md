@@ -145,7 +145,8 @@ the relaxation beside it would be a figure of a different crystal.
   nothing is re-converged; the Fermi level is the mesh run's.  The
   path comes from the crystal's symmetry in the **Convention** you
   choose, HPKOT {cite}`hinuma2017hpkot` or Setyawan and Curtarolo
-  {cite}`setyawan2010kpath`; type another (`GXU,KGLWX`, a comma being a
+  {cite}`setyawan2010kpath`, and for a layer with vacuum beside it
+  stays in the plane unless you choose otherwise; type another (`GXU,KGLWX`, a comma being a
   jump) or click it on the zone.  Its points are fractions of the open
   cell's reciprocal vectors, the cell DFTB+ is given.  Where that cell
   holds several primitive ones the bands are folded, and the dialog

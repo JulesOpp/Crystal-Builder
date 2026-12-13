@@ -355,11 +355,12 @@ def test_the_band_dialog_offers_both_conventions(band_dialog, silicon):
     dialog = band_dialog(silicon)
     box = dialog.convention_box
     assert [box.itemData(i) for i in range(box.count())] == [
-        "hpkot", "setyawan-curtarolo"]
-    assert box.currentData() == "hpkot"
+        "auto", "hpkot", "setyawan-curtarolo", "layer"]
+    assert box.currentData() == "auto"
+    assert "HPKOT" in box.currentText()
     assert "Hinuma" in dialog.citation.text()
 
-    box.setCurrentIndex(1)
+    box.setCurrentIndex(box.findData("setyawan-curtarolo"))
     assert dialog.path_edit.text() == "GXWKGLUWLK,UX"
     assert dialog.view.runs == kpath.special_path(
         silicon, "setyawan-curtarolo").runs
@@ -420,7 +421,8 @@ def test_without_ase_the_bands_are_still_offered(band_dialog, silicon,
     assert action.availability()
     dialog = band_dialog(silicon)
     assert _ok(dialog).isEnabled()
-    item = dialog.convention_box.model().item(1)
+    box = dialog.convention_box
+    item = box.model().item(box.findData("setyawan-curtarolo"))
     assert not item.isEnabled()
     assert "ASE" in item.toolTip()
 
@@ -539,3 +541,79 @@ def test_the_band_structure_exports_as_numbers_and_as_a_figure(
     pytest.importorskip("matplotlib")
     figure = export_figure(bands, tmp_path / "b.svg", (-2.0, 2.0))
     assert "<svg" in figure.read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------ a layer
+
+def _silicene(a=3.8, c=18.0):
+    """A flat honeycomb of the one element the stand-in has."""
+    return Structure.from_arrays(
+        Lattice.from_parameters(a, a, c, 90, 90, 120), ["Si"],
+        [[1 / 3, 2 / 3, 0.5]], space_group="P6/mmm")
+
+
+def test_the_bands_of_a_layer_are_run_in_its_plane(
+        fake_dftb, parameters, tmp_path):
+    """With nothing chosen, as `xtal run` leaves it: the same path the
+    window and the dialog open on."""
+    run = tmp_path / "run"
+    result = _run(_silicene(), _Folder(run), parameters)
+    assert result.ok, result.detail
+    zone = result.report.zones[0]
+    assert zone.runs == (("G", "M", "K", "G"),)
+    assert zone.convention == "layer" and zone.plane == (0, 0, 1)
+    assert "Layer, in its plane" in result.report.as_text()
+    block = (run / "bands" / "dftb_in.hsd").read_text()
+    ends = [[float(v) for v in line.split()[1:4]] for line in
+            block.split("Klines {")[1].split("}")[0].splitlines()
+            if line.strip()]
+    assert ends[1] == pytest.approx([0.5, 0, 0])
+    assert ends[2] == pytest.approx([1 / 3, 1 / 3, 0], abs=1e-6)
+
+
+def test_a_layers_bands_can_still_be_run_in_space(
+        fake_dftb, parameters, tmp_path):
+    result = _run(_silicene(), _Folder(tmp_path / "run"), parameters,
+                  convention="hpkot")
+    zone = result.report.zones[0]
+    assert zone.plane == ()
+    assert zone.runs[0] == ("G", "M", "K", "G", "A", "L", "H", "A")
+
+
+def test_the_band_dialog_opens_a_layer_in_its_plane(band_dialog):
+    dialog = band_dialog(_silicene())
+    assert dialog.path_edit.text() == "GMKG"
+    assert len(dialog.view.zone.faces) == 1
+    assert "in its plane" in dialog.convention_box.currentText()
+    assert dialog.values()["convention"] == "auto"
+
+
+def test_the_band_dialog_keeps_the_layer_path_from_a_crystal(
+        band_dialog, silicon):
+    """What was run last on graphene is remembered, and a crystal has
+    no such path: the box goes back to Automatic rather than open on a
+    refusal."""
+    dialog = band_dialog(silicon, {"convention": "layer"})
+    box = dialog.convention_box
+    assert not box.model().item(box.findData("layer")).isEnabled()
+    assert box.currentData() == "auto"
+    assert dialog.path_edit.text() == "GXU,KGLWX"
+
+
+def test_the_results_draw_a_layers_zone_flat(qtbot, tmp_path):
+    from xtal.modules.report import Report, Zone, load, save
+    from xtalapp.docks.results import _zone_widget
+    path = kpath.special_path(_silicene())
+    block = Zone(
+        title="Brillouin zone",
+        lattice=np.asarray(path.cell.matrix, float),
+        points=tuple(path.points.items()), runs=path.runs,
+        convention="layer", bravais="hp", to_cell=path.to_cell,
+        plane=path.sheet.plane)
+    again = load(save(Report(title="Bands", blocks=(block,)),
+                      tmp_path / "report.json")).zones[0]
+    assert again.plane == (0, 0, 1)
+    box = _zone_widget(again)
+    qtbot.addWidget(box)
+    assert len(box.view.zone.faces) == 1
+    assert box.view.folded_zone is None

@@ -342,7 +342,7 @@ def test_the_convention_box_changes_whose_path_it_is(space, halite):
     pytest.importorskip("ase")
     shown = space(halite)
     assert "Hinuma" in shown.citation.text()
-    shown.convention_box.setCurrentIndex(1)
+    _take(shown.convention_box, "setyawan-curtarolo")
     assert shown.path.convention == "setyawan-curtarolo"
     assert shown.path_edit.text() == "GXWKGLUWLK,UX"
     assert "Setyawan" in shown.citation.text()
@@ -469,3 +469,91 @@ def test_open_primitive_cell_leaves_this_tab_unchanged(
     assert structure.n_sites == sites
     assert not document.can_undo and not document.modified
     assert shown.document is document
+
+
+# ----------------------------------------------------------------------
+#  A layer
+# ----------------------------------------------------------------------
+
+def _take(box, name):
+    box.setCurrentIndex(box.findData(name))
+
+
+def test_a_layer_opens_on_the_path_in_its_plane(space, graphene):
+    shown = space(graphene)
+    assert shown.path_edit.text() == "GMKG"
+    assert len(shown.view.zone.faces) == 1
+    assert shown.convention_box.currentData() == "auto"
+    assert "in its plane" in shown.convention_box.currentText()
+    assert "15.00 Å of vacuum" in shown.layer_hint.text()
+    assert not shown.layer_hint.isHidden()
+    assert "1/Å²" in shown.volumes.text()
+    assert "hp" in shown.group.text()
+    assert shown.note.isHidden()
+    # And the crystal's is a choice away, solid again.
+    _take(shown.convention_box, "hpkot")
+    assert shown.path_edit.text() == "GMKGALHA,LM,HK"
+    assert len(shown.view.zone.faces) == 8
+
+
+def test_a_stack_is_offered_its_sheets_path(space):
+    """NiHITP opens on its own path, along c and all, and a line says
+    the other one is there: in a closed box nobody would find it."""
+    shown = space(read_cif("resources/samples/NiHITP.cif"))
+    assert shown.path_edit.text() == "GMKGALHA,LM,HK"
+    assert "3.24 Å" in shown.layer_hint.text()
+    assert "Convention" in shown.layer_hint.text()
+    _take(shown.convention_box, "layer")
+    assert shown.path_edit.text() == "GMKG"
+    assert len(shown.view.zone.faces) == 1
+    assert "stacked" in shown.note.text()
+
+
+def test_a_crystal_is_not_offered_a_layers_path(space, halite):
+    shown = space(halite)
+    box = shown.convention_box
+    item = box.model().item(box.findData("layer"))
+    assert not item.isEnabled()
+    assert "not a layer" in item.toolTip()
+    assert shown.layer_hint.isHidden()
+    assert "HPKOT" in box.currentText()
+
+
+def test_vacuum_put_over_a_stack_moves_it_to_the_plane(
+        window, space, qtbot):
+    """Automatic follows the structure: graphite's one cell with c
+    made long is two sheets on their own."""
+    shown = space(Structure.from_arrays(
+        Lattice.from_parameters(2.46, 2.46, 3.35, 90, 90, 120), ["C"],
+        [[1 / 3, 2 / 3, 0.5]], space_group="P6/mmm"))
+    assert not shown.path.flat
+    window.current_document().set_lattice(
+        Lattice.from_parameters(2.46, 2.46, 15, 90, 90, 120),
+        keep="fractional")
+    qtbot.waitUntil(lambda: shown.path.flat)
+    assert shown.path_edit.text() == "GMKG"
+
+
+def test_a_layer_chosen_and_then_gone_says_why_there_is_no_path(
+        window, space, qtbot, graphene):
+    shown = space(graphene)
+    _take(shown.convention_box, "layer")
+    window.current_document().set_lattice(Lattice.cubic(2.2),
+                                          keep="fractional")
+    qtbot.waitUntil(lambda: shown.path is None)
+    assert "not a layer" in shown.note.text()
+    assert not shown.export_button.isEnabled()
+    _take(shown.convention_box, "auto")
+    assert shown.path is not None
+
+
+def test_exporting_a_folded_layer_writes_its_primitive_cell(
+        space, graphene, folder):
+    from xtal.core.supercell import supercell
+    big = supercell(graphene, 2, 2, 1)
+    shown = space(big, "sheet")
+    shown.basis_box.setCurrentIndex(1)
+    shown.export()
+    made = {p.suffix: p for p in folder.iterdir()}
+    assert "Layer, in its plane" in made[".in"].read_text()
+    assert len(read_cif(made[".cif"]).sites) == 2

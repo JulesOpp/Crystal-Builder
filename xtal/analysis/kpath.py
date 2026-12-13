@@ -23,6 +23,12 @@ the crystal's standard primitive cell.  **A k-point's coordinates are
 written together with the cell they belong to**: fcc X is (0, 1, 0) in
 the conventional cell, which is Gamma there.
 
+**A layer's path stays in its plane** (:mod:`xtal.analysis.layer`): a
+structure with vacuum on one side of a plane gets the points of that
+plane by default, and a stack of sheets is offered them.  It is one
+more convention, read off the same symmetry and carried by the same
+:class:`KPath`, whose zone is then flat.
+
 **The zone itself needs nothing but scipy.**  It is the Wigner-Seitz
 cell of the reciprocal lattice -- every point nearer the origin than
 any other reciprocal lattice point -- which is the Voronoi cell of the
@@ -48,8 +54,11 @@ import spglib
 from scipy.spatial import ConvexHull, Voronoi
 
 from xtal import install
+from xtal.analysis import layer
+from xtal.analysis.layer import Sheet, find_sheet
 from xtal.core import p1, symmetry
 from xtal.core.lattice import Lattice
+from xtal.core.spacegroup import SpaceGroup
 from xtal.ff import markers
 from xtal.ff.dftb.hsd import KLines
 from xtal.params import Availability, Registry
@@ -239,6 +248,28 @@ CONVENTIONS.register(Convention(
     "(2010), doi:10.1016/j.commatsci.2010.05.010",
     lambda: Availability(True) if installed() else NOT_INSTALLED))
 
+#: The path of a layer, in its plane.
+LAYER = "layer"
+CONVENTIONS.register(Convention(
+    LAYER, "Layer, in its plane (HPKOT)",
+    "Y. Hinuma, G. Pizzi, Y. Kumagai, F. Oba and I. Tanaka, Comput. "
+    "Mater. Sci. 128, 140 (2017), doi:10.1016/j.commatsci.2016.10.015"
+    ", of whose points and path these are the part in the plane of "
+    "the layer", _seekpath_available))
+
+#: Not a convention but a way to have one chosen: :data:`LAYER` for a
+#: structure with vacuum beside it, and HPKOT's for any other.
+AUTO = "auto"
+
+
+def choices() -> tuple:
+    """``(name, label)`` of everything :func:`special_path` takes for
+    its convention, the default first."""
+    return ((AUTO, "Automatic"), *(
+        (name, CONVENTIONS.get(name).label)
+        for name in CONVENTIONS.names()))
+
+
 BASES = ("cell", "primitive")
 
 
@@ -276,6 +307,18 @@ class KPath(BandPath):
     #: What a person reading the coordinates has to know, a sentence
     #: each.
     notes: tuple = ()
+    #: The plane this is a layer in, or has its sheets stacked along;
+    #: ``None`` for a crystal that fills space.  Known whichever path
+    #: this is, so that the other can be offered.
+    sheet: Sheet | None = None
+    #: Whether the bands at -k are those at k by the crystal's
+    #: symmetry, without time reversal.
+    centric: bool = False
+
+    @property
+    def flat(self) -> bool:
+        """Whether this is the path of a layer, in its plane."""
+        return self.convention == LAYER
 
     @property
     def folds(self) -> int:
@@ -288,7 +331,8 @@ class KPath(BandPath):
         """The convention this path is of, which is the one to cite.
         Where the atoms could not be read that is ASE's, whichever was
         asked for: it is what drew a path from the cell's shape."""
-        return "setyawan-curtarolo" if self.fallback else self.convention
+        return ("setyawan-curtarolo" if self.fallback and not self.flat
+                else self.convention)
 
     @property
     def citation(self) -> str:
@@ -319,6 +363,35 @@ class KPath(BandPath):
                              f"{', '.join(BASES)}")
         return self.cell if basis == "cell" else self.primitive
 
+    def _edges(self, basis: str) -> np.ndarray:
+        """That cell's edges in the frame of the cell in front, which
+        is the one everything can be drawn in; a layer's third is the
+        one out of its plane."""
+        matrix = np.asarray(self.cell.matrix, dtype=float)
+        plane = self.sheet.plane if self.flat else None
+        if basis == "primitive" and not self.fallback:
+            matrix = np.linalg.inv(self.to_cell).T @ matrix
+            if self.flat:
+                plane = layer.plane_in(plane, self.to_cell)
+        return matrix if plane is None else \
+            layer.plane_basis(plane, matrix) @ matrix
+
+    def zone(self, basis: str = "primitive") -> Zone:
+        """The first Brillouin zone of that cell, in the frame of the
+        cell in front: a solid, or the flat one of a layer."""
+        edges = self._edges(basis)
+        return flat_zone(edges[:2]) if self.flat else \
+            brillouin_zone(Lattice(edges))
+
+    def zone_measure(self, basis: str) -> float:
+        """That zone's volume in 1/A^3, or of a layer its area in
+        1/A^2, with the 2 pi."""
+        edges = self._edges(basis)
+        if self.flat:
+            return float((2 * np.pi) ** 2
+                         / np.linalg.norm(np.cross(*edges[:2])))
+        return float((2 * np.pi) ** 3 / abs(np.linalg.det(edges)))
+
     def in_basis(self, basis: str) -> dict:
         """The points in fractions of that cell's reciprocal
         vectors."""
@@ -332,7 +405,7 @@ class KPath(BandPath):
                 for name, k in self.points.items()}
 
 
-def special_path(structure, convention: str = "hpkot",
+def special_path(structure, convention: str = AUTO,
                  time_reversal: bool = True,
                  symprec: float = p1.SPECIAL_POSITION_TOL) -> KPath:
     """The path of the crystal ``structure`` is, whatever cell it is
@@ -345,17 +418,45 @@ def special_path(structure, convention: str = "hpkot",
     ``time_reversal=False`` adds the path through -k for a crystal
     with no inversion centre, where the bands there are others.
 
+    ``convention`` is a name of :data:`CONVENTIONS`, or ``"auto"``: a
+    layer's path in its plane where there is vacuum beside it, HPKOT's
+    for anything else.  Asking for a layer's where there is neither a
+    layer nor a stack of them is refused.
+
     A structure whose atoms spglib refuses -- two on one place, as in
     a disordered file -- gets the path of its cell's shape, or Gamma
     alone without ASE, with ``fallback`` set and a note saying so.
     """
-    for needed in (CONVENTIONS.get(convention).availability(),
+    named = "hpkot" if convention == AUTO else convention
+    for needed in (CONVENTIONS.get(named).availability(),
                    _seekpath_available()):    # the cell is its, always
         if not needed:
             raise RuntimeError(needed.reason)
     symmetry._check_symprec(symprec)
     declared = structure.space_group
     structure, _kept = markers.hold_back(structure)
+    sheet = find_sheet(structure)
+    if convention == LAYER and sheet is None:
+        raise ValueError(
+            f"this is not a layer, nor a stack of them: there is no one "
+            f"plane with {layer.STACKED:g} Å or more of nothing beside "
+            f"it")
+    if convention == AUTO:
+        convention = (LAYER if sheet is not None and sheet.vacuum
+                      else "hpkot")
+    path = (_layer_path if convention == LAYER else _space_path)(
+        structure, declared, convention, time_reversal, symprec, sheet)
+    if path.folds > 1:
+        path = replace(path, notes=(
+            *path.notes, f"This cell holds {path.folds} primitive "
+            f"cells, so bands calculated in it are folded {path.folds} "
+            f"times."))
+    return replace(path, sheet=sheet)
+
+
+def _space_path(structure, declared, convention: str,
+                time_reversal: bool, symprec: float, _sheet) -> KPath:
+    """The path through a crystal's zone."""
     try:
         found = symmetry.detect(structure, symprec)
         primitive, to_cell, points, runs, bravais, notes = _hpkot(
@@ -369,7 +470,8 @@ def special_path(structure, convention: str = "hpkot",
         path = band_path(primitive)
         points, runs, notes = path.points, path.runs, []
         bravais = _ase_name(primitive)
-    if not time_reversal and not found.space_group.is_centrosymmetric:
+    centric = found.space_group.is_centrosymmetric
+    if not time_reversal and not centric:
         points, runs = _with_minus_k(points, runs)
 
     group = found.space_group
@@ -378,17 +480,106 @@ def special_path(structure, convention: str = "hpkot",
             f"The atoms have the symmetry {group.short_name}, not the "
             f"{declared.short_name} this structure declares; the path "
             f"is {group.short_name}'s.")
-    path = KPath(
+    return KPath(
         {name: _triple(np.array(k) @ np.array(to_cell))
          for name, k in points.items()}, runs,
         cell=structure.lattice, primitive=primitive, to_cell=to_cell,
         bravais=bravais, group_found=group.short_name,
-        group_declared=declared.short_name, convention=convention)
-    if path.folds > 1:
+        group_declared=declared.short_name, convention=convention,
+        notes=tuple(notes), centric=centric)
+
+
+def _layer_path(structure, declared, convention: str,
+                time_reversal: bool, symprec: float,
+                sheet: Sheet) -> KPath:
+    """The path in the plane of a layer, or of one sheet of a stack,
+    with the symmetry of its atoms."""
+    cell = np.asarray(structure.lattice.matrix, dtype=float)
+    near = layer.plane_basis(sheet.plane, cell)[:2] @ cell
+    notes = []
+    try:
+        found = symmetry.detect(structure, symprec)
+        _lattice, whole, *_rest = _hpkot(structure, found, symprec)
+        whole = np.array(whole)
+        primitive = np.linalg.inv(whole).T @ cell
+        plane = layer.plane_in(sheet.plane, whole)
+        atoms = symmetry._spglib_cell(structure)[0]
+        if sheet.vacuum:
+            data, turns = layer.alone(atoms, whole, primitive, plane,
+                                      symprec)
+        else:
+            data = spglib.get_symmetry_dataset(atoms, symprec=symprec)
+            turns = whole @ data.rotations @ np.linalg.inv(whole)
+        group = SpaceGroup.from_hall(
+            spglib.get_spacegroup_type(data.hall_number).hall_symbol)
+    except ValueError as exc:
+        return _plane_alone(structure.lattice, declared, near, symprec,
+                            sheet, str(exc))
+    flat = layer.plane_lattice(primitive, plane, turns, near, symprec)
+    to_cell = np.rint(np.linalg.inv(flat.rows.T) @ whole).astype(int)
+    points, runs = flat.points, flat.runs
+    if not time_reversal and not flat.centric:
+        points, runs = _with_minus_k(points, runs)
+    points = {name: _triple(np.round(np.array(k) @ to_cell, 12))
+              for name, k in points.items()}
+
+    if not sheet.vacuum:
         notes.append(
-            f"This cell holds {path.folds} primitive cells, so bands "
-            f"calculated in it are folded {path.folds} times.")
-    return replace(path, notes=tuple(notes))
+            f"The sheets are stacked {sheet.gap:.2f} Å apart, and this "
+            f"path has nothing of how the bands run from one to the "
+            f"next.")
+    if any(flat.lean) and not sheet.vacuum:
+        notes.append(
+            "The sheets do not stand straight over one another, so the "
+            "points at the edge of this zone are special to one sheet "
+            "and not to the stack.")
+    elif any(flat.lean):
+        notes.append(
+            "The cell leans over the layer, so a point in the plane "
+            "has a third fraction that is not 0. It changes no band: "
+            "there is vacuum that way.")
+    elif group.number != declared.number:
+        # Not of a leaning cell, whose own group is less than its
+        # layer's and rightly declared.
+        notes.append(
+            f"The atoms have the symmetry {group.short_name}, not the "
+            f"{declared.short_name} this structure declares.")
+    return KPath(
+        points, runs, cell=structure.lattice,
+        primitive=_upright(flat.matrix),
+        to_cell=tuple(tuple(int(v) for v in row) for row in to_cell),
+        bravais=flat.bravais, group_found=group.short_name,
+        group_declared=declared.short_name, convention=convention,
+        notes=tuple(notes), centric=flat.centric)
+
+
+def _plane_alone(lattice, declared, near, symprec: float, sheet: Sheet,
+                 reason: str) -> KPath:
+    """A layer's path when the atoms cannot be read: of the shape the
+    cell has in the plane."""
+    cell = np.asarray(lattice.matrix, dtype=float)
+    flat = layer.plane_lattice(
+        cell, sheet.plane, layer.shape_turns(cell, sheet.plane, symprec),
+        near, symprec)
+    to_cell = np.rint(np.linalg.inv(flat.rows.T))
+    return KPath(
+        {name: _triple(np.round(np.array(k) @ to_cell, 12))
+         for name, k in flat.points.items()}, flat.runs,
+        cell=lattice, primitive=lattice,
+        to_cell=((1, 0, 0), (0, 1, 0), (0, 0, 1)), bravais=flat.bravais,
+        group_declared=declared.short_name, convention=LAYER,
+        fallback=True, notes=(_unread(
+            reason, "this is the path of the shape the cell has in the "
+                    "plane of the layer"),))
+
+
+def _upright(matrix) -> Lattice:
+    """The cell with its first edge along x and its second in the xy
+    plane, as the conventions' own frames are."""
+    x = matrix[0] / np.linalg.norm(matrix[0])
+    z = np.cross(matrix[0], matrix[1])
+    z /= np.linalg.norm(z)
+    return Lattice(matrix @ np.array([x, np.cross(z, x), z]).T)
 
 
 def _hpkot(structure, found, symprec: float) -> tuple:
@@ -487,9 +678,13 @@ def _shape_alone(lattice, declared, convention: str,
         to_cell=((1, 0, 0), (0, 1, 0), (0, 0, 1)),
         group_declared=declared.short_name, convention=convention,
         fallback=True,
-        notes=(f"No symmetry could be read from the atoms ({reason}), "
-               f"so {given}. Structure ▸ Prepare for simulation may "
-               f"put the atoms right.",))
+        notes=(_unread(reason, given),))
+
+
+def _unread(reason: str, given: str) -> str:
+    return (f"No symmetry could be read from the atoms ({reason}), so "
+            f"{given}. Structure ▸ Prepare for simulation may put the "
+            f"atoms right.")
 
 
 # ======================================================================
@@ -611,6 +806,43 @@ def brillouin_zone(lattice) -> Zone:
     edges = sorted({tuple(sorted((face[i], face[(i + 1) % len(face)])))
                     for face in faces for i in range(len(face))})
     return Zone(corners, tuple(faces), tuple(edges))
+
+
+def flat_zone(edges) -> Zone:
+    """A layer's zone, from the two edges of its cell in A, as rows:
+    the points of the plane they span that are nearer the origin than
+    any other of their reciprocal lattice, as a zone of one face."""
+    b = 2 * np.pi * np.linalg.pinv(np.asarray(edges, dtype=float)).T
+    while True:                         # the shortest two, as above
+        if np.linalg.norm(b[0]) > np.linalg.norm(b[1]):
+            b = b[::-1]
+        steps = round(float(b[0] @ b[1] / (b[0] @ b[0])))
+        if not steps:
+            break
+        b = np.array([b[0], b[1] - steps * b[0]])
+    # Its corners go round as the edges do, so the face looks the way
+    # the layer's third edge goes.
+    normal = np.cross(*np.asarray(edges, dtype=float))
+    x = b[0] / np.linalg.norm(b[0])
+    frame = np.array([x, np.cross(normal / np.linalg.norm(normal), x)])
+    shifts = np.array(list(itertools.product(range(-2, 3), repeat=2)))
+    around = shifts[shifts.any(axis=1)] @ b @ frame.T
+    # Every place two of the halfway lines cross that no third line
+    # cuts off: the corners, each once however many meet there.
+    corners = []
+    for p, q in itertools.combinations(around, 2):
+        if abs(p[0] * q[1] - p[1] * q[0]) < 1e-9 * (p @ p):
+            continue
+        spot = np.linalg.solve([p, q], [p @ p / 2, q @ q / 2])
+        if (around @ spot <= (around ** 2).sum(axis=1) / 2
+                * (1 + 1e-9)).all() and not any(
+                np.linalg.norm(spot - c) < 1e-6 * np.linalg.norm(b[0])
+                for c in corners):
+            corners.append(spot)
+    corners.sort(key=lambda c: np.arctan2(c[1], c[0]))
+    ring = tuple(range(len(corners)))
+    return Zone(np.array(corners) @ frame, (ring,), tuple(sorted(
+        tuple(sorted((i, (i + 1) % len(ring)))) for i in ring)))
 
 
 def _flat_faces(corners, hull) -> list[tuple]:

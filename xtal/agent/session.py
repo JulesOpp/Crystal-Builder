@@ -74,7 +74,7 @@ View = Literal[VIEWS] | Sequence[float] | dict[str, Sequence[int]]
 PathName = str | os.PathLike[str]
 
 #: Whose band path, and the cell its points are written in.
-Convention = Literal[tuple(kpath.CONVENTIONS.names())]
+Convention = Literal[tuple(name for name, _ in kpath.choices())]
 Basis = Literal[kpath.BASES]
 
 #: A bond's order by name, the window's Set Bond Type menu.
@@ -439,7 +439,7 @@ class Session:
                                 **args}, answer)
         return answer
 
-    def band_path(self, convention: Convention = "hpkot",
+    def band_path(self, convention: Convention = kpath.AUTO,
                   basis: Basis = "cell",
                   density: float = kpath.DEFAULT_DENSITY) -> VerbResult:
         """The crystal's path through its Brillouin zone, for a band
@@ -452,6 +452,11 @@ class Session:
         The two go into a calculation together, because the same
         numbers in another cell are other points.  ``density`` is
         k-points per 1/Å.
+
+        A layer with vacuum beside it gets the path in its plane, and
+        ``data["layer"]`` says which plane that is; it is there for a
+        stack of sheets too, whose path in the plane is
+        ``convention="layer"``.
         """
         args = {"convention": convention, "basis": basis,
                 "density": density}

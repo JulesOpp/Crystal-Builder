@@ -494,3 +494,73 @@ def test_a_picture_that_cannot_be_written_leaves_the_last_one(
     with pytest.raises(OSError):
         view.save(tmp_path / "nowhere" / "zone.png")
     assert not list(tmp_path.iterdir())
+
+
+# ----------------------------------------------------------------------
+#  A layer's zone, which is flat
+# ----------------------------------------------------------------------
+
+def test_a_layers_zone_is_drawn_flat_and_seen_from_above(show, graphene):
+    """Edge on it is a line, and from anywhere but above its hexagon
+    is not one."""
+    view = show(graphene)
+    assert len(view.zone.faces) == 1
+    assert view.hidden_edges() == []
+    assert view.folded_zone is None
+    corners = view.zone.vertices @ view.rotation.T
+    assert np.abs(corners[:, 2]).max() < 1e-9
+    assert view.zone.vertices[:, 2] == pytest.approx(np.zeros(6))
+    # From the side c is on, so the sheet is not seen mirrored.
+    assert view.rotation[2] == pytest.approx([0, 0, 1])
+    assert _count(view, QColor(220, 105, 10)) > 20      # the path
+
+
+def test_the_arrow_that_stands_on_a_flat_zone_is_not_drawn(show,
+                                                           graphene):
+    """Straight at the eye it is a dot over Gamma."""
+    view = show(graphene)
+    assert {"b₁", "b₂"} <= set(view.label_boxes())
+    assert "b₃" not in view.label_boxes()
+
+
+def test_an_arrow_leaves_a_flat_zone_at_its_edge(show, graphene):
+    view = show(graphene)
+    unit = view.arrows[0] / np.linalg.norm(view.arrows[0])
+    # b1 goes through the middle of a side, where M is.
+    assert view._solid.exit(unit) == pytest.approx(
+        np.linalg.norm(view.arrows[0]) / 2)
+
+
+def test_a_point_of_a_flat_zone_is_clicked_like_any_other(show, qtbot,
+                                                          graphene):
+    view = show(graphene)
+    view.set_path(view.points, (("M", "K"),))
+    _click(qtbot, view, "G")
+    assert view.runs == (("M", "K", "G"),)
+
+
+def test_a_supercell_of_a_layer_has_its_zone_inside(show, graphene):
+    from xtal.core.supercell import supercell
+    big = supercell(graphene, 2, 2, 1)
+    view = show(big)
+    assert len(view.folded_zone.faces) == 1
+    assert view._legend()[0] == "The layer's zone"
+    assert "folded 4 times" in view._legend()[1]
+    assert _count(view, QColor(0, 125, 140)) > 20
+
+
+def test_turning_a_zone_by_hand_does_not_leave_the_flat_one_edge_on(
+        show, graphene):
+    """Going from the path in space to the one in the plane is another
+    picture, and the view somebody turned was of the solid."""
+    view = show(graphene)
+    view.set_kpath(kpath.special_path(graphene, "hpkot"))
+    view.look_along_axis(0)
+    view.set_kpath(kpath.special_path(graphene))
+    assert view.rotation[2] == pytest.approx([0, 0, 1])
+
+
+def test_a_flat_zone_is_saved(show, graphene, tmp_path):
+    view = show(graphene)
+    for name in ("zone.png", "zone.svg"):
+        assert view.save(tmp_path / name).stat().st_size > 500
