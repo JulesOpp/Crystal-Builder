@@ -104,6 +104,7 @@ heavy module docstrings, matching your existing house style.
 Crystal-Builder/
 ├── pyproject.toml            # packaging, deps, extras, entry points, ruff/pytest cfg
 ├── CLAUDE.md                 # how to work in this repo: layout, commands, invariants
+├── .claude/rules/            # each area's rules in full, loaded by path
 ├── README.md
 ├── .github/workflows/ci.yml  # ruff + pytest, offscreen Qt on Linux
 ├── docs/
