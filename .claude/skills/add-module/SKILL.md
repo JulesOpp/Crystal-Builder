@@ -98,7 +98,7 @@ the declaration.
 | `trajectory` | frames | the transport bar |
 
 A `structure` from a module that measures is a bug: a force field or
-analysis never changes bonding or atoms (CLAUDE.md invariants).
+analysis never changes bonding or atoms (`.claude/rules/forcefield.md`).
 
 ### 3. An external program
 
