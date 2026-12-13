@@ -56,7 +56,7 @@ from xtal.agent.tools import HOST_VERBS, NO_SESSION, Host
 #: Verbs that change nothing, and so may run while the window is busy:
 #: an assistant waiting for a calculation can still look, and name
 #: what it does next (``checkpoint`` touches no structure).
-READ_ONLY = ("inspect", "select", "checkpoint", "view")
+READ_ONLY = ("inspect", "select", "checkpoint", "view", "band_path")
 
 #: Verbs that compute over a copy, off the GUI thread.
 CALCULATIONS = ("energy", "optimize", "run", "thermochemistry")

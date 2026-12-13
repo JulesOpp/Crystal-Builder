@@ -260,8 +260,17 @@ HIDDEN_IMPORTS = [
 #: falls back without a word (``phonopy/_lang.py``), so a bundle that
 #: lost one would still run, on a slower path nobody chose.  The
 #: selftest's phonon check runs phonopy end to end.
+#:
+#: ``seekpath`` is a core dependency and imported inside a function:
+#: its special points are text files beside its code
+#: (``hpkot/band_path_data``), which no import scanning finds.
 COLLECT = ["rdkit", "matplotlib", "rietx",
-           "mcp", "uvicorn", "phonopy", "phonors"]
+           "mcp", "uvicorn", "phonopy", "phonors", "seekpath"]
+
+#: Packages something in the build asks ``importlib.metadata`` about
+#: as it runs, besides our own.  seekpath looks spglib's version up
+#: before every path, and without the ``dist-info`` it raises.
+METADATA = ["spglib"]
 
 #: Entries of :data:`COLLECT` collected for their submodules and
 #: metadata only, less the subpackages named.  ``mcp.cli`` is the SDK's
@@ -509,7 +518,8 @@ def datas() -> list[tuple[str, str]]:
     from PyInstaller.utils.hooks import copy_metadata
 
     collected = list(project_datas())
-    collected += copy_metadata("crystal-builder")
+    for package in ("crystal-builder", *METADATA):
+        collected += copy_metadata(package)
     for package in COLLECT:
         package_datas, _binaries, _hidden = _collect(package)
         collected += package_datas

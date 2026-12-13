@@ -597,6 +597,15 @@ and bonds, a type applied to a selection, typing over the hovered atom
 
 ## Symmetry
 
+### Reduce to primitive cell finds no centring on MFU-4l
+
+The Symmetry menu's command detects at 1e-5 A, so on MFU-4l, whose
+four decimals are coarser than that, it finds no centring and leaves
+648 atoms.  DFTB+'s band dialog has a button that runs the same
+command at `p1.SPECIAL_POSITION_TOL` (0.05 A), the tolerance the
+folding beside it was counted at, and gets the primitive cell; the
+menu's command should pass it too.
+
 ### Merge duplicates cannot see a site duplicated by its own group
 
 `symmetry.duplicate_groups` compares a site against *other* sites'

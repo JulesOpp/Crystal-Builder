@@ -47,6 +47,7 @@ from xtal.agent import changes
 from xtal.agent.answers import VerbResult
 from xtal.agent.diagnostics import Diagnostic
 from xtal.agent.render import VIEWS
+from xtal.analysis import kpath, kpath_formats
 from xtal.commands import atoms as atom_commands
 from xtal.commands import bonds as bond_commands
 from xtal.commands import cell as cell_commands
@@ -71,6 +72,10 @@ View = Literal[VIEWS] | Sequence[float] | dict[str, Sequence[int]]
 #: says string), a ``Path`` from a script, which ``str`` alone told a
 #: type checker it could not pass.
 PathName = str | os.PathLike[str]
+
+#: Whose band path, and the cell its points are written in.
+Convention = Literal[tuple(name for name, _ in kpath.choices())]
+Basis = Literal[kpath.BASES]
 
 #: A bond's order by name, the window's Set Bond Type menu.
 BondTypeName = Literal[tuple(bond_commands.BOND_TYPE_ORDERS)]
@@ -432,6 +437,54 @@ class Session:
                             atoms_after=self.n_atoms, data=data)
         self._record("select", {"rule": rule, "atoms": list(atoms),
                                 **args}, answer)
+        return answer
+
+    def band_path(self, convention: Convention = kpath.AUTO,
+                  basis: Basis = "cell",
+                  density: float = kpath.DEFAULT_DENSITY) -> VerbResult:
+        """The crystal's path through its Brillouin zone, for a band
+        structure: the high-symmetry points read from its symmetry.
+
+        Changes nothing.  ``data["vertices"]`` is the path in order,
+        each with its fractional ``k``, and ``data["cell"]`` the cell
+        those are fractions of: this one, or with
+        ``basis="primitive"`` the crystal's standard primitive cell.
+        The two go into a calculation together, because the same
+        numbers in another cell are other points.  ``density`` is
+        k-points per 1/Å.
+
+        A layer with vacuum beside it gets the path in its plane, and
+        ``data["layer"]`` says which plane that is; it is there for a
+        stack of sheets too, whose path in the plane is
+        ``convention="layer"``.
+        """
+        args = {"convention": convention, "basis": basis,
+                "density": density}
+        try:
+            if basis not in kpath.BASES:
+                raise ValueError(f"unknown basis: {basis!r}; have "
+                                 f"{', '.join(kpath.BASES)}")
+            if not density > 0:
+                raise ValueError("density is k-points per 1/Å, and "
+                                 "more than 0")
+            path = kpath.special_path(self.structure, convention)
+        except RuntimeError as exc:     # a package it needs is missing
+            return self._refused("band_path", args, str(exc),
+                                 "MODULE_UNAVAILABLE")
+        except ValueError as exc:
+            return self._refused("band_path", args, str(exc))
+        data = kpath_formats.as_dict(path, basis, density)
+        notes = [Diagnostic(
+            "SYMMETRY_UNREADABLE" if path.fallback
+            else "FOLDED_CELL" if note in path.cautions
+            else "SYMMETRY_NOTE", note) for note in data.pop("notes")]
+        n = self.n_atoms
+        answer = VerbResult(
+            "band_path", True,
+            f"{path.text or 'no path, Gamma alone'}, in fractions of "
+            f"{data['basis_is']}", atoms_before=n, atoms_after=n,
+            data=data, diagnostics=notes)
+        self._record("band_path", args, answer)
         return answer
 
     # ------------------------------------------------------------------

@@ -246,6 +246,61 @@ H28        H_      certain
 38 atoms typed: C_2x4, C_Rx12, Cr6f3x2, H_x10, O_3x10
 ```
 
+### `xtal kpath`
+
+```{index} single: xtal kpath
+```
+
+The crystal's band path, as the {ref}`reciprocal space window
+<reciprocal-space>` gives it: a table of the points, under the cell they
+are fractions of:
+
+```console
+$ xtal kpath resources/samples/MOF-5.cif
+k-points in fractions of the reciprocal vectors of the cell as given,
+a=25.8658 b=25.8658 c=25.8658 A, alpha=90.000 beta=90.000 gamma=90.000
+Path: Fm-3m, cF2; HPKOT (seekpath)
+The atoms have the symmetry Fm-3m, not the P1 this structure declares; the
+path is Fm-3m's.
+This cell holds 4 primitive cells, so bands calculated in it are folded 4
+times.
+Cite Y. Hinuma, G. Pizzi, Y. Kumagai, F. Oba and I. Tanaka, Comput. Mater.
+Sci. 128, 140 (2017), doi:10.1016/j.commatsci.2016.10.015
+
+point    k1    k2    k3      kx      ky      kz  distance  samples
+GAMMA     0     0     0  0.0000  0.0000  0.0000    0.0000       10
+X         0     1     0  0.0000  0.2429  0.0000    0.2429        3
+U      0.25     1  0.25  0.0607  0.2429  0.0607    0.3288     jump
+K      0.75  0.75     0  0.1822  0.1822  0.0000    0.3288       10
+GAMMA     0     0     0  0.0000  0.0000  0.0000    0.5864        8
+L       0.5   0.5   0.5  0.1215  0.1215  0.1215    0.7968        7
+W       0.5     1     0  0.1215  0.2429  0.0000    0.9686        5
+X         0     1     0  0.0000  0.2429  0.0000    1.0900
+
+kx, ky, kz and distance are in 1/A, the 2 pi included.
+```
+
+A layer with vacuum beside it, graphene for one, gets the path that
+stays in its plane, and the *Path* line names the plane.
+`--convention` chooses instead: `hpkot` for the path of a crystal,
+`setyawan-curtarolo` for ASE's, or `layer` for the path in the plane of
+one sheet of a stack such as graphite.  `layer` is refused for a
+structure with no sheets in it.
+
+`--basis primitive` writes them for the standard primitive cell.  With
+`--format` (`qe`, `vasp`, `dftb`, `phonopy`, `castep`, `cp2k`, `csv`) it
+is written as that code reads it, into the folder `--out` names, and a
+path in the primitive basis has its cell written beside it.  Files
+already there are kept unless you add `--force`:
+
+```console
+$ xtal kpath MOF-5.cif --format qe --basis primitive --out bands
+note: The atoms have the symmetry Fm-3m, not the P1 this structure declares; the path is Fm-3m's.
+wrote bands/MOF-5_kpath.in: GXU,KGLWX, in fractions of the standard primitive cell, a=18.2899 b=18.2899 c=18.2899 A, alpha=60.000 beta=60.000 gamma=60.000
+wrote bands/MOF-5_primitive.cif, the cell to calculate in
+Replace the K_POINTS card of a calculation = 'bands' input with this one.
+```
+
 ## Converting and preparing
 
 ```{index} single: command line; convert

@@ -585,6 +585,10 @@ def build_actions(window):
         tip="The shortest, most orthogonal basis for this cell")
     add("delaunay", "&Delaunay reduction",
         lambda: window.reduce_cell("delaunay"))
+    add("reciprocal_space", "&Reciprocal space...",
+        window.open_reciprocal_space,
+        tip="The Brillouin zone, the high-symmetry path through it, "
+            "and its points to copy or export for a band structure")
     add("wrap_cell", "&Wrap atoms into the cell",
         window.wrap_into_cell)
     add("move_origin", "Move &origin...", window.move_origin_dialog,
@@ -799,7 +803,8 @@ def build_menus(window):
     cell_menu = submenu(bar, "&Cell")
     window.actions_.fill_menu(cell_menu, [
         "edit_cell", "supercell", "slab", None,
-        "niggli", "delaunay", None, "wrap_cell", "move_origin"])
+        "niggli", "delaunay", None, "reciprocal_space", None,
+        "wrap_cell", "move_origin"])
 
     measure_menu = submenu(bar, "&Measure")
     window.actions_.fill_menu(measure_menu, [

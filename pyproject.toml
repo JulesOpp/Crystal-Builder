@@ -25,6 +25,13 @@ dependencies = [
     "scipy>=1.11",
     "gemmi>=0.6",
     "spglib>=2.1",
+    # The special points of a crystal's Brillouin zone (MIT): the
+    # HPKOT tables, pure Python over numpy and spglib, so it brings
+    # nothing that was not here.  Core and not an extra because the
+    # path it replaces as the default is wrong for a centred cell.
+    "seekpath>=2.1",
+    # Imported by seekpath 2.2 and missing from its requirements.
+    "packaging>=21",
 ]
 
 [project.optional-dependencies]
@@ -68,12 +75,12 @@ gui = ["PySide6>=6.6,<6.10", "vtk>=9.3"]
 # (xtal/mof/pormake) uses ase.Atoms, ase.neighborlist and ase.io
 # throughout, so the MOF builder needs it.  It stays an extra and
 # stays out of `dependencies` because `pip install crystal-builder`
-# must keep working on a headless box with four packages, and every
+# must keep working on a headless box with six small packages, and every
 # entry point into xtal.mof already greys out without it.
 ase = ["ase>=3.22"]
 # The molecule builder.  Required for the feature and absent for
 # everybody else: RDKit is a large wheel with a compiled core, and the
-# four packages the core installs are what make `pip install
+# few packages the core installs are what make `pip install
 # crystal-builder` usable on a cluster node.  Without it the Build
 # entries grey out naming this extra, and so does the sketcher.
 build = ["rdkit>=2023.9"]
@@ -140,7 +147,7 @@ test = ["pytest>=8", "pytest-qt>=4", "pytest-xdist[psutil]>=3.2"]
 docs = ["sphinx>=7", "myst-parser>=3", "sphinxcontrib-bibtex>=2.6",
         "furo>=2024.1"]
 # An AI assistant's connection: `xtal mcp` serves the agent verbs as
-# MCP tools.  An extra because the core installs four packages and the
+# MCP tools.  An extra because the core installs six packages and the
 # SDK brings an HTTP stack; without it the command says what to
 # install, and nothing else imports it.  Below 2 because mcp 2 renamed
 # FastMCP to MCPServer and moved the in-memory test client; the tool
@@ -176,7 +183,7 @@ packages = ["xtal", "xtal.core", "xtal.io", "xtal.commands", "xtal.ff",
             "xtal.printing",
             "xtalapp", "xtalapp.viewport", "xtalapp.docks",
             "xtalapp.dialogs", "xtalapp.widgets", "xtalapp.widgets.sketcher",
-            "xtalapp.refine"]
+            "xtalapp.refine", "xtalapp.reciprocal"]
 
 # The RCSR index is not optional and is not an external asset: the net
 # panel cannot name anything without it, so it travels inside the
