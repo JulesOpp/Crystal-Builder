@@ -1,6 +1,8 @@
 """The zone as a person meets it: turned, read, and clicked into a
 path."""
 
+import os
+import sys
 from itertools import combinations
 
 import numpy as np
@@ -484,6 +486,32 @@ def test_the_zone_is_saved_as_a_png_and_as_an_svg(show, halite, tmp_path):
     assert drawn.isValid()
     assert (drawn.viewBoxF().width(), drawn.viewBoxF().height()) == (
         300, 200)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows refuses "
+                    "the rename itself, which the tests above meet")
+@pytest.mark.parametrize("name", ["zone.png", "zone.svg"])
+def test_a_picture_is_closed_before_it_takes_its_name(
+        show, halite, tmp_path, monkeypatch, name):
+    """Windows renames no file that is open, and Qt's SVG writer keeps
+    its own open until it is deleted: no SVG could be saved there,
+    while every other system took it."""
+    held = []
+    replace = os.replace
+
+    def watched(partial, path):
+        written = os.stat(partial)
+        for number in range(256):
+            try:
+                if os.path.samestat(os.fstat(number), written):
+                    held.append(number)
+            except OSError:
+                pass
+        replace(partial, path)
+
+    monkeypatch.setattr(os, "replace", watched)
+    assert show(halite).save(tmp_path / name).stat().st_size
+    assert not held
 
 
 def test_a_picture_that_cannot_be_written_leaves_the_last_one(

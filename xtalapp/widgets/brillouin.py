@@ -42,7 +42,15 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QBuffer,
+    QEvent,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -803,15 +811,19 @@ class BrillouinView(QWidget):
         if path.suffix.lower() == ".svg":
             from PySide6.QtSvg import QSvgGenerator
 
-            def device(name):
+            # Into memory and not to a file: the generator keeps a file
+            # open until it is deleted, and Windows renames no open one.
+            drawn = QBuffer()
+
+            def device():
                 out = QSvgGenerator()
-                out.setFileName(str(name))
+                out.setOutputDevice(drawn)
                 out.setSize(QSize(width, height))
                 out.setViewBox(QRectF(0, 0, width, height))
                 out.setTitle("Brillouin zone")
                 return out
         elif path.suffix.lower() == ".png":
-            def device(_name):
+            def device():
                 out = QImage(width * scale, height * scale,
                              QImage.Format_ARGB32_Premultiplied)
                 out.setDevicePixelRatio(scale)
@@ -822,7 +834,7 @@ class BrillouinView(QWidget):
         if not path.parent.is_dir():
             raise FileNotFoundError(f"there is no folder {path.parent}")
         with atomic.replacing(path) as partial:
-            canvas = device(partial)
+            canvas = device()
             painter = QPainter()
             if not painter.begin(canvas):
                 raise OSError(f"could not write {path}")
@@ -830,8 +842,9 @@ class BrillouinView(QWidget):
                 self.paint(painter, QRectF(0, 0, width, height), palette)
             finally:
                 painter.end()
-            if isinstance(canvas, QImage) and not canvas.save(
-                    str(partial), "PNG"):
+            if not isinstance(canvas, QImage):
+                partial.write_bytes(drawn.data().data())
+            elif not canvas.save(str(partial), "PNG"):
                 raise OSError(f"could not write {path}")
         return path
 
