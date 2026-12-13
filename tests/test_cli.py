@@ -474,3 +474,129 @@ def test_render_reads_a_parenthesised_view_as_a_plane(
                      "--view", view]) == 0
     assert views == [{"hkl": [1, 1, 0]}, {"hkl": [1, -1, 2]},
                      [1.0, 1.0, 0.0], "c"]
+
+
+# ----------------------------------------------------------------------
+#  xtal kpath
+# ----------------------------------------------------------------------
+
+@pytest.fixture
+def halite_cif(tmp_path, halite):
+    path = tmp_path / "halite.cif"
+    write_cif(halite, path)
+    return str(path)
+
+
+def test_xtal_kpath_prints_the_vertices_and_the_basis_they_are_in(
+        halite_cif, capsys):
+    """The same X is (0, 1, 0) in this cell and (1/2, 0, 1/2) in the
+    primitive one, so a table that did not say which it was of would
+    be read into the wrong calculation."""
+    assert main(["kpath", halite_cif]) == 0
+    out = capsys.readouterr().out
+    assert "the cell as given, a=5.64" in out
+    assert "folded 4 times" in " ".join(out.split())
+    assert "Cite Y. Hinuma" in out
+    assert "-0.0000" not in out
+    rows = [line.split() for line in out.splitlines()]
+    assert ["X", "0", "1", "0"] in [row[:4] for row in rows]
+    assert ["GAMMA", "0", "0", "0"] in [row[:4] for row in rows]
+
+    assert main(["kpath", halite_cif, "--basis", "primitive"]) == 0
+    out = capsys.readouterr().out
+    assert "the standard primitive cell, a=3.98" in " ".join(out.split())
+    assert "folded" not in out
+    rows = [line.split() for line in out.splitlines()]
+    assert ["X", "0.5", "0", "0.5"] in [row[:4] for row in rows]
+    out.encode("ascii")
+
+
+def test_xtal_kpath_writes_quantum_espresso_crystal_b(
+        halite_cif, tmp_path, capsys):
+    """In the primitive basis the cell goes with it: these fractions
+    in the 8-atom cell are other points, and pw.x would not object."""
+    out = tmp_path / "out"
+    assert main(["kpath", halite_cif, "--format", "qe", "--basis",
+                 "primitive", "--out", str(out)]) == 0
+    text = (out / "halite_kpath.in").read_text()
+    assert "K_POINTS crystal_b\n8\n" in text
+    assert "standard primitive cell" in text
+    from xtal.io import read_cif
+    cell = read_cif(out / "halite_primitive.cif")
+    assert cell.lattice.volume == pytest.approx(5.6402 ** 3 / 4, rel=1e-2)
+    said = capsys.readouterr().out
+    assert "halite_kpath.in" in said and "halite_primitive.cif" in said
+
+
+def test_xtal_kpath_prints_a_format_when_no_folder_is_given(halite_cif,
+                                                            capsys):
+    """To pipe into an input -- in this cell's basis only, because
+    there is nowhere to put the other cell."""
+    assert main(["kpath", halite_cif, "--format", "dftb"]) == 0
+    assert "Klines {" in capsys.readouterr().out
+    assert main(["kpath", halite_cif, "--format", "dftb", "--basis",
+                 "primitive"]) == 1
+    assert "--out" in capsys.readouterr().err
+
+
+def test_xtal_kpath_does_not_replace_a_file_it_named_itself(
+        halite_cif, tmp_path, capsys):
+    """Nobody typed the name, so nobody has said it may be written
+    over: an edited path would be lost to a second run."""
+    command = ["kpath", halite_cif, "--format", "qe", "--out",
+               str(tmp_path)]
+    assert main(command) == 0
+    mine = tmp_path / "halite_kpath.in"
+    mine.write_text("mine")
+    assert main(command) == 1
+    assert "halite_kpath.in" in capsys.readouterr().err
+    assert mine.read_text() == "mine"
+    assert main([*command, "--force"]) == 0
+    assert "crystal_b" in mine.read_text()
+
+
+def test_xtal_kpath_takes_the_other_convention(halite_cif, capsys):
+    pytest.importorskip("ase")
+    import json
+    assert main(["kpath", halite_cif, "--convention",
+                 "setyawan-curtarolo", "--json"]) == 0
+    found = json.loads(capsys.readouterr().out)
+    assert found["path"] == "GXWKGLUWLK,UX"
+    assert found["convention"] == "setyawan-curtarolo"
+    assert found["cell"]["a"] == pytest.approx(5.64, abs=0.01)
+    assert found["folds"] == 4
+
+
+def test_xtal_kpath_writes_no_primitive_cell_it_could_not_find(
+        tmp_path, capsys):
+    """CFA-1's atoms cannot be read, so the only cell is the file's.
+    A copy of that called _primitive would be taken for one."""
+    pytest.importorskip("ase")
+    assert main(["kpath", "resources/samples/CFA1.cif", "--format", "qe",
+                 "--basis", "primitive", "--out", str(tmp_path)]) == 0
+    assert [p.name for p in tmp_path.iterdir()] == ["CFA1_kpath.in"]
+    assert "No symmetry could be read" in capsys.readouterr().err
+
+
+def test_xtal_kpath_gives_a_layer_the_path_in_its_plane(
+        graphene, tmp_path, capsys):
+    cif = tmp_path / "graphene.cif"
+    write_cif(graphene, cif)
+    assert main(["kpath", str(cif)]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "Layer, in its plane (HPKOT); plane (0 0 1), 15.00 A" in out
+    assert "M 0.5 0 0" in out and "K 0.333333 0.333333 0" in out
+    assert main(["kpath", str(cif), "--convention", "hpkot"]) == 0
+    assert "\nH " in capsys.readouterr().out
+
+
+def test_xtal_kpath_takes_a_sheet_out_of_a_stack_and_not_out_of_a_crystal(
+        halite_cif, capsys):
+    stack = "resources/samples/NiHITP.cif"
+    assert main(["kpath", stack]) == 0
+    assert "\nH " in capsys.readouterr().out
+    assert main(["kpath", stack, "--convention", "layer"]) == 0
+    out = capsys.readouterr().out
+    assert "\nH " not in out and "stacked 3.24 A apart" in out
+    assert main(["kpath", halite_cif, "--convention", "layer"]) == 1
+    assert "not a layer" in capsys.readouterr().err

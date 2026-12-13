@@ -1534,6 +1534,16 @@ The shortest, most orthogonal basis for this cell
 ```{index} Delaunay reduction
 ```
 
+(cmd-reciprocal_space)=
+### Reciprocal space...
+
+`reciprocal_space`
+
+The Brillouin zone, the high-symmetry path through it, and its points to copy or export for a band structure
+
+```{index} Reciprocal space...
+```
+
 (cmd-wrap_cell)=
 ### Wrap atoms into the cell
 

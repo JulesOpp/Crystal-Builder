@@ -588,6 +588,23 @@ def test_set_view_is_answered_while_a_calculation_runs(window, tab):
     assert tab.view.style == "spacefill"
 
 
+def test_band_path_is_answered_while_a_calculation_runs(window, tab):
+    """It reads the crystal and changes nothing, so an assistant
+    setting up the next calculation need not wait for this one."""
+    session = window.agent_host.current()
+    steps = len(tab.stack.done())
+    tab.hold("a test calculation")
+    try:
+        with AgentCalculation(window, "optimize"):
+            answer = session.band_path()
+    finally:
+        tab.release()
+    assert answer.ok, answer.message
+    assert answer.data["path"]
+    assert answer.data["document"]
+    assert len(tab.stack.done()) == steps
+
+
 def test_view_in_the_window_reads_the_tabs_settings(window, tab):
     """What the person chose in the Style panel is the view; reading
     the session's own dict instead gave the defaults."""

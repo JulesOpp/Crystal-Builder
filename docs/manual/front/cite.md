@@ -30,7 +30,7 @@ calculation should cite the work behind it.  Cite what you used:
 | D3 dispersion | {cite}`grimme2010d3`, with Becke--Johnson damping {cite}`grimme2011bj` |
 | The optimisers: L-BFGS, FIRE, ABNR | {cite}`liu1989lbfgs`, {cite}`bitzek2006fire`, {cite}`brooks1983charmm` |
 | A bulk modulus from a volume scan | the Birch--Murnaghan {cite}`birch1947` and Vinet {cite}`vinet1987` equations of state |
-| A band-structure path through the Brillouin zone | Setyawan and Curtarolo's special points {cite}`setyawan2010kpath`, through ASE {cite}`larsen2017ase` |
+| A band-structure path through the Brillouin zone | the convention named in the *Reciprocal space* window, DFTB+'s band dialog or `xtal kpath`: HPKOT's points {cite}`hinuma2017hpkot`, which are a layer's too, through seekpath and spglib {cite}`togo2024spglib`, or Setyawan and Curtarolo's {cite}`setyawan2010kpath`, through ASE {cite}`larsen2017ase`, which is also the path wherever no symmetry could be read |
 | A relaxed scan's held coordinate | the projection-and-restore constraint of SHAKE {cite}`ryckaert1977shake` |
 | Interpenetration, Class Ia and Class II | {cite}`blatov2004interpenetration` |
 | Porosity with Zeo++ | {cite}`willems2012zeopp` |

@@ -72,7 +72,7 @@ out with pypdf and `sips -s format png` it.
 3. **Docstrings, by outline** (`code-map`): the first sentence of a
    class or method is usually the user-level explanation; read a body
    only to answer a specific question.
-4. `CLAUDE.md` § Invariants: the *why* behind behaviour a user will
+4. `.claude/rules/*.md` (indexed by `CLAUDE.md` § Invariants): the *why* behind behaviour a user will
    notice (bonds only on Recalculate, dummy atoms, Save converts to a
    project). These become **Notes** in the essentials chapters.
 5. `docs/PLAN.md`, `docs/TODO.md` (known limitations for

@@ -4,7 +4,7 @@ The *Cell* menu changes the box the crystal is described in: its
 parameters, its multiples, its basis and where the origin's cell
 begins.  After this page you can strain a cell or add vacuum around a
 molecule, build a supercell or a transformed cell, reduce a cell to
-its shortest basis, and know which of these keep the space group and
+its shortest basis, read its Brillouin zone, and know which of these keep the space group and
 which give you P1.
 
 None of these commands changes the bonding.  The *Edit cell* dialog
@@ -136,6 +136,107 @@ An assistant has the same operation as the `slab` verb
    into the cell: 7 sites, 424 atoms*.  A molecule pasted or dragged
    across a cell face is drawn on the far side afterwards; nothing
    about the crystal changes.
+
+(reciprocal-space)=
+## Reciprocal space
+
+```{index} single: Brillouin zone
+```
+```{index} single: reciprocal lattice
+```
+```{index} single: k-points; high-symmetry path
+```
+```{index} single: band structure; path through the Brillouin zone
+```
+
+{ref}`Reciprocal space… <cmd-reciprocal_space>` opens a window on the
+crystal in front: its Brillouin zone, the high-symmetry path a band
+structure is usually drawn along, and the coordinates of the points on
+it ({numref}`fig-reciprocal-space`).  It stays open beside the main
+window, follows every edit to that structure, and closes with its tab.
+It changes nothing in the structure.
+
+:::{figure} /figures/essentials/reciprocal-space.png
+:name: fig-reciprocal-space
+:width: 100%
+
+*Cell ▸ Reciprocal space…* on MOF-5.  The black outline is the
+crystal's zone; the coloured one inside it is the zone of the
+conventional cell, four times smaller.
+:::
+
+1. Choose the cell in **Coordinates in**: the one in the tab, or the
+   crystal's standard primitive cell.  Every number in the window, the
+   three arrows on the zone and the files you export are of that cell.
+   The box is greyed when the two are the same.
+2. Read the path.  It is worked out from the symmetry of the *atoms*,
+   which the **Symmetry** box names beside the group the file declares
+   when the two differ.  **Convention** is whose points and path:
+   HPKOT {cite}`hinuma2017hpkot`, Setyawan and Curtarolo
+   {cite}`setyawan2010kpath`, or **Layer**, the path in the plane of a
+   sheet.  **Automatic** is HPKOT, and Layer where there is vacuum.  **Time reversal** is for a crystal with
+   no inversion centre: clear it when the bands at −**k** need not be
+   those at **k**, as in a magnetic crystal.
+3. Change the path if you want another.  Type it, with Γ written `G`
+   and a comma where it jumps (`GXWKGL,UX`), or click the points on
+   the zone in order.  **Add point…** names a point of your own, in
+   fractions of either cell, and **Recommended** brings the
+   convention's path back.
+4. Turn the zone by dragging it.  Its right-click menu looks along an
+   axis or at a point, and saves the picture.  Choosing a row of the table marks its point on the zone.
+5. **Export…** writes the path for Quantum ESPRESSO, VASP, DFTB+,
+   phonopy, CASTEP, CP2K or as CSV into a folder you choose, sampled at
+   the **Points per 1/Å** you set.  **Copy table** puts the CSV on the
+   clipboard.
+
+:::{warning}
+**A k-point's coordinates mean nothing without their cell.**  X of a
+face-centred cubic crystal is (0, 1, 0) in the conventional cell and
+(½, 0, ½) in the primitive one.  Run the calculation in the cell the
+coordinates are of: an export in the primitive basis writes that cell
+beside the path for you to use, and **Open primitive cell** opens it
+in a new tab, leaving this one as it is.
+:::
+
+A conventional cell of a centred crystal holds several primitive
+cells, and bands calculated in it are *folded* that many times over:
+the same energies, crowded into a smaller zone.  The window says so
+when it is the case.  For a band structure to compare with a published
+one, calculate in the primitive cell.
+
+The reciprocal vectors in the **Lattice** box are written without the
+2π, so that a length is 1/*d*; tick **Include 2π** for the other
+convention.  The Cartesian k-points and the distances along the path
+always include it.
+
+```{index} single: k-points; path of a layer
+```
+**A layer** -- graphene, a slab, one sheet of a 2D framework -- has
+bands only in its plane, and *Automatic* gives it a path that stays
+there: Γ–M–K–Γ on a hexagonal sheet.  The zone is then drawn flat,
+seen from above ({numref}`fig-reciprocal-space-layer`).  A structure counts as a layer when there is 5 Å or
+more of empty space beside exactly one of its planes, whichever way
+the cell is set; the box says which plane and how wide.  The points
+are HPKOT's own, less those out of the plane, so that is the paper to
+cite.
+
+:::{figure} /figures/essentials/reciprocal-space-layer.png
+:name: fig-reciprocal-space-layer
+:width: 100%
+
+The same window on graphene: the zone is a hexagon, and the path stays
+in it.
+:::
+
+Sheets stacked in contact, as in graphite or Ni₃(HITP)₂, are a crystal
+whose bands also run from one sheet to the next, so they open on the
+three-dimensional path.  Choose **Layer** for the path in the plane of
+one.  The entry is grey where there are no sheets.
+
+If the symmetry cannot be read from the atoms -- disordered positions
+on top of one another, for example -- the window shows the path of the
+cell's shape alone and says so.  *Structure ▸ Prepare for simulation…*
+is usually the way to put that right.
 
 How many cells are *drawn*, and what happens to a bond that crosses
 the edge of the picture, are questions about the view and not the

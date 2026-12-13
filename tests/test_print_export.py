@@ -554,6 +554,10 @@ def test_file_export_as_stl_runs_three_colors(window, qtbot, halite,
     assert window.actions_["export_stl"].isEnabled()
     window.actions_["export_stl"].trigger()
     qtbot.waitUntil(lambda: window.module_worker is None, timeout=30000)
+    # What the run said of itself, first: a write refused part way
+    # through was once only a missing file here, the reason lost.
+    said = window.modules_dock.status.text()
+    assert said.startswith("wrote salt.3mf: 3 parts"), said
     assert destination.is_file()
     for color in (1, 2, 3):
         assert (tmp_path / f"salt_color{color}.stl").is_file()

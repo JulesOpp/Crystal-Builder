@@ -550,6 +550,30 @@ def check_phonons(report) -> None:
             f"displaced's")
 
 
+def check_kpath(report) -> None:
+    """A band path is read off a crystal, in this build.
+
+    seekpath's special points are text files it opens by path, and it
+    asks for spglib's installed version before anything else, so a
+    build can import it and still find no path.  The core then gives
+    the path of the cell's shape and says why, which is right for a
+    person and is what this has to look past.
+    """
+    from xtal.analysis import kpath
+    from xtal.core.lattice import Lattice
+    from xtal.core.structure import Structure
+
+    rutile = Structure.from_arrays(
+        Lattice.from_parameters(4.594, 4.594, 2.959, 90, 90, 90),
+        ["Ti", "O"], [[0, 0, 0], [0.3053, 0.3053, 0]],
+        space_group="P4_2/mnm")
+    path = kpath.special_path(rutile)
+    if path.fallback:
+        raise AssertionError(f"rutile has no path of its own: "
+                             f"{' '.join(path.notes)}")
+    report(f"rutile: {path.bravais}, {path.group_found}, {path.text}")
+
+
 def check_carbon_builder(report) -> None:
     """The disordered-carbon builder builds, in this build.
 
@@ -862,6 +886,7 @@ def run(shot: Path | None = None, out=None) -> int:
         ("TLS for Check for Updates", check_tls),
         ("bundled extras", check_extras),
         ("module dialogs", check_module_dialogs),
+        ("band path", check_kpath),
         ("MOF builder", check_mof_builder),
         ("carbon builder", check_carbon_builder),
         ("polymer builder", check_polymer_builder),
