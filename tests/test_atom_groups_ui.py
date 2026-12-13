@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QWidget,
 )
 
-from xtal.core import p1  # noqa: E402
+from xtal.core import atom_groups, p1  # noqa: E402
 from xtalapp.document import Document  # noqa: E402
 from xtalapp.mainwindow import MainWindow  # noqa: E402
 from xtalapp.settings import AppSettings  # noqa: E402
@@ -458,6 +458,21 @@ def test_a_res_file_opens_with_the_same_part_groups_as_its_cif(tmp_path):
     assert [(g.name, g.atoms) for g in from_res.atom_groups] \
         == [(g.name, g.atoms) for g in from_cif.atom_groups]
     assert from_res.cell.n_atoms == from_cif.cell.n_atoms
+
+
+def test_a_pdb_opens_with_a_group_for_each_alternate_location(tmp_path):
+    """Disorder in a PDB is a letter beside the atom's name: each is
+    a group, so one component can be looked at alone."""
+    path = tmp_path / "split.pdb"
+    path.write_text("".join(
+        f"HETATM{n:>5}  {name:3s}{alt}LIG A   1    {x:8.3f}   1.000"
+        f"   1.000  0.50  0.00           O\n"
+        for n, name, alt, x in [(1, "O1", "A", 1.0), (2, "O1", "B", 1.6),
+                                (3, "O2", " ", 5.0)]))
+    document = Document.load(path)
+    assert [(g.name, g.atoms) for g in document.atom_groups] == [
+        ("Altloc A", frozenset({0})), ("Altloc B", frozenset({1}))]
+    assert atom_groups.META_KEY not in document.structure.meta
 
 
 def test_a_saved_project_does_not_make_its_part_groups_again(tmp_path):

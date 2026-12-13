@@ -118,7 +118,7 @@ def read_xyz_all(path) -> list[Structure]:
         if frame.lattice is not None:
             structure = frame.to_structure()
         else:
-            lattice, cart = _padded_box(frame.cart)
+            lattice, cart = padded_box(frame.cart)
             structure = Structure(
                 lattice=lattice,
                 sites=[Site(symbol, f) for symbol, f in
@@ -133,7 +133,7 @@ def read_xyz_all(path) -> list[Structure]:
     return out
 
 
-def _padded_box(cart: np.ndarray):
+def padded_box(cart: np.ndarray):
     """A P1 box with ``PAD`` Angstrom of vacuum around the atoms.
 
     What a file with no ``Lattice=`` on its comment line has to be read
@@ -179,7 +179,7 @@ def read_xyz_string(text: str, name: str = "<string>") -> Structure:
             raise ValueError("Lattice=... needs nine numbers")
         lattice = Lattice(np.array(values).reshape(3, 3))
     else:
-        lattice, cart = _padded_box(cart)
+        lattice, cart = padded_box(cart)
 
     frac = lattice.to_frac(cart) if len(cart) else np.zeros((0, 3))
     sites = [Site(sym, f, occupancy=occ)

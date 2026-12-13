@@ -256,7 +256,7 @@ def classify(path) -> str:
     if path.stem == "final":
         return "final"
     if suffix in (".cif", ".mcif", ".xyz", ".gen", ".cssr", ".res",
-                  ".ins"):
+                  ".ins", ".pdb"):
         return "structure"
     return "file"
 
