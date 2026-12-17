@@ -170,8 +170,22 @@ def _built_version(path: Path) -> str:
     return ""
 
 
-def _exe_version(path: Path) -> str:                # pragma: no cover
-    """The fixed file version of a Windows executable, ``1.2.4``."""
+def _exe_version(path: Path) -> str:
+    """The fixed file version of a Windows executable, ``1.2.4``, or
+    ``""`` when Windows cannot say.
+
+    Asked on every refresh of the menus' greying, so a missing or
+    malformed version resource, or a ``version.dll`` that is not
+    there, is no version -- the entries greyed with that said --
+    rather than an exception out of a menu.
+    """
+    try:
+        return _read_exe_version(path)
+    except (OSError, AttributeError, ValueError, TypeError):
+        return ""
+
+
+def _read_exe_version(path: Path) -> str:           # pragma: no cover
     import ctypes
     from ctypes import wintypes
 
@@ -185,6 +199,8 @@ def _exe_version(path: Path) -> str:                # pragma: no cover
     pointer, length = ctypes.c_void_p(), wintypes.UINT()
     if not version.VerQueryValueW(data, "\\", ctypes.byref(pointer),
                                   ctypes.byref(length)):
+        return ""
+    if length.value < ctypes.sizeof(wintypes.DWORD * 13):
         return ""
     words = ctypes.cast(pointer, ctypes.POINTER(wintypes.DWORD * 13))
     ms, ls = words.contents[2], words.contents[3]

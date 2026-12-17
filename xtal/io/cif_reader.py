@@ -378,13 +378,12 @@ def read_perception(block, structure) -> None:
     from xtal.io.cif_writer import PERCEIVED_COUNT, PERCEIVED_TAGS
 
     ones = _column(block, PERCEIVED_TAGS[0])
-    if not ones:
+    count = block.find_value(PERCEIVED_COUNT)
+    if not ones and count is None:
         return
     cell = p1.expand(structure)
     try:
-        if int(gemmi.cif.as_string(
-                block.find_value(PERCEIVED_COUNT) or "")) \
-                != cell.n_atoms:
+        if int(gemmi.cif.as_string(count or "")) != cell.n_atoms:
             return
         twos, images, lengths = (_column(block, tag)
                                  for tag in PERCEIVED_TAGS[1:])

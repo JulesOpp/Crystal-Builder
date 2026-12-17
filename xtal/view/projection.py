@@ -119,6 +119,8 @@ def projection_from(direction, view_up, parallel: bool, size,
     ``view_up`` need not be square to ``direction``.
     """
     d = np.asarray(direction, float).reshape(3)
+    if not np.linalg.norm(d) > 1e-12:
+        raise ValueError("the view direction is zero")
     d = d / np.linalg.norm(d)
     up = np.asarray(view_up, float).reshape(3)
     up = up - (up @ d) * d

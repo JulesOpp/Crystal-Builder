@@ -288,8 +288,13 @@ def _perception_loop(structure) -> list[str]:
     if read_back.elements != cell.elements:
         return []                               # pragma: no cover
     bonds = bonding.rebase(bonds, cell.tau, read_back.tau)
-    lines = ["", f"{PERCEIVED_COUNT} {read_back.n_atoms}",
-             "", "loop_", *PERCEIVED_TAGS]
+    lines = ["", f"{PERCEIVED_COUNT} {read_back.n_atoms}"]
+    if not bonds:
+        # A loop with no rows is not CIF: gemmi refused copper's file,
+        # and so did the reader here.  The count alone says the graph
+        # was perceived and is empty.
+        return lines
+    lines += ["", "loop_", *PERCEIVED_TAGS]
     # The length now, not the one stored: the graph was perceived at
     # some other geometry, and the reader checks each bond against
     # the cell it has in front of it.

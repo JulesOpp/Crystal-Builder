@@ -46,6 +46,34 @@ from xtalapp.dialogs.answered import answered
 from xtalapp.widgets.tone import HINT, WARNING, set_tone
 
 SUFFIX = ".cdxml"
+#: What Windows refuses in a file name, so a workspace synced to a
+#: Windows machine, or opened on one, can still be written.
+_FORBIDDEN = '<>:"|?*'
+_RESERVED = {"CON", "PRN", "AUX", "NUL",
+             *(f"COM{k}" for k in range(1, 10)),
+             *(f"LPT{k}" for k in range(1, 10))}
+
+
+def unwritable(name: str) -> str:
+    """Why ``name`` is not a file name on every system, or ``""``.
+
+    Checked on every platform, not only Windows: the entry may be
+    synced to a Windows machine, and a file there named ``a:b.cdxml``
+    is a stream of ``a``, not a drawing.
+    """
+    if not name or name in (".", "..") or "/" in name \
+            or "\\" in name:
+        return ("A file name, not a path: the file goes into the "
+                "structure's entry.")
+    bad = sorted({c for c in name
+                  if c in _FORBIDDEN or ord(c) < 32})
+    if bad:
+        shown = " ".join(repr(c)[1:-1] for c in bad)
+        return f"A file name cannot hold {shown}."
+    if name.split(".")[0].upper() in _RESERVED:
+        return (f"{name.split('.')[0]} is a name Windows keeps for a "
+                "device.")
+    return ""
 
 #: Under the depth cue, by style, when the cue is off.
 _UNCUED = {
@@ -200,8 +228,7 @@ class ChemDrawExportDialog(QDialog):
         """The name typed, with ``.cdxml`` if it was left off; ``None``
         for one that is not a file name."""
         name = self.name.text().strip()
-        if not name or "/" in name or "\\" in name \
-                or name in (".", ".."):
+        if unwritable(name):
             return None
         if not name.lower().endswith(SUFFIX):
             name += SUFFIX
@@ -227,8 +254,7 @@ class ChemDrawExportDialog(QDialog):
         ok = self.buttons.button(QDialogButtonBox.Ok)
         ok.setEnabled(name is not None)
         if name is None:
-            self.where.setText("A file name, not a path: the file goes "
-                               "into the structure's entry.")
+            self.where.setText(unwritable(self.name.text().strip()))
             set_tone(self.where, WARNING)
             return
         set_tone(self.where, HINT)

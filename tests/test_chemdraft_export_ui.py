@@ -52,10 +52,12 @@ def _block(path):
     return read_cif_string(path.read_text())
 
 
-def test_export_to_chemdraft_writes_beside_the_entry_and_says_what_was_left_out(  # noqa: E501
+def test_export_to_chemdraft_writes_into_the_entry_and_says_what_was_left_out(  # noqa: E501
         window, rutile, tmp_path):
-    """Into the workspace entry, named for the file and never asked
-    where; the status bar names the marker the file does not carry."""
+    """Into the workspace entry's ``chemdraft/``, named for the file
+    and never asked where; the notice bar names the marker the file
+    does not carry.  Written beside the structure, the ``.cif`` sorted
+    first and became the entry's structure."""
     rutile.add_site(Site("X", (0.25, 0.25, 0.25), label="X1"))
     source = tmp_path / "rutile.cif"
     write_cif(rutile, source)
@@ -64,11 +66,13 @@ def test_export_to_chemdraft_writes_beside_the_entry_and_says_what_was_left_out(
 
     window.actions_["export_chemdraft"].trigger()
 
-    written = document.entry.path / "rutile.chemdraft.cif"
+    written = document.entry.path / "chemdraft" / "rutile.chemdraft.cif"
     assert written.exists()
+    assert not list(document.entry.path.glob("*.chemdraft.cif"))
     text = written.read_text()
     assert "_xtal_cell_atom_id" in text
-    message = window.statusBar().currentMessage()
+    message = window.notice.label.text()
+    assert not window.notice.isHidden()
     assert "rutile.chemdraft.cif" in message
     assert "1 marker" in message
 
@@ -81,7 +85,8 @@ def test_the_windows_camera_reaches_the_chemdraft_file(window, rutile,
     write_cif(rutile, source)
     document = window.open_path(source)
     window.export_chemdraft()
-    text = (document.entry.path / "rutile.chemdraft.cif").read_text()
+    text = (document.entry.path / "chemdraft"
+            / "rutile.chemdraft.cif").read_text()
     assert "_xtal_view_direction '0.000000 -1.000000 0.000000'" in text
     assert "_xtal_view_up '0.000000 0.000000 1.000000'" in text
     assert "_xtal_view_projection perspective" in text
@@ -193,7 +198,7 @@ def test_send_to_chemdraft_opens_the_cdxml_with_the_app(
     target = document.entry.path / "chemdraft" / "structure.cdxml"
     assert target.read_text() == "<CDXML/>"
     assert installed.opened == [(installed.app, target)]
-    assert "12 atoms drawn" in drawing.statusBar().currentMessage()
+    assert "12 atoms drawn" in drawing.notice.label.text()
 
 
 def test_the_cif_send_is_greyed_naming_why_while_the_gate_is_unnamed(
@@ -314,7 +319,7 @@ def test_export_to_chemdraw_asks_and_writes_the_chosen_name_into_the_entry(  # n
     assert options.style is cdxml.SKELETAL
     assert options.color_by_element
     assert options.color_of("Ti") == (1, 2, 3)
-    message = drawing.statusBar().currentMessage()
+    message = drawing.notice.label.text()
     assert "drawn.cdxml" in message and "12 atoms drawn" in message
 
 
@@ -550,3 +555,29 @@ def test_the_chemdraw_dialog_fits_a_laptop_screen(qtbot, tmp_path):
     assert dialog.minimumSizeHint().height() <= 775
     assert dialog.sizeHint().width() <= 640
     assert dialog.height() <= 775 and dialog.width() <= 1280
+
+
+@pytest.mark.parametrize("name", ["a:b", "what?", "x|y", 'q"t', "CON",
+                                  "lpt1.cdxml", "tab\there"])
+def test_a_name_windows_cannot_hold_is_refused_and_said(qtbot, tmp_path,
+                                                        name):
+    """The dialog took ``:`` and the other characters Windows refuses;
+    a workspace synced to a Windows machine then could not hold the
+    file."""
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from xtalapp.dialogs.chemdraw_export import unwritable
+    assert unwritable(name)
+    dialog = _dialog(qtbot, folder=tmp_path)
+    dialog.name.setText(name)
+    assert dialog.file_name() is None
+    assert not dialog.buttons.button(QDialogButtonBox.Ok).isEnabled()
+    assert dialog.where.text() == unwritable(name)
+
+
+@pytest.mark.parametrize("value", [["acs"], {"name": "acs"}, 3])
+def test_a_stored_style_of_the_wrong_kind_is_the_default(value):
+    """A list where the style's name belongs raised ``unhashable
+    type`` out of the settings, and the export would not start."""
+    from xtal.io import cdxml
+    assert cdxml.options_from_dict({"style": value}).style is cdxml.ACS

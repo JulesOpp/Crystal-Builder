@@ -762,7 +762,9 @@ class DocumentSet:
         said = f"wrote {written.name}"
         summary = getattr(viewport, "last_summary", None)
         if written.suffix.lower() == ".cdxml" and summary is not None:
-            said += f": {summary.text}"
+            from xtalapp.chemdraft import report
+            report(self.window, f"{said}: {summary.text}")
+            return
         self.window.show_message(said)
 
     def export_chemdraft(self) -> None:
@@ -774,7 +776,10 @@ class DocumentSet:
         crystal turned the way it was being looked at.  It goes
         beside the structure in its workspace entry, named for the
         file, without asking where: like Save File, it is somewhere to
-        find it again.  Only a document with no entry is asked.
+        find it again.  Into the entry's ``chemdraft/``, where Send
+        puts its files: a ``.cif`` beside the structure sorted first
+        and became the entry's structure, so reopening the entry
+        opened a second tab.  Only a document with no entry is asked.
         """
         document = self.current_document()
         if document is None:
@@ -786,6 +791,7 @@ class DocumentSet:
         from xtalapp.chemdraft import view_of
         view = view_of(self.window, document)
         try:
+            target.parent.mkdir(parents=True, exist_ok=True)
             written = exchange.write_for_chemdraft(document.structure,
                                                    target, view=view)
         except (ValueError, OSError) as exc:
@@ -796,7 +802,8 @@ class DocumentSet:
         left_out = exchange.left_out(document.structure)
         if left_out:
             said += f"; left out {left_out}"
-        self.window.show_message(said)
+        from xtalapp.chemdraft import report
+        report(self.window, said)
         self.window.refresh_workspace()
 
     def export_chemdraw(self) -> None:
@@ -847,7 +854,8 @@ class DocumentSet:
         summary = getattr(viewport, "last_summary", None)
         if summary is not None:
             said += f": {summary.text}"
-        self.window.show_message(said)
+        from xtalapp.chemdraft import report
+        report(self.window, said)
         self.window.refresh_workspace()
 
     @staticmethod
@@ -859,7 +867,8 @@ class DocumentSet:
     def _chemdraft_target(self, document) -> Path | None:
         name = f"{self._stem(document)}.chemdraft.cif"
         if document.entry is not None:
-            return document.entry.path / name
+            from xtalapp.chemdraft import folder_for
+            return folder_for(document) / name
         return self._ask_where(name, "Export to ChemDraft",
                                "ChemDraft CIF (*.cif)")
 

@@ -27,12 +27,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from functools import cache
 from xml.sax.saxutils import escape
 
 import numpy as np
 
-from xtal.core import bonding
+from xtal.core import bonding, kekule
 from xtal.core import elements as el
 from xtal.io import atomic
 from xtal.view import scene as scene_model
@@ -56,12 +55,6 @@ _INK = (0, 0, 0)
 _PAPER = (255, 255, 255)
 #: CDXML's ``face`` for a superscript run.
 _SUPERSCRIPT_FACE = 64
-#: The atoms a metal's single bond is dative from, and the bonds each
-#: makes when neutral.  A metal to carbon or to hydride is an ordinary
-#: bond in an organometallic, and stays one.
-_DONOR_VALENCE = {"N": 3, "P": 3, "O": 2, "S": 2,
-                  "F": 1, "Cl": 1, "Br": 1, "I": 1}
-_HALOGENS = frozenset({"F", "Cl", "Br", "I"})
 
 
 @dataclass(frozen=True)
@@ -212,7 +205,8 @@ def options_from_dict(data) -> DrawOptions:
     if not isinstance(data, Mapping):
         return DrawOptions()
     chosen = {}
-    style = STYLES.get(data.get("style"))
+    name = data.get("style")
+    style = STYLES.get(name) if isinstance(name, str) else None
     if style is not None:
         chosen["style"] = style
     cue = data.get("depth_cue")
@@ -259,9 +253,16 @@ class Summary:
     #: ``(element, state)`` for each element whose coordinated metals
     #: were given its common oxidation state, the file stating none.
     assumed_states: tuple = field(default_factory=tuple)
-    #: Metals left uncharged because their common oxidation state did
-    #: not balance their fragment.
-    unbalanced: int = 0
+    #: The cell's charge with every metal at its common oxidation state
+    #: and the ligands' charges, when that was not zero and so none of
+    #: those were written; ``None`` when they were, or none were needed.
+    unbalanced: int | None = None
+    #: Partly occupied sites drawn, every alternative at once.
+    disordered: int = 0
+    #: The structure has carbon and no hydrogen at all.
+    no_hydrogens: bool = False
+    #: Atoms with every bond drawn that are still a bond short.
+    short: int = 0
     #: Single bonds from a donor (N, O, S, P, a halogen) to a metal,
     #: written dative.
     dative_bonds: int = 0
@@ -293,12 +294,21 @@ class Summary:
                         "the file stating none: " + ", ".join(
                             f"{e} {_signed(q)}"
                             for e, q in self.assumed_states))
-        if self.unbalanced:
-            said.append(f"{self.unbalanced} metal"
-                        f"{'s' if self.unbalanced != 1 else ''} left "
-                        "uncharged: the file states no oxidation "
-                        "state, and the common one did not make "
-                        "the drawing neutral")
+        if self.unbalanced is not None:
+            said.append("no charges guessed: with common oxidation "
+                        "states and its ligands' charges the cell "
+                        f"comes out at {_signed(self.unbalanced)}")
+        if self.disordered:
+            said.append(f"{self.disordered} partly occupied site"
+                        f"{'s' if self.disordered != 1 else ''} drawn "
+                        "with every alternative at once")
+        if self.no_hydrogens:
+            said.append("the file has no hydrogens, so the atoms that "
+                        "carry them are drawn a bond short")
+        if self.short:
+            said.append(f"{self.short} atom"
+                        f"{'s' if self.short != 1 else ''} with every "
+                        "bond drawn still a bond short")
         if self.along:
             said.append(f"looking straight down {self.along}, so atoms "
                         "behind one another overlap on the page; turn "
@@ -365,6 +375,8 @@ class _View:
     dropped: int
     markers: int
     folded: int
+    #: Per bond, its index in the graph's bonds.
+    graph_bonds: list = field(default_factory=list)
 
 
 def _document(model, projection, structure, *, bond_length,
@@ -381,21 +393,21 @@ def _document(model, projection, structure, *, bond_length,
     orders = (bonding.orders(structure, bond_rules)
               if graph.bonds else np.zeros(0))
     view = _chemistry(model, graph, elements, folding, orders)
-    written = np.bincount(
-        np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
-        minlength=len(view.atoms))
     on_p1 = np.asarray(model.atom_index, int)[view.atoms]
     # The orders the screen drew, before Kekule turns an aromatic bond
     # single: a wedge is decided on these, as the window decides it.
     drawn_orders = [order for _a, _b, order in view.bonds]
-    # A coordinated donor is paired last as well as a cut atom: in an
-    # odd ring, imidazolate's, the atom left without a double is then
-    # the nitrogen on the metal, which carries the ring's charge, and
-    # not a carbon with a bond too few.
-    view.bonds = _kekule(view.bonds, cut={
-        k for k in range(len(view.atoms))
-        if written[k] < folding.degree[on_p1[k]]} | set(
-            _dative(view.bonds, on_p1, elements).values()))
+    # Which bonds are double, and every formal charge, are the cell's
+    # and decided once over it: a view cuts rings and ligands, and
+    # each copy of a bond is written as the cell has it.
+    stated, partial = _charges(structure)
+    from xtal.ff.charges.eqeq import CHARGE_CENTRES
+    cell = kekule.of_cell(graph, orders, elements, stated,
+                          CHARGE_CENTRES)
+    view.bonds = [(a, b, float(cell.orders[g]) if g >= 0 else order)
+                  for (a, b, order), g in zip(view.bonds,
+                                              view.graph_bonds,
+                                              strict=True)]
 
     positions = np.asarray(model.positions, float).reshape(-1, 3)
     world = positions[view.atoms]
@@ -442,14 +454,11 @@ def _document(model, projection, structure, *, bond_length,
     degree = np.bincount(
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
         minlength=len(p1_atoms))
-    stated, partial = _charges(structure, p1_atoms)
     begins, display = _wedges(options, world, p1_atoms, view.bonds,
                               drawn_orders, elements, shown, projection)
     donors = _dative(view.bonds, p1_atoms, elements)
-    charges, states, guessed = _formal_charges(
-        graph, orders, elements, p1_atoms, view.bonds, donors,
-        shown.hydrogens, stated)
-    assumed, unbalanced = _balance(charges, states, guessed, fragments)
+    charges, states, short = _drawn_charges(
+        cell, p1_atoms, view.bonds, donors, shown.hydrogens)
     if not options.oxidation_states:
         states = [None] * len(p1_atoms)
 
@@ -542,7 +551,9 @@ def _document(model, projection, structure, *, bond_length,
         partial_charges=partial,
         charges=sum(bool(c) for c in charges),
         oxidation_states=sum(c is not None for c in states),
-        assumed_states=assumed, unbalanced=unbalanced,
+        assumed_states=cell.assumed, unbalanced=cell.unbalanced,
+        disordered=_disordered(structure, p1_atoms),
+        no_hydrogens=_no_hydrogens(elements), short=short,
         dative_bonds=len(donors),
         along=_looking_along(structure, projection),
         left_out=_left_out(model))
@@ -700,15 +711,14 @@ def _chemistry(model, graph, elements, folding, orders) -> _View:
     node_of = np.full(n, -1, int)
     node_of[kept] = np.arange(int(kept.sum()))
 
-    order_of = {b.key(): float(orders[k]) if k < len(orders) else 1.0
-                for k, b in enumerate(graph.bonds)}
+    index_of = {b.key(): k for k, b in enumerate(graph.bonds)}
     starts = np.asarray(model.bond_starts, float).reshape(-1, 3)
     mids = np.asarray(model.bond_ends, float).reshape(-1, 3)
     keys = np.asarray(model.bond_keys, int).reshape(-1, 5)
     owner = _owners(np.asarray(model.positions, float).reshape(-1, 3),
                     starts)
 
-    bonds, dropped = [], 0
+    bonds, dropped, graph_bonds = [], 0, []
     k = 0
     while k < len(starts):
         whole = (k + 1 < len(starts)
@@ -732,84 +742,20 @@ def _chemistry(model, graph, elements, folding, orders) -> _View:
         if b < 0 or not kept[b]:
             continue
         key = keys[k - 2]
-        order = order_of.get(
+        index = index_of.get(
             (int(key[0]), int(key[1]), tuple(int(v) for v in key[2:])),
-            1.0)
+            -1)
+        order = (float(orders[index]) if 0 <= index < len(orders)
+                 else 1.0)
         bonds.append((int(node_of[a]), int(node_of[b]), order))
+        graph_bonds.append(index)
 
     atoms = np.flatnonzero(kept)
     return _View(atoms=atoms, bonds=bonds, dropped=dropped,
                  markers=int(marker.sum()),
                  folded=int(sum(int(folding.hydrogens[atom_index[i]])
-                                for i in atoms)))
-
-
-def _kekule(bonds, cut=frozenset()) -> list:
-    """The aromatic bonds as alternating single and double ones.
-
-    ChemDraw reads ``Order="1.5"`` and draws a single bond, though the
-    value is in its own schema, so a ring arrives as cyclohexane.  Each
-    aromatic bond is written single or double instead: as many doubles
-    as the aromatic bonds hold with no atom in two of them (a matching,
-    grown by augmenting paths), which is benzene's three and one per
-    carboxylate.  Which of the two equivalent patterns a ring gets is
-    arbitrary, and nothing else about the bonds changes.
-
-    A ring the view cuts has an odd number of atoms drawn, and one is
-    left without a double.  The atoms in ``cut`` -- bonds of theirs
-    left the view -- are paired last, so that one is at the cut and
-    not the ring's carbon nearest the middle of the picture.
-    """
-    aromatic = {k for k, (_a, _b, order) in enumerate(bonds)
-                if abs(order - bonding.AROMATIC_ORDER) < 1e-6}
-    if not aromatic:
-        return bonds
-    near: dict = {}
-    for k in sorted(aromatic):
-        a, b, _order = bonds[k]
-        near.setdefault(a, []).append((b, k))
-        near.setdefault(b, []).append((a, k))
-    mate: dict = {}                 # atom -> (partner, bond)
-
-    def augment(atom, seen, avoid) -> bool:
-        # An alternating path from a free atom to another free one,
-        # flipped.  Simple paths only, so the result is a matching
-        # even where an odd ring makes the search less than complete.
-        for other, k in near[atom]:
-            if other in seen or other in avoid:
-                continue
-            seen.add(other)
-            if other not in mate:
-                mate[atom], mate[other] = (other, k), (atom, k)
-                return True
-            beyond = mate[other][0]
-            if beyond in seen:
-                continue
-            seen.add(beyond)
-            if augment(beyond, seen, avoid):
-                mate[other] = (atom, k)
-                mate[atom] = (other, k)
-                return True
-        return False
-
-    # The rest matched among themselves first, then the ``cut`` atoms
-    # only by paths that end in a free atom: augmenting never frees a
-    # matched atom, so a ``cut`` atom left over stays the one left.
-    for atom in sorted(a for a in near if a not in cut):
-        if atom not in mate:
-            augment(atom, {atom}, cut)
-    for atom in sorted(a for a in near if a in cut):
-        if atom not in mate:
-            augment(atom, {atom}, ())
-    # A double still to be had is worth more than which atom goes
-    # without: a free atom of the rest may reach one through them.
-    for atom in sorted(a for a in near if a not in cut):
-        if atom not in mate:
-            augment(atom, {atom}, ())
-    doubles = {k for _other, k in mate.values()}
-    return [(a, b, (2.0 if k in doubles else 1.0)
-             if k in aromatic else order)
-            for k, (a, b, order) in enumerate(bonds)]
+                                for i in atoms)),
+                 graph_bonds=graph_bonds)
 
 
 def _owners(positions, starts) -> np.ndarray:
@@ -852,40 +798,28 @@ def _text(folding, elements, atom, degree) -> str:
     return "C" + ("" if not n_h else "H" if n_h == 1 else f"H{n_h}")
 
 
-def _charges(structure, p1_atoms) -> tuple[list, int]:
-    """A formal charge per written atom, or None; and how many sites
-    carry a computed one, which is not written."""
+def _charges(structure) -> tuple[list, int]:
+    """A whole-number charge per P1 atom, the file's, or None; and how
+    many sites carry a computed one, which is not written."""
     from xtal.core import p1
-    site = p1.expand(structure).site_idx
-    out, partial = [], set()
-    for atom in p1_atoms:
-        s = int(site[atom])
-        charge = structure.sites[s].charge
+    per_site, partial = [], 0
+    for site in structure.sites:
+        charge = site.charge
         if charge is None:
-            out.append(None)
+            per_site.append(None)
         elif abs(charge - round(charge)) > 1e-6:
-            out.append(None)
-            partial.add(s)
+            per_site.append(None)
+            partial += 1
         else:
-            out.append(int(round(charge)) or None)
-    return out, len(partial)
-
-
-@cache
-def _is_metal(symbol) -> bool:
-    return bool(el.element(symbol).is_metal)
+            per_site.append(int(round(charge)) or None)
+    return ([per_site[int(s)] for s in p1.expand(structure).site_idx],
+            partial)
 
 
 def _is_dative(first, second, order) -> int | None:
     """Which of the two symbols is the donor, 0 or 1, when a bond of
     ``order`` between them is a coordination bond; else ``None``."""
-    if abs(order - 1.0) > 1e-6:
-        return None
-    if _is_metal(first) and second in _DONOR_VALENCE:
-        return 1
-    if _is_metal(second) and first in _DONOR_VALENCE:
-        return 0
-    return None
+    return kekule.dative_side(first, second, order)
 
 
 def _dative(bonds, p1_atoms, elements) -> dict:
@@ -905,105 +839,49 @@ def _dative(bonds, p1_atoms, elements) -> dict:
     return donors
 
 
-def _formal_charges(graph, orders, elements, p1_atoms, bonds, donors,
-                    hydrogens, stated) -> tuple[list, list, list]:
-    """Per written atom: its formal ``Charge`` or ``None``, its
-    oxidation state or ``None``, and the element where that state is
-    a common one given for want of one in the file (see
-    :func:`_balance`), else ``None``.
+def _drawn_charges(cell, p1_atoms, bonds, donors, hydrogens
+                   ) -> tuple[list, list, int]:
+    """Per written atom: the cell's formal charge, where every bond of
+    the atom's own is drawn, and its oxidation state; and how many
+    atoms with every bond drawn are still a bond short.
 
-    A dative bond uses none of its donor's valence, so a neutral
-    chloride or carboxylate oxygen on a metal is a bond short and
-    ChemDraft flags it: the donor carries the bonds it is short as a
-    negative charge (Cl-, O- of a carboxylate, O2- of an oxo), and the
-    metal its oxidation state, so the drawing balances.  Only for
-    atoms in a coordination -- or a free halide or metal -- whose own
-    covalent bonds are all drawn: one the view cuts is short for
-    another reason, and a charge would hide that.  An oxidation state
-    is never a formal charge elsewhere: sulfate's S(VI) has none.
+    A charge on an atom the view cuts would hide why it is short --
+    the cut, not the chemistry -- so it is left off.  An oxidation
+    state is never a formal charge elsewhere: sulfate's S(VI) has
+    none.
     """
-    n_p1 = len(elements)
-    covalent = np.zeros(n_p1, int)
-    coordinated = np.zeros(n_p1, bool)
-    degree = np.zeros(n_p1, int)
-    for bond, order in zip(graph.bonds, orders, strict=True):
-        i, j = int(bond.i), int(bond.j)
-        degree[i] += 1
-        degree[j] += 1
-        if _is_dative(elements[i], elements[j], order) is None:
-            covalent[i] += 1
-            covalent[j] += 1
-        else:
-            coordinated[i] = coordinated[j] = True
-
     n = len(p1_atoms)
     drawn = np.zeros(n, int)
-    used = np.zeros(n)
-    for k, (a, b, order) in enumerate(bonds):
-        if k in donors:
-            continue
-        for end in (a, b):
-            drawn[end] += 1
-            used[end] += order
-    charges, states, guessed = [None] * n, [None] * n, [None] * n
+    for k, (a, b, _order) in enumerate(bonds):
+        if k not in donors:
+            drawn[a] += 1
+            drawn[b] += 1
+    charges, states, short = [None] * n, [None] * n, 0
     for k in range(n):
         atom = int(p1_atoms[k])
-        symbol = elements[atom]
-        h = int(hydrogens[atom])
-        free = degree[atom] == 0
-        whole = drawn[k] + h == covalent[atom]
-        if _is_metal(symbol):
-            states[k] = stated[k]
-            if not (coordinated[atom] or free):
-                continue
-            state = stated[k]
-            if state is None:
-                from xtal.ff.charges.eqeq import CHARGE_CENTRES
-                state = CHARGE_CENTRES.get(symbol)
-                if state is not None:
-                    guessed[k] = symbol
-                    states[k] = state
-            if whole:
-                charges[k] = state or None
+        states[k] = cell.states[atom]
+        if drawn[k] + int(hydrogens[atom]) != cell.covalent[atom]:
             continue
-        states[k] = stated[k]
-        if symbol not in _DONOR_VALENCE or not whole:
-            continue
-        if not (coordinated[atom] or (free and symbol in _HALOGENS)):
-            continue
-        short = _DONOR_VALENCE[symbol] - (used[k] + h)
-        if abs(short - round(short)) < 1e-6 and 0 < round(short) <= 3:
-            charges[k] = -int(round(short))
-    return charges, states, guessed
+        charges[k] = cell.charges[atom]
+        short += bool(cell.short[atom])
+    return charges, states, short
 
 
-def _balance(charges, states, guessed, fragments) -> tuple[tuple, int]:
-    """Keep a common oxidation state only where its fragment comes out
-    neutral, in place; ``((element, state), ...)`` kept, and how many
-    metals were left uncharged.
+def _disordered(structure, p1_atoms) -> int:
+    """How many partly occupied sites are drawn: every alternative of
+    a disorder is drawn at once, over one another."""
+    from xtal.core import p1
+    site = p1.expand(structure).site_idx
+    drawn = {int(site[int(a)]) for a in p1_atoms}
+    return sum(1 for s in drawn
+               if structure.sites[s].occupancy < 1.0 - 1e-6)
 
-    The common state is the EQeq table's, right for zinc and copper
-    and wrong for MIL-88B's chromium(III); a wrong one is a charge the
-    drawing does not balance, as is a right one beside a ligand the
-    view cut (ZIF-8's six Zn2+ came out +12).  The file's own state is
-    never dropped: it was stated.
-    """
-    kept, dropped = {}, 0
-    for members, _bonds in fragments:
-        mine = [int(k) for k in members if guessed[k]]
-        if not mine:
-            continue
-        if sum(charges[int(k)] or 0 for k in members) == 0:
-            for k in mine:
-                if charges[k]:
-                    kept[guessed[k]] = charges[k]
-            continue
-        for k in mine:
-            if charges[k]:
-                dropped += 1
-            charges[k] = None
-            states[k] = None
-    return tuple(sorted(kept.items())), dropped
+
+def _no_hydrogens(elements) -> bool:
+    """Carbon with no hydrogen anywhere: the file left them out, and
+    every atom that had one is drawn a bond short."""
+    present = set(elements)
+    return "C" in present and not present & {"H", "D"}
 
 
 def _signed(charge: int) -> str:

@@ -29,6 +29,7 @@ ChemDraw gets the picture an agent looked at, as chemistry.
 
 from __future__ import annotations
 
+import math
 import subprocess
 import sys
 import tempfile
@@ -64,7 +65,15 @@ def as_view(view):
                 raise ValueError("(0 0 0) is not a plane")
             return {"hkl": [int(h) for h in hkl]}
     else:
-        return [float(x) for x in view]
+        uvw = [float(x) for x in view]
+        if len(uvw) != 3 or not all(math.isfinite(x) for x in uvw):
+            raise ValueError(f"a lattice direction is three numbers, "
+                             f"not {view!r}")
+        if not any(uvw):
+            # A camera along nothing: every coordinate on the page
+            # was nan, and the file was written all the same.
+            raise ValueError("[0 0 0] is not a direction")
+        return uvw
     raise ValueError(f"view is one of {', '.join(VIEWS)}, a lattice "
                      f"direction [u, v, w] or a plane "
                      f"{{'hkl': [h, k, l]}} of integers, not {view!r}")

@@ -98,6 +98,8 @@ def view_of(lattice, direction, up, parallel: bool = True) -> View:
 
     def moved(vector):
         v = np.asarray(vector, float).reshape(3) @ to_file
+        if not np.linalg.norm(v) > 1e-12:
+            raise ValueError("a camera with no direction is not a view")
         # Rounded off the frame change's last bits, and +0.0, so an
         # axis is written as one and not as "-0.000000".
         return tuple(round(float(x), 12) + 0.0
@@ -188,11 +190,25 @@ def write_for_chemdraft(structure: Structure, path,
 
     Handed the structure as it is (``Format.settles_bonds``), since it
     reads the graph itself and drops the markers itself.
+
+    Refuses rather than writes a file that does not read back: an
+    empty document, or one of only markers, has no atom to write, and
+    a loop with no rows was a file gemmi refused while ``xtal
+    convert`` said it had written it.
     """
+    import gemmi
+
     path = Path(path)
-    atomic.write_text(path, exchange_string(structure, title=path.stem,
-                                            view=view),
-                      encoding="utf-8")
+    if not any(not el.is_dummy(site.element)
+               for site in structure.sites):
+        raise ValueError("there are no atoms to write for ChemDraft")
+    text = exchange_string(structure, title=path.stem, view=view)
+    try:
+        gemmi.cif.read_string(text)
+    except (RuntimeError, ValueError) as exc:     # pragma: no cover
+        raise ValueError(f"the ChemDraft CIF would not read back: "
+                         f"{exc}") from exc
+    atomic.write_text(path, text, encoding="utf-8")
     return path
 
 

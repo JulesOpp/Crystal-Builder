@@ -3,6 +3,7 @@
 
 import plistlib
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -113,3 +114,18 @@ def test_nothing_is_registered_off_windows():
     if sys.platform.startswith("win"):
         pytest.skip("Windows has a registry to read")
     assert chemdraft.registered_place() is None
+
+
+@pytest.mark.parametrize("error", [OSError, AttributeError, ValueError])
+def test_a_windows_version_resource_that_cannot_be_read_is_no_version(
+        monkeypatch, error):
+    """Asked on every refresh of the menus' greying: an executable
+    with no readable version resource greys the entries, never raises
+    out of a menu."""
+    from xtal import chemdraft
+
+    def broken(_path):
+        raise error("no version resource")
+
+    monkeypatch.setattr(chemdraft, "_read_exe_version", broken)
+    assert chemdraft._exe_version(Path("ChemDraft.exe")) == ""

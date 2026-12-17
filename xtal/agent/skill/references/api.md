@@ -114,10 +114,13 @@ and off in ACS); `cell` false to leave the cell's edges off the page;
 `explicit_hydrogens` to draw each hydrogen as an atom rather than in
 its neighbour's label; `oxidation_states` to tag each metal (and any
 atom the file gives one) with its oxidation state as a superscript
-numeral. Formal charges are written either way: a donor on a metal
-carries the bonds it is short (Cl-, a carboxylate's O-), the metal its
-oxidation state, the file's or else its common one, which
-`data["summary"]` names. `data["drawing"]` says what was chosen; asked
+numeral. Formal charges are written either way, decided over the
+whole cell: a donor on a metal carries the bonds it is short (Cl-, a
+carboxylate's O-), an azolate N its -1, the metal its oxidation
+state, the file's or else its common one -- but the guessed ones
+only if the cell then comes out neutral, which `data["summary"]`
+says, with any missing hydrogens, disorder drawn all at once and
+atoms still a bond short. `data["drawing"]` says what was chosen; asked
 for none, the file is the one it always was, never the person's last
 choice in the dialog. Asked of a `.png` they are refused.
 

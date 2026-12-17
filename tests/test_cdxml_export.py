@@ -835,21 +835,35 @@ def test_a_chloride_on_sodium_carries_the_bond_it_is_short(halite):
     assert {b.get("Order") for b in bonds(root)} == {"dative"}
 
 
-def test_a_common_oxidation_state_is_written_only_where_it_balances(
+def test_a_common_oxidation_state_is_decided_over_the_cell_not_the_view(
         halite):
-    """The common state is a guess -- right for zinc, wrong for
-    MIL-88B's chromium -- and a guess the drawing does not balance is
-    a charge nobody stated: ZIF-8's view came out +12.  This view
-    holds more Na than Cl, so the sodium is left uncharged, and
-    said."""
+    """This view holds more Na than Cl, and balancing what it happened
+    to show stripped the sodium of its charge and kept the chloride's
+    -- HKUST-1 came out -96 that way.  The cell is neutral, so every
+    sodium is Na+ in any view."""
     _model, _projection, root, summary = view(
         halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
-    assert _charges_by_element(root)["11"] == {None}
-    assert summary.assumed_states == ()
     sodium = [n for n in nodes(root) if n.get("Element") == "11"]
     assert 2 * len(sodium) > len(nodes(root))
-    assert summary.unbalanced == len(sodium)
-    assert "did not make the drawing neutral" in summary.text
+    assert _charges_by_element(root) == {"11": {"1"}, "17": {"-1"}}
+    assert summary.assumed_states == (("Na", 1),)
+    assert summary.unbalanced is None
+
+
+def test_a_cell_the_common_states_do_not_balance_has_no_guessed_charge(
+        halite):
+    """A ligand's charge kept beside a stripped metal is a charge
+    nobody stated.  A cell with no chloride left: neither the sodium
+    nor anything else is charged, and the summary says what it came
+    to."""
+    for site in halite.sites:
+        if site.element == "Cl":
+            site.element = "Na"
+    _model, _projection, root, summary = view(
+        halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
+    assert all(n.get("Charge") is None for n in nodes(root))
+    assert summary.unbalanced and summary.unbalanced > 0
+    assert "no charges guessed" in summary.text
 
 
 def test_an_oxidation_state_the_file_states_is_written_unbalanced_or_not(
@@ -859,7 +873,7 @@ def test_an_oxidation_state_the_file_states_is_written_unbalanced_or_not(
     _model, _projection, root, summary = view(
         halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
     assert _charges_by_element(root) == {"11": {"1"}, "17": {"-1"}}
-    assert summary.unbalanced == 0
+    assert summary.unbalanced is None
 
 
 def test_mof5_s_oxygens_carry_the_bonds_their_zinc_does_not_count(mof5):
@@ -942,14 +956,33 @@ def test_looking_straight_down_an_axis_is_said(halite):
     assert tilted.along == ""
 
 
-@pytest.mark.parametrize("donor", range(5))
-def test_an_odd_ring_leaves_its_coordinated_nitrogen_without_a_double(
-        donor):
-    """An imidazolate has two doubles for five atoms; the one left out
-    carries the ring's charge, and on ZIF-8 it was a carbon a bond
-    short where it should be the nitrogen on the zinc."""
-    ring = [(k, (k + 1) % 5, 1.5) for k in range(5)]
-    written = cdxml._kekule(ring, cut={donor})
-    doubled = {e for a, b, order in written if order == 2.0
-               for e in (a, b)}
-    assert len(doubled) == 4 and donor not in doubled
+def test_a_zif8_drawing_puts_the_imidazolate_s_minus_on_a_nitrogen():
+    """Every ring drawn whole has one nitrogen -1 and its C2 in a
+    double; ZIF-8's C2 went without, a bond short, for half the
+    numberings."""
+    structure = read_cif(ROOT / "resources" / "samples" / "ZIF-8.cif")
+    _model, _projection, root, summary = view(structure, (1, 0.3, -1),
+                                              boundary="bonded")
+    charge = {n.get("id"): n.get("Charge") for n in nodes(root)}
+    nitrogen = [i for i, n in ((n.get("id"), n) for n in nodes(root))
+                if n.get("Element") == "7" and charge[i] is not None]
+    assert nitrogen and {charge[i] for i in nitrogen} == {"-1"}
+    assert summary.short == 0
+    assert summary.unbalanced is None
+
+
+def test_missing_hydrogens_and_disorder_are_said(mof5):
+    """A drawing of a file with no hydrogens, or with every alternative
+    of a disorder at once, looked like ChemDraft's mistake."""
+    stripped = mof5.copy()
+    stripped.sites = [s for s in stripped.sites if s.element != "H"]
+    stripped.sites[0].occupancy = 0.5
+    stripped.touch()
+    *_rest, summary = view(stripped, boundary="bonded")
+    assert summary.no_hydrogens and summary.disordered == 1
+    assert summary.short > 0
+    assert "no hydrogens" in summary.text
+    assert "every alternative at once" in summary.text
+    assert "still a bond short" in summary.text
+    *_rest, whole = view(mof5, boundary="bonded")
+    assert not whole.no_hydrogens and whole.disordered == 0

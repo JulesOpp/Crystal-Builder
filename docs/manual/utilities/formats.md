@@ -582,12 +582,13 @@ section is ignored. The tags are specified in
 `docs/formats/chemdraft-exchange.md` in the source.
 
 *File ▸ Export to Draw ▸ Export to ChemDraft…* writes the same
-file in one step,
-beside the structure in its workspace entry as `NAME.chemdraft.cif`,
+file in one step, into the `chemdraft` folder of the structure's
+workspace entry as `NAME.chemdraft.cif`,
 and adds which way the structure was being looked at: the camera's
 direction, its up and whether it was orthographic, as the
 `_xtal_view_*` tags, so ChemDraft opens the crystal turned the way it
-was on screen. The status bar says what was left out.
+was on screen. The notice bar says what was left out. A structure
+with no atoms is refused rather than written.
 
 ### Sending to ChemDraft
 
@@ -632,24 +633,46 @@ its label, and every atom states its hydrogens, so an atom whose
 neighbours are outside the view is not filled up with more. A bond is
 written only when both its ends are drawn, and aromatic rings come
 out as alternating single and double bonds, because ChemDraw does not
-read a bond order of 1.5. A single bond from N, O, S, P or a halogen
+read a bond order of 1.5. Which bonds are double is decided once for
+the whole cell, so a ring the view cuts is drawn as the cell has it.
+Only a bond inside an aromatic ring alternates, and a carboxylate's
+C-O pair; a bond between two rings, such as biphenyl's, is single. An
+atom whose valence is already full never takes a double bond: an
+oxygen or sulfur with two bonds, a nitrogen with three (N-H or N-R),
+and boron. In an odd ring, such as an imidazolate or a pyrazolate,
+the nitrogen with the lone pair or the charge is the atom left
+without a double bond, and the rest of the ring alternates.
+
+A single bond from N, O, S, P or a halogen
 to a metal is written as a dative bond from that donor; a metal's
 bond to carbon or hydrogen stays an ordinary bond. A dative bond uses
 none of the donor's valence, so each donor carries the bonds it is
 short as a charge -- `Cl-` in NaCl, `O-` on a carboxylate, `O2-` for
-an oxo -- and each metal its oxidation state as a charge, if the file
-gives one, such as the `2+` of `Zn2+` in a CIF. Where the file gives
-none, the metal's common oxidation state is written only if the
-drawing then comes out neutral, and the status bar says which way it
-went: the common state is a guess, wrong for some iron, chromium,
-titanium and vanadium, and a view that cuts a ligand does not balance
-anyway. A donor with a bond the view cuts gets no charge. In an odd
-aromatic ring on a metal, such as an imidazolate, the nitrogen on the
-metal is the atom left without a double bond, so it carries the ring's
+an oxo bridging two metals -- and each metal its oxidation state as a
+charge, the file's, such as the `2+` of `Zn2+` in a CIF, or else its
+common one. An azolate's nitrogen and a carboxylate's oxygen carry
+their `-1` on a metal or off one, and a nitrogen with four bonds
+`+1`. A bare oxygen on a single metal is left uncharged: it is
+usually a water or hydroxide whose hydrogens the file left out.
+
+The charges are decided once, over the whole cell and not the view.
+If the cell comes out neutral with them, they are all written;
+otherwise none of the guessed ones are -- neither the metals' common
+states nor the ligands' charges -- and the notice bar says what the
+cell came to. The common state is a guess, wrong for some iron,
+chromium, titanium and vanadium, and a file missing its hydrogens
+does not balance. Only the oxidation states the file itself gives
+are always written. An atom with a bond the view cuts gets no
 charge. A whole-number charge on any other atom is an
 oxidation state, not a formal charge, and is not written as one. The
 cell is drawn as lines behind. What is not chemistry -- pores, planes, the net,
-markers -- is left out, and the status bar counts it.
+markers -- is left out.
+
+The notice bar above the view says what was written and what was
+left out, and what the drawing assumed: a file with no hydrogens, a
+partly occupied site drawn with every alternative at once, atoms with
+every bond drawn that are still a bond short, and the cell's charge
+when the guessed charges were not written.
 *File ▸ Export to Draw ▸ Export to ChemDraw…* asks how to draw it,
 then writes it beside the structure in its workspace entry. The
 dialog has:
@@ -677,9 +700,12 @@ dialog has:
   charges are written either way.
 - **File name**: `NAME.cdxml` to start with. The file always goes
   into the entry; only a structure with no workspace entry is asked
-  where to save.
+  where to save. A name Windows cannot hold -- one with `:`, `?`,
+  `*`, `|`, `<`, `>` or `"`, or a device name such as `CON` -- is
+  refused on every system, so the workspace can still be opened
+  there.
 
-The status bar says what was written and what was left out, and
+The notice bar says what was written and what was left out, and
 warns when the view looks straight down a cell axis, where atoms
 behind one another fall on the same spot on the page.
 *Send to ChemDraft* and *Export Image…*'s CDXML draw the same way as

@@ -63,6 +63,23 @@ def folder_for(document) -> Path | None:
     return None
 
 
+def report(window, said: str) -> None:
+    """What an export to ChemDraw or ChemDraft wrote and left out, in
+    the notice bar.
+
+    The status line is gone in seconds, and what it said -- a cell
+    that does not balance, hydrogens the file left out, a disorder
+    drawn all at once -- is what ChemDraft then flags on the drawing,
+    and was taken for ChemDraft's mistake.
+    """
+    notice = getattr(window, "notice", None)
+    if notice is None:
+        window.show_message(said)
+        return
+    window.show_message(said.split(":", 1)[0].split(";", 1)[0])
+    notice.show_notice(said)
+
+
 def _stem(document) -> str:
     return (document.path.stem if document.path is not None
             else str(document.structure.meta.get("title")
@@ -117,7 +134,7 @@ def send(window, kind: str) -> Path | None:
         QMessageBox.warning(window, "Could not open ChemDraft",
                             str(exc))
         return None
-    window.show_message(f"sent {target.name} to ChemDraft{said}")
+    report(window, f"sent {target.name} to ChemDraft{said}")
     window.refresh_workspace()
     return target
 

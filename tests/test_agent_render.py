@@ -83,6 +83,18 @@ def test_a_view_that_is_not_one_is_refused_before_anything_runs(
         render(rutile, tmp_path / "x.jpg")
 
 
+@pytest.mark.parametrize("view", [[0, 0, 0], [1, float("nan"), 0],
+                                  [1, 0]])
+def test_a_camera_along_no_direction_is_refused_not_drawn_in_nan(
+        tmp_path, rutile, view):
+    """``--view 0,0,0`` wrote a CDXML whose every coordinate was
+    ``nan``, and said it had."""
+    target = tmp_path / "x.cdxml"
+    with pytest.raises(ValueError):
+        render(rutile, target, view=view)
+    assert not target.exists()
+
+
 def test_a_frozen_launcher_says_to_connect_the_window_rather_than_render(
         tmp_path, rutile, monkeypatch):
     """A packaged ``xtal`` has no ``-m`` to run the snapshot module

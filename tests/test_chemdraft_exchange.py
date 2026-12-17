@@ -338,3 +338,38 @@ def test_a_version_1_section_is_still_read(rutile):
     atoms, _bonds = _section("\n".join(old))
     assert {(a.element, a.oxidation_state) for a in atoms} \
         == {("Ti", 4), ("O", -2)}
+
+
+@pytest.mark.parametrize("element, group, frac", [
+    ("Cu", "Fm-3m", (0.0, 0.0, 0.0)),
+    ("Fe", "Im-3m", (0.0, 0.0, 0.0))])
+def test_a_metal_with_no_bonds_writes_a_file_that_reads_back(
+        element, group, frac, tmp_path):
+    """Copper's file had a ``_xtal_perceived_bond`` loop with no rows,
+    which gemmi and this reader refused, and ``xtal convert`` said it
+    had written it.  The count alone stands for the empty graph, and
+    reading it back perceives nothing afresh."""
+    from xtal import Lattice, Structure
+    structure = Structure.from_arrays(Lattice.cubic(3.0), [element],
+                                      [frac], space_group=group)
+    bonding.graph(structure)
+    source = tmp_path / f"{element}.cif"
+    from xtal.io import write_cif
+    write_cif(structure, source)
+    out = tmp_path / f"{element}.chemdraft.cif"
+    assert main(["convert", str(source), str(out),
+                 "--format", "chemdraft"]) == 0
+    gemmi.cif.read(str(out))
+    back = read_cif(out)
+    assert back.perceived is not None
+    assert bonding.graph(back).bonds == []
+
+
+def test_an_empty_document_is_refused_rather_than_written(tmp_path):
+    from xtal import Lattice, Structure
+    from xtal.io.exchange import write_for_chemdraft
+    empty = Structure(Lattice.cubic(5.0), [])
+    target = tmp_path / "empty.chemdraft.cif"
+    with pytest.raises(ValueError, match="no atoms"):
+        write_for_chemdraft(empty, target)
+    assert not target.exists()
