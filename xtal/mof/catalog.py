@@ -452,17 +452,27 @@ class BuildingBlock:
 
         ``metal``: one metal and nothing else, a single-metal node.
         ``donor``: a PORMAKE2 v2 block, whose points stand for the
-        atoms that bind a metal.  ``carbon``: everything else --
-        PORMAKE's blocks, ours, the user's -- which is how every block
-        has always been built.  Decided by where the block came from
-        and not by :attr:`roles`: PORMAKE ships pyridyl linkers that
-        already build against paddlewheels, and reading them as donors
-        would refuse what builds today.
+        atoms that bind a metal, or a block whose file states as a v2
+        one does what its points are (``# x_roles = azolate,azolate``),
+        as a linker typed for a synthesis is written.  ``carbon``:
+        everything else -- PORMAKE's blocks, ours, the user's -- which
+        is how every block has always been built.  Decided by where the
+        block came from and what it states, not by :attr:`roles`:
+        PORMAKE ships pyridyl linkers that already build against
+        paddlewheels, and reading them as donors would refuse what
+        builds today.
         """
         if len(self.body_symbols) == 1 and self.has_metal:
             return "metal"
-        return ("donor" if self.path is not None
-                and _is_v2(self.path.parent) else "carbon")
+        if self.path is not None and _is_v2(self.path.parent):
+            return "donor"
+        # The text is asked before the parser, for the picker's sake:
+        # it asks this of every block, and 1900 state nothing.
+        stated = "x_roles" in self._source() and \
+            _pormake2_metadata().parse_metadata_lines(
+                self._lines()).get("x_roles")
+        return "donor" if stated and not any(
+            role.endswith("_endpoint") for role in stated) else "carbon"
 
     def summary(self) -> str:
         """The line the picker shows beside the name."""

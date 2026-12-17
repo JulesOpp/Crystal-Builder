@@ -164,6 +164,8 @@ What must not be got wrong:
 - An interpenetrated framework carries the bonds its copies had, and
   the detector says whether it worked.
 - A block drawn in the builder goes to `<workspace>/blocks/`.
+- From a synthesis is a vote of precedents, not a prediction, and a
+  build with atoms overlapping is listed, never opened.
 
 **Molecules** (`molecules.md`)
 - A drawn metal is built with its shape; a molecule with no metal
