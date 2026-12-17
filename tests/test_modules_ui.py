@@ -164,6 +164,22 @@ def test_the_three_forcefield_entries_moved_unchanged(window):
         window.actions_["module.forcefield.thermo"]
 
 
+def test_random_frameworks_are_in_neither_the_menu_nor_the_panel(
+        window):
+    """``mof.random`` fills a folder and opens nothing, so by decision
+    it is the command line's alone."""
+    assert "mof.random" in MODULES.paths()
+    assert "module.mof.random" not in window.actions_
+    entries = [a.text() for a in
+               _submenu(window.modules_menu, "MOF builder").actions()]
+    assert entries and not any("andom" in text for text in entries)
+    model = window.findChild(ModuleTree).model()
+    roots = [model.item(row) for row in range(model.rowCount())]
+    shown = [root.child(row).data(MODULE_ROLE) for root in roots
+             for row in range(root.rowCount())]
+    assert ("mof", "build") in shown and ("mof", "random") not in shown
+
+
 def test_the_shortcuts_followed_the_entries_into_the_menu(window):
     forcefield = _submenu(window.modules_menu, "Force Field")
     shortcuts = {s.toString() for a in forcefield.actions()

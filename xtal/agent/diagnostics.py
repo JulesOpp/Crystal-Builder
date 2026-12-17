@@ -114,6 +114,18 @@ CODES: dict[str, Code] = {
     "SYMMETRY_NOTE": Code(
         INFO, "A note from symmetry detection; read it before "
               "choosing a tolerance."),
+    "SYMMETRY_UNREADABLE": Code(
+        WARNING, "The path is of the cell's shape alone, not the "
+                 "crystal's. Run prepare() and call band_path() again; "
+                 "if it still cannot be read, say so with the path and "
+                 "cite the convention data names, not the one you "
+                 "asked for."),
+    "FOLDED_CELL": Code(
+        WARNING, "Bands calculated in this cell are right but folded; "
+                 "say so with them. To unfold them, ask the person, "
+                 "then standardize(symprec=0.05, to_primitive=True) and "
+                 "call band_path() again, because the points have other "
+                 "coordinates in that cell."),
     # -- edits ---------------------------------------------------------
     "OPERATION_REFUSED": Code(
         WARNING, "Nothing was changed and nothing was put on the undo "
@@ -168,6 +180,13 @@ CODES: dict[str, Code] = {
                  "another; they are not bonded, and the message names "
                  "the blocks. Rebuild with the other orientation, a "
                  "larger repeat or a different block before relaxing."),
+    "BUILD_CHARGE": Code(
+        WARNING, "PORMAKE2's tables do not allow a single metal the "
+                 "charge or the donor atoms its linkers give it. The "
+                 "framework was built all the same, and the tables are "
+                 "a screen from occurrence statistics, not proof. "
+                 "Report it with the states the message names; to "
+                 "clear it, change the metal, the linker or the net."),
     "PAWLEY_STALLED": Code(
         WARNING, "The Pawley fit ended clearly worse than the Le Bail "
                  "fit it started from, so it stopped with its lines "

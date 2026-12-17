@@ -325,6 +325,7 @@ xtal render file.cif out.png --view c
 xtal render file.cif out.png --view "(1,1,0)"   # onto the plane
 xtal render file.cif out.cdxml --view c    # the view for ChemDraw
 xtal render file.cif out.cdxml --draw-style skeletal --depth-cue   # as the dialog
+xtal kpath file.cif                 # the band path; --format qe --out DIR
 xtal prepare in.cif out.cif         # prepare, file to file
 xtal optimize file.cif --json -o relaxed.cif
 xtal run zeopp.volume-grid file.cif --json

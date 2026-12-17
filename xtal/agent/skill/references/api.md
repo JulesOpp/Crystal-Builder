@@ -185,6 +185,29 @@ the same graph, never off bond lengths, and each atom is in one group:
 an acid's OH is the acid's, not a phenol. Every phenol's hydrogen,
 then `substitute("Acetyl", atoms=...)`, esterifies them all.
 
+### `band_path(convention, basis, density)`
+
+The crystal's path through its Brillouin zone, for a band structure,
+read from the symmetry of the atoms; changes nothing. `convention` is
+`"auto"` (the default: `"layer"` where one plane has 5 Å or more of
+vacuum beside it, `"hpkot"` for everything else), `"hpkot"`,
+`"setyawan-curtarolo"` (which needs ASE) or `"layer"`, the path that
+stays in the plane of a layer; `density` the k-points per 1/Å. `data["vertices"]` is the path in order (`label`,
+with Γ as `G`, fractional `k`, `cartesian`, `distance`, `samples` to
+the next, `run`: a new one is a jump), and `data["cell"]` **the cell
+those fractions are of**: this one, or with `basis="primitive"` the
+standard primitive cell. Never give the one without the other: fcc X is
+(0, 1, 0) in the conventional cell and (1/2, 0, 1/2) in the primitive.
+`data["layer"]` is the plane of a layer or of a stack of sheets, the
+`gap` beside it and whether that is `vacuum`, and null for anything
+else. A stack (graphite, a 2D MOF) gets the path of the crystal,
+because its sheets couple; ask for `"layer"` by name for one sheet's,
+which is refused where there is none. `data["convention"]` is the one
+used. `data["cite"]` is the paper for the path. `FOLDED_CELL` and
+`SYMMETRY_UNREADABLE` say what to tell the person. To write it for a
+code, with that cell beside it: `xtal kpath FILE --format qe --basis
+primitive --out DIR`.
+
 ## Atoms
 
 ### `add_atom(element, frac, cart, bonded_to, occupancy, label)`

@@ -180,7 +180,8 @@ picture rather than asserting a window exists.
 
 ### In
 
-`numpy`, `scipy`, `gemmi`, `spglib` — the core's four — plus
+`numpy`, `scipy`, `gemmi`, `spglib`, `seekpath` (and the `packaging`
+it imports) — the core's — plus
 `PySide6` and `vtkmodules`, plus the package data already declared in
 `pyproject.toml` (`xtal.analysis/data/*.json.gz`, the RCSR index, and
 `xtal.build.data/*.json`, the fragment library).  Both of those are
@@ -304,7 +305,7 @@ records every difference from upstream 0.2.3, and
 installed one — same slots, same composition, same RMSD, same net —
 whenever a machine has both.
 
-`ase` moved with it and stays an extra: the core's four packages are
+`ase` moved with it and stays an extra: the core's few packages are
 what make `pip install crystal-builder` usable on a cluster node, and
 `xtal.modules.mof.available` greys the entry out naming
 `crystal-builder[ase]` when it is missing.  The build jobs install it.

@@ -95,7 +95,7 @@ All logic lives here or below it, never in the window:
 - Reuse commands from `xtal/commands/` (`AddSites`, `DeleteSites`,
   `MoveSites`, ...). A new command belongs in `xtal/commands/`, imports
   no Qt, and gets a headless test.
-- **Invariants** (CLAUDE.md): `AddSites(..., perceive=False)`, since
+- **Invariants** (CLAUDE.md, in full in `.claude/rules/structure.md`): `AddSites(..., perceive=False)`, since
   placing an atom must not rebond; whole orbits, because symmetry ties
   images; a selection-wide change is one batch, not a loop of runs.
 - Return the status sentence, in lowercase, the way its neighbours do.

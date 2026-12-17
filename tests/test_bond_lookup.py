@@ -40,7 +40,7 @@ def test_every_atom_is_found_where_the_scan_found_it(name, request):
     nudge *= 4e-4 / np.linalg.norm(nudge @ structure.lattice.matrix,
                                    axis=1)[:, None]
     points = p1._wrap(cell.frac + nudge)
-    found = bonding._find_atoms(cell, points, structure.lattice)
+    found = bonding.find_atoms(cell, points, structure.lattice)
     expected = [scanned(cell, q, structure.lattice) for q in points]
     assert found.tolist() == expected
     assert (found >= 0).all()
@@ -48,7 +48,7 @@ def test_every_atom_is_found_where_the_scan_found_it(name, request):
 
 def test_a_point_nowhere_near_an_atom_is_found_nowhere(halite):
     cell = p1.expand(halite)
-    found = bonding._find_atoms(cell, [[0.25, 0.25, 0.25]],
+    found = bonding.find_atoms(cell, [[0.25, 0.25, 0.25]],
                                 halite.lattice)
     assert found.tolist() == [-1]
 
@@ -62,7 +62,7 @@ def test_a_point_just_below_a_cell_face_finds_the_atom_on_it(halite):
     step = 1e-4 / halite.lattice.lengths[0]
     probe = p1._wrap(np.array([-step, -step, -step]))
     assert probe.min() > 0.99
-    found = bonding._find_atoms(cell, [probe], halite.lattice)
+    found = bonding.find_atoms(cell, [probe], halite.lattice)
     assert found.tolist() == [origin]
 
 

@@ -68,7 +68,29 @@ BUDGETS = {
     # graph grows with the atoms (HESSIAN_MB_PER_ATOM): 300 is 4 GB of
     # it beside the model.
     "hessian": (100, 300),
+    # Atoms times candidates, for linkers turned by energy: each
+    # candidate is built and given one energy, about 1.2 ms an atom
+    # under UFF (ZIF-8's 204 atoms, 0.25 s), so 100,000 is two minutes
+    # and a million twenty.  An ML engine is tens of times slower.
+    "rotation": (100_000, 1_000_000),
+    # Atoms over every framework a random run would name, at the most
+    # it may put in each.  About 2.5 s a framework of 220 atoms, drawn
+    # and built (11 s for PORMAKE's clusters, whose fit to every slot is
+    # searched), so a thousand of 300 atoms is 40 minutes to 3 hours.
+    "random": (30_000, 300_000),
+    # A two-color print's triangles, both colors: the mesher holds
+    # about 400 bytes a triangle at its peak (MOF-5, 2.0 M triangles
+    # at 0.10 A, 0.8 GB), so 8 M is about 3 GB.
+    "print": (3_000_000, 8_000_000),
 }
+
+#: The most candidates a search over linker turns may have, whatever
+#: their size: PORMAKE2's own limit, kept.
+ROTATION_CANDIDATES = 5000
+
+#: The angle steps a refused search may be told to use instead, in
+#: degrees.
+ROTATION_STEPS = (15, 20, 30, 45, 60, 90)
 
 #: What an analytic Hessian's retained graph costs, MB a P1 atom:
 #: MIL-53's 104 atoms under MACE-MPA-0 in float64 on the CPU went
@@ -337,6 +359,27 @@ def check_graphene(recipe, profile=None) -> Verdict:
                   "the sheets would have {} atoms", fits)
 
 
+def check_framework(n_atoms: int, profile=None) -> Verdict:
+    """One framework, before it is built: what the window holds of it
+    is what it holds of a supercell."""
+    return _judge("supercell", n_atoms, profile,
+                  "this framework would have {} atoms",
+                  lambda limit: "a smaller net or smaller blocks "
+                  "would fit")
+
+
+def check_random(count_: int, max_atoms: int, profile=None) -> Verdict:
+    """A run of frameworks drawn at random, at the most atoms each may
+    have: their sizes are not known until they are drawn, and the whole
+    run is sized before that."""
+    return _judge("random", count_ * max_atoms, profile,
+                  f"{count(count_)} frameworks of up to "
+                  f"{count(max_atoms)} atoms could come to {{}} atoms "
+                  f"to build",
+                  lambda limit: f"{count(max(int(limit // max_atoms), 1))} "
+                  "of that size fit")
+
+
 def check_phonons(n_atoms: int, p, profile=None) -> Verdict:
     return _judge("phonons", supercell_atoms(n_atoms, p), profile,
                   "the phonon supercell would have {} atoms",
@@ -354,3 +397,29 @@ def check_hessian(n_atoms: int, profile=None) -> Verdict:
                   lambda limit: f"up to {count(limit)} atoms fit, and "
                   "finite differences need no more than one "
                   "evaluation does")
+
+
+def check_rotation(candidates, step: float, n_atoms: int,
+                   profile=None) -> Verdict:
+    """A search over linker turns.  ``candidates(step)`` is how many
+    arrangements an angle step makes, which is arithmetic: the angles
+    to the power of how many linkers turn independently."""
+    def fits(limit):
+        for wider in ROTATION_STEPS:
+            n = candidates(wider)
+            if wider > step and n * n_atoms <= limit \
+                    and n <= ROTATION_CANDIDATES:
+                return (f"an angle step of {wider} degrees, "
+                        f"{count(n)} candidates, fits")
+        return "no angle step is coarse enough to fit"
+
+    n = candidates(step)
+    said = (f"turning the linkers by energy at {step:g} degrees would "
+            f"try {count(n)} candidates of {count(n_atoms)} atoms")
+    _soft, hard = bounds("rotation", profile)
+    if hard is not None and n > ROTATION_CANDIDATES:
+        return Verdict(REFUSE, n * n_atoms, (
+            f"{said}, over the {count(ROTATION_CANDIDATES)} candidates "
+            f"one search may have; {fits(hard)}"))
+    return _judge("rotation", n * n_atoms, profile,
+                  said + ", {} in all", fits)

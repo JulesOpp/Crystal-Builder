@@ -11,7 +11,8 @@ Building block
   A molecule with connection points, written as the ``.xyz`` PORMAKE
   reads.  A node block goes on a vertex of the net, a linker on an
   edge, and a block fits a slot when it has as many connection points
-  as the slot is coordinated.
+  as the slot is coordinated.  What its connection points join to is
+  its *ends*: carbon, donor atoms, or a single metal.
 
 Connection point
   A dummy atom, ``X``, standing 0.75 Å from the atoms of a building

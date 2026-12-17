@@ -19,6 +19,7 @@ here (and in the Python console) rather than to automate the widgets.
     xtal run stub.count quartz.cif --workspace ./ws -p steps=3
     xtal inspect quartz.cif --json
     xtal render quartz.cif quartz.png --view c
+    xtal kpath quartz.cif --format qe --out ./bands
     xtal capabilities
     xtal skill install
     xtal mcp
@@ -310,6 +311,64 @@ def cmd_prepare(args) -> int:
     info = properties.info(out)
     print(f"\nwrote {args.output}: {info.formula}, "
           f"{info.n_atoms} atoms, {out.space_group.short_name}")
+    return 0
+
+
+def cmd_kpath(args) -> int:
+    """The crystal's band path: its points as a table, or as a code
+    reads them.  Each names the cell its fractions are of."""
+    from xtal.analysis import kpath
+    from xtal.analysis import kpath_formats as formats
+
+    if args.density <= 0:
+        raise ValueError("--density is points per 1/A, and more than 0")
+    if args.out and not args.format:
+        raise ValueError(f"--out needs a --format: "
+                         f"{', '.join(formats.FORMATS.names())}")
+    if args.json and args.format:
+        raise ValueError("--json is the table for a program to read, "
+                         "and takes no --format")
+    if args.format and args.basis == "primitive" and not args.out:
+        raise ValueError(
+            "points in the primitive basis are of another cell than "
+            "this file's, and that cell is written beside them: name a "
+            "folder with --out")
+    structure = _load(args.file)
+    try:
+        path = kpath.special_path(structure, args.convention)
+    except RuntimeError as exc:         # the convention's package
+        raise ValueError(str(exc)) from exc
+    # With no symmetry read there is no other cell to write in.
+    basis = "cell" if path.fallback else args.basis
+    if args.json:
+        _emit_json(formats.as_dict(path, basis, args.density))
+        return 0
+    if not args.format:
+        print(formats.table_text(path, basis, args.density),
+              end="")
+        return 0
+    chosen = formats.FORMATS.get(args.format)
+    if not args.out:
+        print(formats.path_text(chosen, path, basis, args.density),
+              end="")
+        return 0
+    stem = Path(args.file).stem
+    # The names are ours and not typed, so one that is there already
+    # is not known to be wanted replaced.
+    there = [name for name in formats.file_names(chosen, basis, stem)
+             if (Path(args.out) / name).exists()]
+    if there and not args.force:
+        raise ValueError(f"{' and '.join(there)} already in {args.out}; "
+                         f"--force replaces")
+    written = formats.write_with_cell(chosen, structure, path, basis,
+                                      args.out, args.density, stem)
+    print(f"wrote {written.path}: {path.text}, in fractions of "
+          f"{formats.basis_text(path, basis)}")
+    if written.cell:
+        print(f"wrote {written.cell}, the cell to calculate in")
+    for note in path.notes_in(basis):
+        print(f"note: {note}", file=sys.stderr)
+    print(chosen.note)
     return 0
 
 
@@ -636,7 +695,8 @@ def cmd_run(args) -> int:
         raise ValueError(f"{args.action} needs a structure to run "
                          f"against: give it a file")
     structure = _load(args.file) if args.file else None
-    params = action.coerce(_parsed_params(args.param, action.params))
+    params = action.coerce(_parsed_params(args.param, action.params,
+                                          action.upgraded))
 
     folder = workspace = None
     if args.workspace:
@@ -714,7 +774,7 @@ def _echo(text: str) -> None:
     print(text, flush=True)
 
 
-def _parsed_params(pairs, params=None) -> dict:
+def _parsed_params(pairs, params=None, upgrade=None) -> dict:
     """``-p steps=3`` into ``{"steps": "3"}``.
 
     Left as strings: the parameter itself knows what type it is, and
@@ -724,7 +784,9 @@ def _parsed_params(pairs, params=None) -> dict:
     refused.  ``coerce`` drops unknown names, which is right for a
     saved session and wrong here: a dialog cannot misspell a name and
     a person typing ``-p step=5`` can, and the run then succeeded
-    having measured something else.
+    having measured something else.  ``upgrade`` (an action's
+    :meth:`~xtal.modules.registry.Action.upgraded`) renames an old
+    parameter first, so a line from an older log still runs.
     """
     out = {}
     for pair in pairs or ():
@@ -733,6 +795,8 @@ def _parsed_params(pairs, params=None) -> dict:
             raise ValueError(
                 f"--param wants name=value, not {pair!r}")
         out[key.strip()] = value
+    if upgrade is not None:
+        out = upgrade(out)
     if params is not None:
         known = [p.name for p in params]
         unknown = [key for key in out if key not in known]
@@ -924,6 +988,41 @@ def build_parser() -> argparse.ArgumentParser:
                         "(default: all but cap, which changes the "
                         "chemistry and is only run when named)")
     p.set_defaults(func=cmd_prepare)
+
+    from xtal.analysis import kpath, kpath_formats
+    p = sub.add_parser(
+        "kpath", help="the crystal's band path: its high-symmetry "
+                      "points, or a k-path file for Quantum ESPRESSO, "
+                      "VASP, DFTB+, phonopy, CASTEP or CP2K")
+    p.add_argument("file")
+    p.add_argument("--convention",
+                   choices=[name for name, _ in kpath.choices()],
+                   default=kpath.AUTO,
+                   help="whose points and whose path; auto is hpkot, "
+                        "and for a structure with vacuum beside it "
+                        "layer, the path in its plane, which can also "
+                        "be asked of a stack of sheets (default: "
+                        "%(default)s)")
+    p.add_argument("--basis", choices=kpath.BASES, default="cell",
+                   help="write the points in fractions of this cell's "
+                        "reciprocal vectors, or the standard primitive "
+                        "cell's, where bands are not folded "
+                        "(default: %(default)s)")
+    p.add_argument("--format", choices=kpath_formats.FORMATS.names(),
+                   help="write the path as this code reads it, instead "
+                        "of the table")
+    p.add_argument("--density", type=float, metavar="N",
+                   default=kpath.DEFAULT_DENSITY,
+                   help="points per 1/A along the path "
+                        "(default: %(default)g)")
+    p.add_argument("--out", metavar="DIR",
+                   help="the folder to write into, with the primitive "
+                        "cell beside a path in its basis; without it the "
+                        "path is printed")
+    p.add_argument("--force", action="store_true",
+                   help="replace files of the same names in DIR")
+    _json_flag(p)
+    p.set_defaults(func=cmd_kpath)
 
     p = sub.add_parser("bonds", help="bonds, coordination, fragments")
     p.add_argument("file")

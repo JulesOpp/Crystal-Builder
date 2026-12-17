@@ -820,10 +820,17 @@ def _zone_widget(zone: Zone) -> QWidget:
     if zone.title:
         layout.addWidget(QLabel(zone.title))
     view = BrillouinView()
-    view.set_lattice(zone.lattice)
-    view.set_path(dict(zone.points), zone.runs)
+    view.set_zone(zone)
     view.setMinimumHeight(260)
     layout.addWidget(view)
+    # Nothing for a report saved before the convention was recorded.
+    box.caption = QLabel(
+        f"{zone.source}. The points are in fractions of this cell's "
+        f"reciprocal vectors." if zone.source else "")
+    box.caption.setWordWrap(True)
+    box.caption.setVisible(bool(zone.source))
+    set_tone(box.caption, HINT)
+    layout.addWidget(box.caption)
     box.view = view
     return box
 

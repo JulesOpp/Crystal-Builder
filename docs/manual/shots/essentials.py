@@ -88,6 +88,26 @@ def edit_cell() -> None:
     grab_dialog(dialog, _out("edit-cell"))
 
 
+def reciprocal_space() -> None:
+    """Cell > Reciprocal space on MOF-5, whose cell is folded."""
+    win.open_sample("mof5")                                 # noqa: F821
+    settle(800)                                             # noqa: F821
+    space = win.open_reciprocal_space()                     # noqa: F821
+    settle(600)                                             # noqa: F821
+    _save(space.grab(), _out("reciprocal-space"))
+    win.close_current()                                     # noqa: F821
+
+
+def reciprocal_space_layer() -> None:
+    """The same window on graphene, whose path stays in its plane."""
+    win.open_sample("simple_graphene")                      # noqa: F821
+    settle(800)                                             # noqa: F821
+    space = win.open_reciprocal_space()                     # noqa: F821
+    settle(600)                                             # noqa: F821
+    _save(space.grab(), _out("reciprocal-space-layer"))
+    win.close_current()                                     # noqa: F821
+
+
 # ----------------------------------------------------------------------
 #  essentials/structure.md
 # ----------------------------------------------------------------------
@@ -111,4 +131,6 @@ def context_menu_atom() -> None:
 find_symmetry()
 descend_to_subgroup()
 edit_cell()
+reciprocal_space()
+reciprocal_space_layer()
 context_menu_atom()

@@ -621,7 +621,7 @@
    "section": "File",
    "path": "Export as STL...",
    "shortcut": "",
-   "tip": "One unit cell with its bonds, as a mesh a 3D printer can take.  Blender does the meshing, so it has to be installed -- see Preferences > Engines",
+   "tip": "One unit cell with its bonds, as a model a 3D printer can take: in one color, meshed by Blender (see Preferences > Engines), or in two colors as a 3MF, which needs no Blender",
    "checkable": false
   },
   {
@@ -1214,6 +1214,14 @@
    "path": "Delaunay reduction",
    "shortcut": "",
    "tip": "",
+   "checkable": false
+  },
+  {
+   "key": "reciprocal_space",
+   "section": "Cell",
+   "path": "Reciprocal space...",
+   "shortcut": "",
+   "tip": "The Brillouin zone, the high-symmetry path through it, and its points to copy or export for a band structure",
    "checkable": false
   },
   {
@@ -2058,14 +2066,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2077,9 +2085,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2144,14 +2166,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2163,9 +2185,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2230,14 +2266,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2249,9 +2285,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2316,14 +2366,14 @@
        "label": "Node building blocks",
        "accepts": "text",
        "default": "",
-       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated."
+       "help": "Which block goes in which node slot: 'N59' when the net has one kind of node, or '0=N19,1=N59' when it has more.  A block fits a slot only when it has as many connection points as the slot is coordinated.  A single metal is 'Zn_T4' with its shape held, or 'M2' with its angles left to the net, and takes only a block of donor atoms."
       },
       {
        "name": "edges",
        "label": "Linkers",
        "accepts": "text",
        "default": "",
-       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it."
+       "help": "Which linker goes on which kind of edge: 'E32', or '0-0=E32,0-1=E14'.  Left empty the nodes are joined directly, which is what PORMAKE builds for a net with no linker in it.  'v2:E27' is a linker by its name in the PORMAKE2 paper, here 'P2E27'."
       },
       {
        "name": "repeat",
@@ -2335,9 +2385,23 @@
       {
        "name": "orientation",
        "label": "Node orientation",
-       "accepts": "one of Consistent across every joint, As found by the fit",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
        "default": "consistent",
-       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+       "help": "Which way round the node blocks go.  A symmetric node fits its slot equally well two dozen ways.  By default each node is turned so that the faces at the two ends of every linker agree -- carboxylate against carboxylate, chelate against chelate -- which is what makes MOF-5's clusters alternate on a 2x2x2 net, and only where that is measurably better than what the fit chose.  'By energy' puts the nodes the same way and then turns the linkers: every angle is tried for one linker, carried to the others by the net's symmetry, and the arrangement with the lowest energy is kept -- what ZIF-8 needs, whose metals have no face to agree with.  Nothing is relaxed.  'As found' keeps whatever the fit reached first, exactly as PORMAKE builds it."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned.  The candidates are the angles to the power of how many kinds of linker turn independently, so a finer step is slow on a net with two or more.  15 reaches the 45 degrees a cubic net's linkers sit at, which 30 steps over."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from, at the geometry it is built in.  In the window it is the Force Field panel's, with its settings.  An engine that cannot run leaves the clearance between the linkers to rank them, and the report says so."
       },
       {
        "name": "spacing",
@@ -2431,6 +2495,71 @@
        "accepts": "text",
        "default": "1x1x1",
        "help": "How many cells, '1x1x2' for two along the rods."
+      }
+     ]
+    },
+    {
+     "name": "random",
+     "label": "Random frameworks",
+     "tip": "Draw nets, nodes and linkers at random and build each one into a folder -- from the command line only",
+     "dialog": "",
+     "shell": "",
+     "params": [
+      {
+       "name": "count",
+       "label": "How many",
+       "accepts": "int, 1 to 10000",
+       "default": "5",
+       "help": "How many frameworks to name.  Each name is built once; one that cannot be built is a row in the table with its reason, and is not replaced by another."
+      },
+      {
+       "name": "seed",
+       "label": "Seed",
+       "accepts": "int, 0 to 2147483647",
+       "default": "1",
+       "help": "The same seed names the same frameworks, on any machine, and a larger count names the same ones first."
+      },
+      {
+       "name": "mode",
+       "label": "Draw from",
+       "accepts": "one of Single metals and donor linkers (PORMAKE2), Clusters and carbon linkers (PORMAKE)",
+       "default": "metal",
+       "help": "'metal' puts PORMAKE2's single metals (M1-M88) on the nodes and its linkers on the edges, and keeps only a metal that can carry the charge and the donors they bring.  'v1' uses PORMAKE's own clusters and linkers, which state no charge, so nothing is screened but the fit and the size."
+      },
+      {
+       "name": "max_atoms",
+       "label": "Atoms at most",
+       "accepts": "int, 10 to 20000",
+       "default": "300",
+       "help": "The largest framework to name, in atoms per cell."
+      },
+      {
+       "name": "max_angle_orbits",
+       "label": "Kinds of linker at most",
+       "accepts": "int, 0 to 100",
+       "default": "2",
+       "help": "Skip a net with more kinds of edge than this, which is also how many linkers turn independently.  0 is no limit."
+      },
+      {
+       "name": "orientation",
+       "label": "Node orientation",
+       "accepts": "one of Consistent across every joint, By energy (symmetric), As found by the fit",
+       "default": "consistent",
+       "help": "As the MOF builder's.  'By energy' is how the PORMAKE2 paper turns its linkers, and is slower."
+      },
+      {
+       "name": "angle_step",
+       "label": "Angle step",
+       "accepts": "float, 1 to 180 deg",
+       "default": "15.0",
+       "help": "By energy only: how finely each linker is turned."
+      },
+      {
+       "name": "engine",
+       "label": "Rank with",
+       "accepts": "one of UFF, xTB (GFN), MACE (machine-learned), ORB-v3 (machine-learned), MatterSim (machine-learned), DFTB+",
+       "default": "uff",
+       "help": "By energy only: the engine each candidate's energy comes from."
       }
      ]
     }
@@ -5158,11 +5287,18 @@
      "shell": "",
      "params": [
       {
+       "name": "convention",
+       "label": "Convention",
+       "accepts": "one of Automatic, HPKOT (seekpath), Setyawan–Curtarolo (ASE), Layer, in its plane (HPKOT)",
+       "default": "auto",
+       "help": "Whose special points and whose path through them: HPKOT's, and for a layer with vacuum beside it the part in its plane, unless another is chosen.  Both are read from the crystal's symmetry, and the points written in fractions of this cell's reciprocal vectors, the cell DFTB+ is given"
+      },
+      {
        "name": "path",
        "label": "Path",
        "accepts": "text",
        "default": "",
-       "help": "The corners to visit, as ASE names them: 'GXWKGLUWLK,UX'.  A comma is a jump.  Empty is ASE's recommended path for this cell"
+       "help": "The points to visit, as the convention names them, with Gamma written G: 'GXU,KGLWX'.  A comma is a jump.  Empty is the convention's own path for this crystal"
       },
       {
        "name": "density",
@@ -6194,6 +6330,113 @@
        "accepts": "bool",
        "default": "True",
        "help": "Move the camera along its view until every atom is in the picture.  Off stands it at the scene's fixed place, which suits a cell of MOF-5's size"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "print3d",
+   "label": "3D printing",
+   "description": "A structure as a model to 3D print, in one color or several.",
+   "actions": [
+    {
+     "name": "export",
+     "label": "Export as STL...",
+     "tip": "One unit cell with its bonds as a model to 3D print: one color through Blender, or several as a body per color, meeting exactly, in a 3MF and an STL of each",
+     "dialog": "print-export",
+     "shell": "",
+     "params": [
+      {
+       "name": "output",
+       "label": "Save as",
+       "accepts": "path",
+       "default": "",
+       "help": "Where the model goes: an STL, or with two colors or more a 3MF with an STL of each color beside it.  A copy also stays in the run folder"
+      },
+      {
+       "name": "colors",
+       "label": "Colors",
+       "accepts": "int, at least 1",
+       "default": "1",
+       "help": "One is Blender's one-color STL.  Two to 16 are a body per filament, meeting exactly, in a 3MF Bambu Studio, Orca and Prusa open as one object of that many parts.  Needs no Blender"
+      },
+      {
+       "name": "bonds",
+       "label": "Bonds",
+       "accepts": "one of Half and half, Color 1, Color 2, Color 3, Color 4, Color 5, Color 6, Color 7, Color 8, Color 9, Color 10, Color 11, Color 12, Color 13, Color 14, Color 15, Color 16",
+       "default": "half",
+       "help": "Half and half changes color halfway between the two balls' surfaces, each half its atom's"
+      },
+      {
+       "name": "element_colors",
+       "label": "Element colors",
+       "accepts": "text",
+       "default": "",
+       "help": "Each element's color, as Zn=2 O=3; any element not named is color 1"
+      },
+      {
+       "name": "atom_colors",
+       "label": "Atoms by index",
+       "accepts": "text",
+       "default": "",
+       "help": "P1 atoms whose color overrides their element's, as 17=2 18=1.  The window fills this from the atom groups"
+      },
+      {
+       "name": "bonded_partners",
+       "label": "Complete bonds across the cell faces",
+       "accepts": "bool",
+       "default": "False",
+       "help": "Bring in the atom at the far end of every bond that leaves the cell, so a linker cut by a face prints with both its ends"
+      },
+      {
+       "name": "ball_scale",
+       "label": "Ball scale",
+       "accepts": "float, 0.1 to 5",
+       "default": "0.8",
+       "help": "Atomic radii times this"
+      },
+      {
+       "name": "h_scale",
+       "label": "Hydrogen scale",
+       "accepts": "float, 0.1 to 10",
+       "default": "2.0",
+       "help": "Hydrogens again times this: at atomic radii they are too small to print"
+      },
+      {
+       "name": "stick_radius",
+       "label": "Stick radius",
+       "accepts": "float, 0.05 to 3 A",
+       "default": "0.4",
+       "help": ""
+      },
+      {
+       "name": "remesh",
+       "label": "Remesh into one solid",
+       "accepts": "bool",
+       "default": "True",
+       "help": "One color only: weld the balls and sticks into one watertight mesh.  Off leaves overlapping pieces, which most slicers refuse.  Several colors are always welded"
+      },
+      {
+       "name": "voxel_size",
+       "label": "Voxel size",
+       "accepts": "float, 0.01 to 2 A",
+       "default": "0.1",
+       "help": "The grid the model is meshed on.  Smaller keeps more detail; the triangles go as one over its square"
+      },
+      {
+       "name": "max_tris",
+       "label": "Triangle budget",
+       "accepts": "int, 0 to 100000000",
+       "default": "1000000",
+       "help": "Every color together.  The grid is coarsened until the model fits; 0 is no budget; a binary STL is about 50 bytes a triangle"
+      },
+      {
+       "name": "target_size",
+       "label": "Longest side",
+       "accepts": "float, 0 to 10000 mm",
+       "default": "0.0",
+       "help": "Scale the model so its longest side is this.  0 leaves one Angstrom as one millimetre"
       }
      ]
     }

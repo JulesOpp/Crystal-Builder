@@ -549,8 +549,10 @@ def test_a_net_with_two_node_types_builds_on_both(tmp_path, catalog):
     """tbo is 3-c and 4-c, and putting the wrong block on either slot
     would produce a framework that is not tbo -- which is exactly what
     the check would then say."""
-    three = next(b.name for b in catalog.fitting(3) if b.has_metal)
-    four = next(b.name for b in catalog.fitting(4) if b.has_metal)
+    three = next(b.name for b in catalog.fitting(3)
+                 if b.has_metal and b.ends == "carbon")
+    four = next(b.name for b in catalog.fitting(4)
+                if b.has_metal and b.ends == "carbon")
     outcome = build(
         BuildRequest.parse("tbo", f"0={three},1={four}", "E32"),
         tmp_path, catalog)

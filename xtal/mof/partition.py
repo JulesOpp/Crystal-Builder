@@ -154,6 +154,8 @@ def drawn_partitioners(catalog) -> tuple[Partitioner, ...]:
     taken = {p.name for p in PARTITIONERS}
     found = []
     for folder in catalog.bb_dirs:
+        if not isinstance(folder, Path):
+            continue                        # a source with no folder
         for path in sorted((Path(folder) / DRAWN).glob("*.xyz")):
             if path.stem in taken:
                 continue

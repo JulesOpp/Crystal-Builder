@@ -784,8 +784,8 @@ def map_explicit_bond(structure, cell: p1.P1Cell,
     tau = wrapped_here - here                   # into the cell
     there_all = rotations @ far + translations + tau
     wrapped_all = p1._wrap(there_all)
-    found = _find_atoms(cell, np.vstack([wrapped_here, wrapped_all]),
-                        lattice)
+    found = find_atoms(cell, np.vstack([wrapped_here, wrapped_all]),
+                       lattice)
     n_ops = len(ops)
     ends = found[:n_ops]
     lengths = _min_image_distances(cell.frac[np.maximum(ends, 0)],
@@ -913,7 +913,7 @@ def bond_between(structure, cell, atom_a: int, atom_b: int,
         "reduce the structure to P1 to bond them")
 
 
-def _find_atoms(cell, fracs, lattice, tol=1e-3) -> np.ndarray:
+def find_atoms(cell, fracs, lattice, tol=1e-3) -> np.ndarray:
     """The lowest-numbered atom of the cell within ``tol`` A of each
     point, or -1.
 

@@ -440,6 +440,33 @@ Measure each in a scratch environment against
 Preferences ▸ Engines, or replace 0.3.  Bindings only if the numbers
 favour them clearly.
 
+## PORMAKE2, vendored as code
+
+Planned 2026-12-11 on `features/pormake2`. The full plan, with its
+measurements, is `docs/plans/pormake2-vendored.md`, and it replaces
+PR #96's `pormake2-single-metal.md`. PORMAKE2 (MIT, commit
+`6e1ca05f`) is **copied, not rebuilt**, as PORMAKE was. Phase 0 shipped
+the code, trimmed of jax and pymatgen, at `xtal/mof/pormake2/`,
+**beside** PORMAKE rather than in its place: it places free linker
+turns elsewhere and drops 0.2.3's mirrored re-fit (tbo goes
+non-cubic), so every existing build stays on PORMAKE. Phase 1
+shipped the v2 library, its roles and the ends rule, and Phase 2 the
+single-metal nodes, both kinds (ZIF-8 on `sod`: a = 16.90 A against
+16.99), Phase 3 the charge and donor-limit warning (`BUILD_CHARGE`),
+Phase 4 linkers turned by symmetry and ranked by energy, Phase 5
+the block picker and the agent's guide, and Phase 6 random generation
+from the command line (`xtal run mof.random`). Decided with Julius:
+- both PORMAKE2's `M1`-`M88` (the net decides) and shape-held
+  templates, shape held by default;
+- the copied block files stay byte for byte, and the metal makes up
+  the M-donor distance with PORMAKE2's `_target_distance`;
+- symmetric rotation by energy is an option, not the default;
+- random generation is CLI only.
+
+| Phase | Delivers | Main files | Size |
+|---|---|---|---|
+| **7 — From a synthesis** (after PR #95) | Azolate and pyridyl linkers on single-metal votes | `xtal/mof/candidates.py` | S |
+
 ---
 
 # Not scheduled
@@ -578,6 +605,15 @@ and bonds, a type applied to a selection, typing over the hovered atom
   and then builds off its shapes with a note.
 
 ## Symmetry
+
+### Reduce to primitive cell finds no centring on MFU-4l
+
+The Symmetry menu's command detects at 1e-5 A, so on MFU-4l, whose
+four decimals are coarser than that, it finds no centring and leaves
+648 atoms.  DFTB+'s band dialog has a button that runs the same
+command at `p1.SPECIAL_POSITION_TOL` (0.05 A), the tolerance the
+folding beside it was counted at, and gets the primitive cell; the
+menu's command should pass it too.
 
 ### Merge duplicates cannot see a site duplicated by its own group
 

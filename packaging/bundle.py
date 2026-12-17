@@ -134,6 +134,14 @@ PACKAGE_DATA = {
     "xtal/mof/pormake": ["database/topologies/*.cgd",
                          "database/bbs/*.xyz",
                          "LICENSE.md", "PROVENANCE.md"],
+    # PORMAKE2's code, vendored beside PORMAKE's and trimmed the same
+    # way: the same reasoning about its licence and its record.
+    "xtal/mof/pormake2": ["LICENSE", "PROVENANCE.md",
+                          "database/bbs/*.xyz", "database/aliases.json",
+                          "database/data/*.csv", "database/data/README.md",
+                          "database/data/oxidation_states/*.json"],
+    # The nets its random sampler may draw, asked of each once.
+    "xtal/mof/pormake2/random_mof_generation": ["topology_status/*"],
     # Our own four, and they are four files rather than 3271 -- but
     # they are the only polydentate blocks anybody has, so a bundle
     # without them is one that cannot build MFU-4l at all.  Named
@@ -252,8 +260,17 @@ HIDDEN_IMPORTS = [
 #: falls back without a word (``phonopy/_lang.py``), so a bundle that
 #: lost one would still run, on a slower path nobody chose.  The
 #: selftest's phonon check runs phonopy end to end.
+#:
+#: ``seekpath`` is a core dependency and imported inside a function:
+#: its special points are text files beside its code
+#: (``hpkot/band_path_data``), which no import scanning finds.
 COLLECT = ["rdkit", "matplotlib", "rietx",
-           "mcp", "uvicorn", "phonopy", "phonors"]
+           "mcp", "uvicorn", "phonopy", "phonors", "seekpath"]
+
+#: Packages something in the build asks ``importlib.metadata`` about
+#: as it runs, besides our own.  seekpath looks spglib's version up
+#: before every path, and without the ``dist-info`` it raises.
+METADATA = ["spglib"]
 
 #: Entries of :data:`COLLECT` collected for their submodules and
 #: metadata only, less the subpackages named.  ``mcp.cli`` is the SDK's
@@ -501,7 +518,8 @@ def datas() -> list[tuple[str, str]]:
     from PyInstaller.utils.hooks import copy_metadata
 
     collected = list(project_datas())
-    collected += copy_metadata("crystal-builder")
+    for package in ("crystal-builder", *METADATA):
+        collected += copy_metadata(package)
     for package in COLLECT:
         package_datas, _binaries, _hidden = _collect(package)
         collected += package_datas

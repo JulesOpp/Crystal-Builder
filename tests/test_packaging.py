@@ -276,12 +276,24 @@ def test_the_vendored_licence_and_provenance_are_collected(
     good one: it is the only record of what was changed and why, and a
     copy of the code without it is a fork nobody can diff.
     """
-    root = ROOT / "xtal" / "mof" / "pormake"
-    for name in ("LICENSE.md", "PROVENANCE.md"):
-        path = root / name
-        assert path.is_file()
-        assert path in destinations
-        assert destinations[path] == "xtal/mof/pormake"
+    for tree, names in (("pormake", ("LICENSE.md", "PROVENANCE.md")),
+                        ("pormake2", ("LICENSE", "PROVENANCE.md"))):
+        for name in names:
+            path = ROOT / "xtal" / "mof" / tree / name
+            assert path.is_file()
+            assert path in destinations
+            assert destinations[path] == f"xtal/mof/{tree}"
+
+
+def test_the_nets_the_random_sampler_may_draw_are_collected(
+        destinations):
+    """Without the two, ``xtal run mof.random`` loads every net before
+    its first name, or finds no table and fails."""
+    folder = (ROOT / "xtal" / "mof" / "pormake2"
+              / "random_mof_generation" / "topology_status")
+    for name in ("valid_topologies.txt", "edge_orbits.json"):
+        assert destinations.get(folder / name) == (
+            "xtal/mof/pormake2/random_mof_generation/topology_status")
 
 
 def test_pormake_is_no_longer_excluded_from_the_bundle():
@@ -589,3 +601,35 @@ def test_qt_s_network_is_named_to_pyinstaller():
     its hook is what collects the tls plugins; naming the module is
     what makes sure the hook runs."""
     assert "PySide6.QtNetwork" in bundle.HIDDEN_IMPORTS
+
+
+def test_a_build_carries_seekpaths_tables_and_spglibs_metadata(
+        monkeypatch):
+    """seekpath reads each lattice's points from text files beside its
+    code, and asks ``importlib.metadata`` which spglib it has: neither
+    is an import, so a traced build has neither, and every band path
+    in it would quietly be the one of the cell's shape."""
+    assert "seekpath" in bundle.COLLECT
+
+    pytest.importorskip("PyInstaller")
+    monkeypatch.setattr(bundle, "COLLECT", ["seekpath"])
+    landed = {PurePosixPath(Path(destination).as_posix())
+              / Path(source).name
+              for source, destination in bundle.datas()}
+    tables = PurePosixPath("seekpath/hpkot/band_path_data/cF2")
+    assert {tables / "path.txt", tables / "points.txt",
+            tables / "k_vector_parameters.txt"} <= landed
+    assert [path for path in landed
+            if path.name.startswith("spglib-")
+            and path.name.endswith(".dist-info")]
+
+
+def test_what_seekpath_imports_is_declared_for_it():
+    """seekpath 2.2.1 imports ``packaging`` and does not require it,
+    so a headless install of the core alone would have no path."""
+    from packaging.requirements import Requirement
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    names = {Requirement(r).name
+             for r in project["project"]["dependencies"]}
+    assert {"seekpath", "packaging", "spglib"} <= names

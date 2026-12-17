@@ -15,8 +15,9 @@ a green suite. This skill is that shape. It produces a plan, not code:
 
 - The request's source: the TODO entry, the scheduled phase, or the
   user's list. Quote it back in the plan's Context in one or two lines.
-- `CLAUDE.md` **Invariants**. For each one the change comes near, say
-  in the plan how it is kept. These are product decisions: bonds only
+- `CLAUDE.md` **Invariants**, then the whole of `.claude/rules/<topic>.md`
+  for every area the change comes near: CLAUDE.md has one line a rule,
+  the topic file says why. Say in the plan how each is kept. These are product decisions: bonds only
   on Recalculate, a force field never changes bonding, dummy atoms held
   back at the door, one batch per selection, edits through
   `Document.apply`, and the rest. A plan that breaks one has to say so
@@ -68,7 +69,8 @@ once at the end.
 
 ## Docs
 Which TODO entries are deleted when this ships, whether a
-scheduled phase in TODO.md changes, whether CLAUDE.md gains or changes an invariant, and whether
+scheduled phase in TODO.md changes, whether a topic file in
+`.claude/rules/` (and its line in CLAUDE.md) gains or changes an invariant, and whether
 docs/MENUS.md or a skill is now out of date.
 
 ## Suggested order

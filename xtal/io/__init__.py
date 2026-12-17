@@ -162,8 +162,9 @@ FORMATS.register(Format(
 
 FORMATS.register(Format(
     name="pdb",
-    description="Protein Data Bank (periodic, for viewers)",
+    description="Protein Data Bank",
     extensions=(".pdb",),
+    read=pdb.read_pdb,
     write=pdb.write_periodic_pdb,
     # The bonds inside the cell, from the graph on screen -- see
     # xtal.io.pdb.

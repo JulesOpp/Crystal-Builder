@@ -45,6 +45,9 @@ Every rule below is here because one of those happened.
    detected group.
 10. Only then `energy`, `optimize` or `run`; `inspect` after a
     relaxation too.
+   For a band structure, `band_path` gives the k-points and the cell
+   they are fractions of: pass on both. A layer with vacuum gets the
+   path in its plane.
 11. `render` and look when the task is geometric; numbers first,
     pixels second. A `.cdxml` path writes the view for ChemDraw
     instead of a picture, drawn as the tool's ChemDraw keywords ask

@@ -422,7 +422,7 @@ def _write_fit(path, fit, what: str):
     header = (f"{what}, {fit.radiation.label}\n"
               f"2theta  observed  calculated  background  difference")
     np.savetxt(path, table, fmt="%.5f  %.3f  %.3f  %.3f  %.3f",
-               header=header)
+               header=header, encoding="utf-8")
     return path
 
 

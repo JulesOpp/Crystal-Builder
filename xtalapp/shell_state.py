@@ -423,7 +423,7 @@ class ShellRefresh:
         self.actions_.set_enabled(
             ["select_all", "select_none", "invert_selection",
              "select_bonds", "select_dialog", "display_range",
-             "bond_rules"],
+             "bond_rules", "reciprocal_space"],
             has_document)
         # Everything that changes the crystal is off while a
         # trajectory is being played: the atoms are showing a frame,

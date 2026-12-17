@@ -127,7 +127,8 @@ options:
 
 Over standard input and output it offers one tool for each verb --
 `open`, `new`, `build`, `inspect`, `render`, `view`, `set_view`,
-`select`, `add_atom`, `delete_sites`, `set_element`, `move_sites`,
+`select`, `band_path`, `add_atom`, `delete_sites`, `set_element`,
+`move_sites`,
 `set_cell`, `supercell`, `slab`, `reduce_to_p1`, `find_symmetry`,
 `standardize`, `set_space_group`, `merge_duplicates`,
 `recalculate_bonds`, `add_bond`, `remove_bond`, `set_bond_type`,
@@ -292,7 +293,7 @@ raised -- each with a level and a remedy:
   `WINDOW_BUSY`, `DOCUMENT_CHANGED`);
 - **warning**: something to fix or to tell you (`DISORDER`,
   `OPEN_TRIMERS`, `CLOSE_CONTACT`, `NOT_CONVERGED`, `BUILD_OVERLAP`,
-  `BONDING_WOULD_CHANGE`, `CHEMISTRY_CHANGED`);
+  `BUILD_CHARGE`, `BONDING_WOULD_CHANGE`, `CHEMISTRY_CHANGED`);
 - **info**: context, reported where it matters (`PREPARE_STEP`,
   `BONDS_NOT_RECALCULATED`, `SCAN_SIZE`, `WORKSPACE_IGNORED`).
 

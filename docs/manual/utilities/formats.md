@@ -1,8 +1,8 @@
 # File formats
 
-Crystal Builder reads and writes eight structure formats, the LAMMPS
-data file among them, and writes two more: a periodic PDB for
-viewers, and a CIF for ChemDraft. Each one keeps a different part of
+Crystal Builder reads and writes nine structure formats, the LAMMPS
+data file and the PDB among them, and writes one more, a CIF for
+ChemDraft. Each one keeps a different part of
 what a structure is.  After this page
 you know which format to reach for, what a round trip through it
 loses, why a CIF written here carries its bonds, and what a project
@@ -29,7 +29,7 @@ cssr   yes   yes    .cssr
 gen    yes   yes    .gen
 xyz    yes   yes    .xyz .extxyz
 lammps-data yes   yes    .data .lmp
-pdb     -    yes    .pdb
+pdb    yes   yes    .pdb
 ```
 
 The same registry builds the filter of {ref}`Open… <cmd-open>` and
@@ -70,12 +70,12 @@ table that could drift from it:
 - *LAMMPS-DATA keeps charges and bonds; symmetry, occupancy,
   displacement parameters and the view are not written.*
 - *PDB keeps bonds; symmetry, occupancy, displacement parameters,
-  charges and the view are not written.*  It is for a viewer -- PyMOL,
-  VMD, Mercury: a CRYST1 record, the cell's atoms in the frame CRYST1
+  charges and the view are not written.*  What is written is for a
+  viewer -- PyMOL, VMD, Mercury: a CRYST1 record, the cell's atoms in the frame CRYST1
   implies, and a CONECT for every bond on screen that stays inside the
   cell.  A bond through a cell face is left out, because CONECT has no
   way to say which copy of its partner is meant and a viewer would
-  draw it across the cell.
+  draw it across the cell.  Reading one is {ref}`below <format-pdb>`.
 
 A project, which is not offered by *Export…* because it is what
 *Save* writes, keeps all six.  "Bonds are not written" is said of the
@@ -724,6 +724,42 @@ assistant's `render` the same as keywords. With none of them it
 draws in ACS with the cell and folded hydrogens, never in the last
 choice made in the dialog, so a script's file does not change when
 somebody exports by hand. A PNG refuses them.
+
+(format-pdb)=
+## Protein Data Bank (.pdb)
+
+```{index} single: PDB; reading
+```
+```{index} single: alternate location
+```
+
+A `.pdb` is how PyMOL, VMD, Mercury and most molecular-dynamics
+programs hand over a structure.  It opens like any other file, and
+four things about it are worth knowing:
+
+- **The bonds are the file's `CONECT` records, and nothing else.**
+  Nothing is found by distance, so a file with no `CONECT` opens with
+  no bonds and says so; {ref}`Recalculate Bonds <cmd-recompute_bonds>`
+  finds them.  In a file with a space group each bond is drawn on
+  every symmetry copy.  `CONECT` does not say which copy of an atom is
+  meant, so a bond goes to the nearest one, through a cell face if
+  that is shorter.
+- **A file with no cell is a molecule.**  With no `CRYST1` record, or
+  the 1 Å cube (or zeros) some programs write in its place, the atoms
+  are put in a box with 5 Å of vacuum on each side, and a message says
+  the cell was made.
+- **Alternate locations are disorder.**  Each atom keeps its
+  occupancy, and each letter becomes an atom group, *Altloc A*,
+  *Altloc B*, to show, hide or colour.
+- **The rest is dropped**: chains, residues, anisotropic displacement
+  parameters and every model after the first.  An atom's label is its
+  name and residue number, `CA_12`; where the name does not tell the
+  atoms of a residue apart, they are numbered instead.  The B factor
+  becomes U.
+
+A PDB exported from here and opened again has its cell, every atom and
+every bond except those through the cell faces, which the file cannot
+hold.  Its space group is P1.
 
 ## Worked example: a round trip through two formats
 

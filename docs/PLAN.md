@@ -57,6 +57,7 @@ overlays — see §12).
 | `numpy` | all geometry, all force-field math | |
 | `gemmi` | CIF reading, 230 space groups + Hall symbols + settings, symmetry operations | small C++ wheel, fast |
 | `spglib` | symmetry detection with tolerance, Wyckoff letters, cell standardisation/refinement, Niggli/Delaunay reduction | |
+| `seekpath` | special points and band paths of the crystal (HPKOT) | pure Python on spglib; imported lazily; needs `packaging`, which it does not declare |
 | `scipy` | `cKDTree` neighbour search, L-BFGS, sparse ops | |
 
 **Optional extras** — `gui` (`PySide6`, `vtk`), `ase` (bridge to
@@ -103,6 +104,7 @@ heavy module docstrings, matching your existing house style.
 Crystal-Builder/
 ├── pyproject.toml            # packaging, deps, extras, entry points, ruff/pytest cfg
 ├── CLAUDE.md                 # how to work in this repo: layout, commands, invariants
+├── .claude/rules/            # each area's rules in full, loaded by path
 ├── README.md
 ├── .github/workflows/ci.yml  # ruff + pytest, offscreen Qt on Linux
 ├── docs/
