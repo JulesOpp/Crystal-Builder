@@ -118,11 +118,8 @@ def projection_from(direction, view_up, parallel: bool, size,
     :func:`xtalapp.viewport.vtk_scene.projection_for` takes it, and
     ``view_up`` need not be square to ``direction``.
     """
-    d = np.asarray(direction, float).reshape(3)
-    if not np.linalg.norm(d) > 1e-12:
-        raise ValueError("the view direction is zero")
-    d = d / np.linalg.norm(d)
-    up = np.asarray(view_up, float).reshape(3)
+    d = _unit(direction, "the view direction")
+    up = _unit(view_up, "view_up")
     up = up - (up @ d) * d
     norm = np.linalg.norm(up)
     if norm < 1e-12:
@@ -188,12 +185,24 @@ def direction_for(lattice, view) -> np.ndarray:
     return -np.asarray(lattice.to_cart(np.asarray(view, float)), float)
 
 
+def _unit(vector, name) -> np.ndarray:
+    """``vector`` scaled to length one.  Any finite direction is one,
+    however short -- (1e-13, 0, 0) is the a axis -- and an infinite or
+    NaN component would put every point at NaN."""
+    v = np.asarray(vector, float).reshape(3)
+    if not np.all(np.isfinite(v)):
+        raise ValueError(f"{name} is three finite numbers, not {v}")
+    norm = np.linalg.norm(v / np.abs(v).max()) if v.any() else 0.0
+    if not norm > 0:
+        raise ValueError(f"{name} is zero")
+    return v / np.abs(v).max() / norm
+
+
 def up_for(direction) -> np.ndarray:
     """The screen's up when nothing says otherwise: z, or y when the
     camera looks nearly along z -- what the viewport's
     ``look_along`` chooses, so a described camera matches it."""
-    d = np.asarray(direction, dtype=float).reshape(3)
-    d = d / np.linalg.norm(d)
+    d = _unit(direction, "the view direction")
     trial = np.array([0.0, 0.0, 1.0])
     if abs(np.dot(trial, d)) > 0.9:
         trial = np.array([0.0, 1.0, 0.0])

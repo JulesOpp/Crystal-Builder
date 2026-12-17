@@ -272,6 +272,51 @@ def test_a_view_is_written_in_the_files_cell_frame_not_the_structures(
     assert view.parallel is False
 
 
+@pytest.mark.parametrize("direction", [(0.0, 0.0, 0.0),
+                                       (np.nan, 0.0, 1.0),
+                                       (0.0, np.inf, 0.0)])
+def test_a_camera_with_no_finite_direction_is_refused(rutile, direction):
+    """A zero, infinite or NaN camera is a ``ValueError`` the export's
+    dialog says, not a view of NaNs written into the file."""
+    from xtal.io.exchange import view_of
+
+    with pytest.raises(ValueError):
+        view_of(rutile.lattice, direction, (0.0, 1.0, 0.0))
+    with pytest.raises(ValueError):
+        exchange_string(rutile, view=View(direction, (0.0, 1.0, 0.0)))
+
+
+@pytest.mark.parametrize("direction", [(1e-13, 0.0, 0.0),
+                                       (1e200, 0.0, 0.0)])
+def test_a_view_built_by_hand_is_written_at_length_one(rutile, direction):
+    """A :class:`View` made directly with a tiny direction was written
+    "0.000000 0.000000 0.000000", which no reader can look along, and a
+    huge one as three hundred digits."""
+    text = exchange_string(rutile, view=View(direction, (0.0, 1e-13,
+                                                         0.0)))
+    block = gemmi.cif.read_string(text).sole_block()
+    assert block.find_value(VIEW_TAGS[0]).strip("'") == (
+        "1.000000 0.000000 0.000000")
+    assert block.find_value(VIEW_TAGS[1]).strip("'") == (
+        "0.000000 1.000000 0.000000")
+
+
+def test_an_up_a_hair_off_the_direction_is_written_square_to_it(rutile):
+    """Direction (1, 0, 0) with up (1000, 0.0001, 0) makes a camera,
+    and both were written (1, 0, 0): two parallel vectors, which no
+    reader can make one from.  The up written is its part square to
+    the direction."""
+    from xtal.view.projection import projection_from
+    text = exchange_string(rutile, view=View((1.0, 0.0, 0.0),
+                                             (1000.0, 0.0001, 0.0)))
+    block = gemmi.cif.read_string(text).sole_block()
+    direction, up = ([float(x) for x in block.find_value(tag).strip(
+        "'").split()] for tag in VIEW_TAGS[:2])
+    assert up == [0.0, 1.0, 0.0]
+    projection_from(direction, up, True, (100, 100),
+                    (-1, 1, -1, 1, -1, 1))
+
+
 def test_an_oxidation_state_and_a_partial_charge_are_columns_apart(
         rutile):
     """Version 1's one charge column had to mean both, and a reader

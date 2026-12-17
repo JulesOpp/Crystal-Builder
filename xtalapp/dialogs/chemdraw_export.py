@@ -49,9 +49,11 @@ SUFFIX = ".cdxml"
 #: What Windows refuses in a file name, so a workspace synced to a
 #: Windows machine, or opened on one, can still be written.
 _FORBIDDEN = '<>:"|?*'
-_RESERVED = {"CON", "PRN", "AUX", "NUL",
-             *(f"COM{k}" for k in range(1, 10)),
-             *(f"LPT{k}" for k in range(1, 10))}
+#: Windows' device names, its superscript digits among them (``COM¹``)
+#: and the console's own two.
+_RESERVED = {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+             *(f"{port}{k}" for port in ("COM", "LPT")
+               for k in "0123456789\u00b9\u00b2\u00b3")}
 
 
 def unwritable(name: str) -> str:

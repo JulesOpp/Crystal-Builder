@@ -83,3 +83,38 @@ def test_a_perspective_camera_draws_the_nearer_of_two_atoms_larger():
 def test_an_up_along_the_view_is_refused():
     with pytest.raises(ValueError):
         projection_from((0, 0, 1), (0, 0, 2), True, SIZE, BOUNDS)
+
+
+@pytest.mark.parametrize("direction", [(0.0, 0.0, 0.0),
+                                       (np.nan, 0.0, 1.0),
+                                       (np.inf, 0.0, 0.0)])
+def test_a_camera_with_no_direction_or_a_nan_one_is_refused(direction):
+    """A NaN or infinite component put every point at NaN and wrote a
+    page of them; a ``ValueError`` is what the dialogs show."""
+    with pytest.raises(ValueError):
+        projection_from(direction, (0, 1, 0), True, SIZE, BOUNDS)
+
+
+def test_a_very_short_direction_is_still_the_direction_it_points():
+    """(1e-13, 0, 0) is the a axis, not "no direction": only zero is
+    refused."""
+    points = np.random.default_rng(5).uniform(-1, 1, (10, 3))
+    short = projection_from((1e-13, 0, 0), (0, 0, 1), True, SIZE,
+                            BOUNDS).to_display(points)
+    unit = projection_from((1, 0, 0), (0, 0, 1), True, SIZE,
+                           BOUNDS).to_display(points)
+    assert np.allclose(short[0], unit[0]) and np.allclose(short[1],
+                                                          unit[1])
+
+
+def test_an_up_a_hair_off_the_view_still_makes_a_camera():
+    """(1, 0, 0) with up (1, 1e-10, 0) is a camera with its up along
+    y, and was refused as parallel once the threshold was raised; only
+    an up wholly along the view is."""
+    points = np.random.default_rng(6).uniform(-1, 1, (10, 3))
+    hair = projection_from((1, 0, 0), (1, 1e-10, 0), True, SIZE,
+                           BOUNDS).to_display(points)
+    plain = projection_from((1, 0, 0), (0, 1, 0), True, SIZE,
+                            BOUNDS).to_display(points)
+    assert np.allclose(hair[0], plain[0]) and np.allclose(hair[1],
+                                                          plain[1])

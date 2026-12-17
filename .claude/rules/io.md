@@ -65,14 +65,26 @@ paths:
   over it** (`xtal/core/kekule.py`). A view cuts rings and ligands,
   and deciding on what it showed came out differently for each
   numbering of ZIF-8's imidazolate and stripped HKUST-1's copper
-  while keeping its carboxylates' -1 (the drawing at -96). Only a
-  bond inside a primitive ring (at most 8) of the stored graph
-  alternates, and a carboxylate's C-O pair; a link between rings is
-  single. An O or S with two bonds, an N with three and B never take
-  a double; a donor's dative bond does not count, so a pyridine N on
-  a metal still can. An odd ring leaves its two-bond N out first,
-  then the rest must match perfectly. Common oxidation states and
-  the ligands' charges are written together if the cell is neutral
-  and none of them otherwise; the file's own states always. A charge
-  is written only on an atom whose own bonds are all drawn, so a
-  drawing's charges need not sum to zero when the cell's do.
+  while keeping its carboxylates' -1 (the drawing at -96). **Bonds
+  and charges are solved together, as one problem, not a rule per
+  group**: a rule per group missed nitro, sulfonate, pyridinium,
+  BF4-, fused azolates and porphyrins, and one missed group dropped
+  every charge in the cell. How many pi bonds an atom may carry is
+  its shape's (`bonding.pi_capacity`), never the stored 1.5 orders,
+  which hide a quinone's C=O; a dative bond does not spend valence.
+  Each state of an atom has a cost (neutral free, an expected charge
+  cheap, an unexpected one dearer, a bond short dearest), and the
+  cheapest structure is a vertex-weighted matching found greedily
+  with Edmonds' search -- no ring-size limit, no special case for an
+  odd ring, and the same answer for every numbering. Ties go to the
+  bond stored at the higher order, then the shorter. A bond order
+  the user set is kept and spends its atoms' valence. Bonds and the
+  balance are counted by occupancy; where that leaves an atom's
+  charge open (a half-occupied hydroxide H), no charge is guessed.
+  Guessed charges are written together if the cell is neutral and
+  none of them otherwise; the file's own charges always, on any
+  element. A metal's state is taken from the balance only when it is
+  the one open question. A charge is written only on an atom whose
+  own bonds are all drawn, so a drawing's charges need not sum to
+  zero when the cell's do. `tests/test_kekule_battery.py` (116
+  species, 50 renumberings each) is the check on all of it.

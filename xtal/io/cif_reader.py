@@ -377,16 +377,20 @@ def read_perception(block, structure) -> None:
     from xtal.core.bonding import BondRules
     from xtal.io.cif_writer import PERCEIVED_COUNT, PERCEIVED_TAGS
 
-    ones = _column(block, PERCEIVED_TAGS[0])
+    ones, twos, images, lengths = columns = [
+        _column(block, tag) for tag in PERCEIVED_TAGS]
     count = block.find_value(PERCEIVED_COUNT)
-    if not ones and count is None:
+    if not any(columns) and count is None:
+        return
+    if any(columns) and len({len(c) for c in columns}) != 1:
+        # A table with a column missing is not the empty graph only
+        # the count alone stands for; read as one, it unbonded every
+        # atom.  It is ignored, and the cell perceived as before.
         return
     cell = p1.expand(structure)
     try:
         if int(gemmi.cif.as_string(count or "")) != cell.n_atoms:
             return
-        twos, images, lengths = (_column(block, tag)
-                                 for tag in PERCEIVED_TAGS[1:])
         matrix = structure.lattice.matrix
         bonds = []
         for n, one in enumerate(ones):

@@ -6,8 +6,11 @@ last site holding it, and operations matching no tabulated setting
 were dropped without a word.
 """
 
+from pathlib import Path
+
 import pytest
 
+from xtal.core import bonding
 from xtal.core.structure import Bond
 from xtal.io import project
 from xtal.io.cif_reader import read_cif, read_cif_string
@@ -163,3 +166,34 @@ def test_a_computed_charge_goes_through_a_cif_and_an_oxidation_state_stays_in_th
     assert "_atom_site_charge" not in text
     assert "Ti4+" in text
     assert [s.charge for s in read_cif_string(text).sites] == [4.0, -2.0]
+
+
+def test_a_perceived_graph_with_no_bonds_is_read_as_one():
+    """The atom count with no table is a graph of no bonds -- an
+    isolated atom's, copper's -- and is read as one."""
+    lone = read_cif_string(cif())
+    assert not bonding.perceive(lone)
+    text = cif_string(lone, perception=True)
+    assert "_xtal_perceived_bond_atom_1" not in text
+    opened = read_cif_string(text)
+    assert opened.perceived is not None and not opened.perceived.bonds
+
+
+def test_a_perceived_bond_table_with_a_column_missing_is_ignored():
+    """A table that lost its first column was read as the graph of no
+    bonds, and opened MIL-53 with every atom unbonded.  It is ignored,
+    and the cell perceived as it would be without it."""
+    mil53 = read_cif(Path(__file__).resolve().parent.parent
+                     / "resources" / "samples" / "MIL53.cif")
+    held = len(bonding.perceive(mil53))
+    lines = cif_string(mil53, perception=True).splitlines()
+    tag = lines.index("_xtal_perceived_bond_atom_1")
+    del lines[tag]
+    row = tag + 3
+    while row < len(lines) and lines[row].strip() and not (
+            lines[row].startswith(("_", "loop_"))):
+        lines[row] = " ".join(lines[row].split()[1:])
+        row += 1
+    opened = read_cif_string("\n".join(lines))
+    assert opened.perceived is None
+    assert len(bonding.perceive(opened)) == held

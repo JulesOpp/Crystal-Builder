@@ -558,7 +558,8 @@ def test_the_chemdraw_dialog_fits_a_laptop_screen(qtbot, tmp_path):
 
 
 @pytest.mark.parametrize("name", ["a:b", "what?", "x|y", 'q"t', "CON",
-                                  "lpt1.cdxml", "tab\there"])
+                                  "lpt1.cdxml", "tab\there",
+                                  "COM\u00b9.cdxml", "com0", "CONIN$"])
 def test_a_name_windows_cannot_hold_is_refused_and_said(qtbot, tmp_path,
                                                         name):
     """The dialog took ``:`` and the other characters Windows refuses;

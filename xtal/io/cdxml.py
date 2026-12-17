@@ -240,10 +240,11 @@ class Summary:
     dropped_bonds: int = 0
     #: Drawn markers (``X``) left out, and their bonds with them.
     markers: int = 0
-    #: Atoms Show Only Selected hid, when the caller said how many.
+    #: Atoms Show Only Selected hid, when the caller said how many,
+    #: less the hydrogens a drawn label still holds.
     hidden: int = 0
-    #: Sites whose charge is a computed (fractional) one, which is
-    #: not written.
+    #: Written atoms whose site's charge is a computed (fractional)
+    #: one, which is not written.
     partial_charges: int = 0
     #: Atoms written with a formal ``Charge``: a coordinated metal or
     #: free ion, and a donor short of the bonds it makes neutral.
@@ -251,18 +252,38 @@ class Summary:
     #: Atoms written with an oxidation state numeral.
     oxidation_states: int = 0
     #: ``(element, state)`` for each element whose coordinated metals
-    #: were given its common oxidation state, the file stating none.
+    #: were given a state the file did not state: its common one, or
+    #: the one the cell's balance asks (:attr:`from_balance`).
     assumed_states: tuple = field(default_factory=tuple)
+    #: The elements of :attr:`assumed_states` whose state is the one
+    #: the cell's balance asks, their common one not balancing.
+    from_balance: tuple = field(default_factory=tuple)
     #: The cell's charge with every metal at its common oxidation state
     #: and the ligands' charges, when that was not zero and so none of
     #: those were written; ``None`` when they were, or none were needed.
-    unbalanced: int | None = None
-    #: Partly occupied sites drawn, every alternative at once.
+    unbalanced: int | float | None = None
+    #: Atoms drawn from partly occupied sites, the hydrogens folded
+    #: into a label among them: each drawn as though it were there.
     disordered: int = 0
-    #: The structure has carbon and no hydrogen at all.
+    #: The structure has no hydrogen at all and its carbons are a bond
+    #: short: the file left them out.
     no_hydrogens: bool = False
     #: Atoms with every bond drawn that are still a bond short.
     short: int = 0
+    #: What the drawn formal charges come to, counted by occupancy,
+    #: when the atoms the view cuts off carry the opposite (Co-BDP's
+    #: Co2+ with every azolate N cut); else 0.
+    cut_balance: int | float = 0
+    #: Why a metal's state was not taken from the cell's balance, and
+    #: how many atoms say so (:attr:`xtal.core.kekule.Cell.withheld`).
+    withheld: tuple = field(default_factory=tuple)
+    #: Metals given no state because a bond of their own is drawn
+    #: double or more (:attr:`xtal.core.kekule.Cell.unstated`).
+    unstated: tuple = field(default_factory=tuple)
+    #: Atoms whose bonds take in part of a partly occupied site, so
+    #: that their charge, and so every guessed one, is unknown
+    #: (:attr:`xtal.core.kekule.Cell.unresolved`).
+    unresolved: int = 0
     #: Single bonds from a donor (N, O, S, P, a halogen) to a metal,
     #: written dative.
     dative_bonds: int = 0
@@ -289,19 +310,51 @@ class Summary:
         if self.partial_charges:
             said.append(f"{self.partial_charges} computed charges not "
                         "written (CDXML holds formal charges)")
-        if self.assumed_states:
+        common = [(e, q) for e, q in self.assumed_states
+                  if e not in self.from_balance]
+        if common:
             said.append("metals given their common oxidation state, "
                         "the file stating none: " + ", ".join(
-                            f"{e} {_signed(q)}"
-                            for e, q in self.assumed_states))
+                            f"{e} {_signed(q)}" for e, q in common))
+        for e, q in self.assumed_states:
+            if e in self.from_balance:
+                said.append(f"{e} {_signed(q)} from charge balance, "
+                            "its common state not balancing the cell")
         if self.unbalanced is not None:
             said.append("no charges guessed: with common oxidation "
                         "states and its ligands' charges the cell "
                         f"comes out at {_signed(self.unbalanced)}")
+        if self.unresolved:
+            said.append("no charges guessed: the bonds of "
+                        f"{self.unresolved} atom"
+                        f"{'s' if self.unresolved != 1 else ''} take in "
+                        "part of a partly occupied site, so the charge "
+                        "is not known")
+        if self.withheld:
+            why, many = self.withheld
+            one = many == 1
+            said.append("no metal state taken from the balance " + {
+                "short": f"while {many} atom{' is' if one else 's are'}"
+                         " a bond short",
+                "hydroxide": f"beside {many} hydroxide{'' if one else 's'}"
+                             " on one metal, which a water missing a "
+                             "hydrogen looks like",
+                "partial": f"while {many} charged atom"
+                           f"{' is' if one else 's are'} on partly "
+                           "occupied sites"}[why])
+        if self.unstated:
+            said.append("no oxidation state guessed for "
+                        + ", ".join(self.unstated) + ": a bond of its "
+                        "own is drawn double or more")
+        if self.cut_balance:
+            said.append(f"the drawn charges come to "
+                        f"{_signed(self.cut_balance)}: the view cuts "
+                        "off the atoms that balance them")
         if self.disordered:
-            said.append(f"{self.disordered} partly occupied site"
-                        f"{'s' if self.disordered != 1 else ''} drawn "
-                        "with every alternative at once")
+            said.append(f"{self.disordered} atom"
+                        f"{'s' if self.disordered != 1 else ''} from "
+                        "partly occupied sites drawn as though "
+                        "present")
         if self.no_hydrogens:
             said.append("the file has no hydrogens, so the atoms that "
                         "carry them are drawn a bond short")
@@ -400,10 +453,7 @@ def _document(model, projection, structure, *, bond_length,
     # Which bonds are double, and every formal charge, are the cell's
     # and decided once over it: a view cuts rings and ligands, and
     # each copy of a bond is written as the cell has it.
-    stated, partial = _charges(structure)
-    from xtal.ff.charges.eqeq import CHARGE_CENTRES
-    cell = kekule.of_cell(graph, orders, elements, stated,
-                          CHARGE_CENTRES)
+    cell = cell_chemistry(structure, bond_rules)
     view.bonds = [(a, b, float(cell.orders[g]) if g >= 0 else order)
                   for (a, b, order), g in zip(view.bonds,
                                               view.graph_bonds,
@@ -454,9 +504,17 @@ def _document(model, projection, structure, *, bond_length,
     degree = np.bincount(
         np.array([e for a, b, _o in view.bonds for e in (a, b)], int),
         minlength=len(p1_atoms))
-    begins, display = _wedges(options, world, p1_atoms, view.bonds,
-                              drawn_orders, elements, shown, projection)
-    donors = _dative(view.bonds, p1_atoms, elements)
+    # A wedge is a single bond as the screen drew it and as it is
+    # written: a sulfone's S=O, single on the screen, came out a
+    # hashed double.
+    begins, display = _wedges(
+        options, world, p1_atoms, view.bonds,
+        [max(d, o) for d, (_a, _b, o) in zip(drawn_orders, view.bonds,
+                                             strict=True)],
+        elements, shown, projection)
+    donors = _dative(view.bonds, p1_atoms, elements,
+                     [bool(cell.dative[g]) if g >= 0 else None
+                      for g in view.graph_bonds])
     charges, states, short = _drawn_charges(
         cell, p1_atoms, view.bonds, donors, shown.hydrogens)
     if not options.oxidation_states:
@@ -541,19 +599,31 @@ def _document(model, projection, structure, *, bond_length,
     out.line('</CDXML>')
     out.fill(table_at, paint.table())
 
+    # A hydrogen folded into a drawn label is on the page, hidden or
+    # not: NH4 was written with a hidden half hydrogen in it while the
+    # summary said it was left out.
+    written = {int(a) for a in p1_atoms}
+    in_labels = ({h for b in graph.bonds
+                  for h, heavy in ((b.i, b.j), (b.j, b.i))
+                  if folding.hidden[h] and heavy in written}
+                 if options.fold_hydrogens else set())
     summary = Summary(
         atoms=len(p1_atoms), bonds=len(view.bonds),
         fragments=len(fragments), cell_lines=len(cell_a),
         folded_hydrogens=view.folded, dropped_bonds=view.dropped,
         markers=view.markers,
-        hidden=int(np.count_nonzero(hidden)) if hidden is not None
-        else 0,
-        partial_charges=partial,
+        hidden=0 if hidden is None else int(np.count_nonzero(
+            [h and a not in in_labels for a, h in enumerate(hidden)])),
+        partial_charges=_partial(structure, p1_atoms),
         charges=sum(bool(c) for c in charges),
         oxidation_states=sum(c is not None for c in states),
-        assumed_states=cell.assumed, unbalanced=cell.unbalanced,
-        disordered=_disordered(structure, p1_atoms),
-        no_hydrogens=_no_hydrogens(elements), short=short,
+        assumed_states=cell.assumed, from_balance=cell.from_balance,
+        unbalanced=cell.unbalanced,
+        disordered=_disordered(structure, p1_atoms, in_labels),
+        no_hydrogens=_no_hydrogens(elements, cell, graph), short=short,
+        cut_balance=_cut_balance(cell, charges, p1_atoms),
+        withheld=cell.withheld, unstated=cell.unstated,
+        unresolved=cell.unresolved,
         dative_bonds=len(donors),
         along=_looking_along(structure, projection),
         left_out=_left_out(model))
@@ -693,6 +763,33 @@ def structure_elements(structure) -> tuple:
     return tuple(p1.expand(structure).elements)
 
 
+def cell_chemistry(structure, bond_rules=None) -> kekule.Cell:
+    """The cell's written bond orders and formal charges, which every
+    drawing of ``structure`` takes its own from
+    (:func:`xtal.core.kekule.of_cell`): the stored graph and orders,
+    the pi bonds each atom's shape allows, the file's charges, the
+    sites' occupancies, by which the cell's balance is counted, and the
+    bonds' lengths, which decide between structures that cost the
+    same."""
+    from xtal.core import p1
+    from xtal.ff.charges.eqeq import CHARGE_CENTRES
+    graph = bonding.graph(structure, bond_rules)
+    elements = structure_elements(structure)
+    orders, capacity, lengths = np.zeros(0), None, None
+    if graph.bonds:
+        orders = bonding.orders(structure, bond_rules)
+        lengths = bonding.lengths(structure, graph.bonds)
+        capacity = bonding.pi_capacity(structure, bond_rules)
+        if len(capacity) != len(elements):
+            capacity = None
+    stated, _fractional = _charges(structure)
+    occupancy = [structure.sites[int(s)].occupancy
+                 for s in p1.expand(structure).site_idx]
+    return kekule.of_cell(graph, orders, elements, stated,
+                          CHARGE_CENTRES, capacity=capacity,
+                          occupancy=occupancy, lengths=lengths)
+
+
 def _chemistry(model, graph, elements, folding, orders) -> _View:
     """Which drawn atoms and bonds are chemistry, and which are not.
 
@@ -822,18 +919,24 @@ def _is_dative(first, second, order) -> int | None:
     return kekule.dative_side(first, second, order)
 
 
-def _dative(bonds, p1_atoms, elements) -> dict:
+def _dative(bonds, p1_atoms, elements, cell_dative=()) -> dict:
     """``{bond: donor node}`` for each single bond from a donor (N, O,
     S, P, a halogen) to a metal: a coordination bond, which ChemDraft
     reads as one and does not hold against the donor's valence.
     Written as a single bond, every carboxylate oxygen on MOF-5's zinc
     and every chloride of halite was a valence warning.  A metal to
     carbon or to hydride is not one: an organometallic's bonds are
-    its own."""
+    its own -- except a carbene's on a metal, which ``cell_dative``
+    (per bond, the cell's word where it has one) says is dative."""
     donors = {}
     for k, (a, b, order) in enumerate(bonds):
-        side = _is_dative(elements[int(p1_atoms[a])],
-                          elements[int(p1_atoms[b])], order)
+        first, second = (elements[int(p1_atoms[a])],
+                         elements[int(p1_atoms[b])])
+        side = _is_dative(first, second, order)
+        said = cell_dative[k] if k < len(cell_dative) else None
+        if said is not None and said != (side is not None):
+            side = (None if not said
+                    else int(kekule.is_metal(first)))
         if side is not None:
             donors[k] = (a, b)[side]
     return donors
@@ -867,25 +970,65 @@ def _drawn_charges(cell, p1_atoms, bonds, donors, hydrogens
     return charges, states, short
 
 
-def _disordered(structure, p1_atoms) -> int:
-    """How many partly occupied sites are drawn: every alternative of
-    a disorder is drawn at once, over one another."""
+def _cut_balance(cell, charges, p1_atoms) -> int | float:
+    """What the drawn charges come to, counted by occupancy, where that
+    is not zero and the cell's charges the drawing leaves off come to
+    the opposite: the view cut off the atoms holding them.  0 otherwise
+    -- a disorder's two half chlorides drawn beside their sodium come to
+    nothing, and a lone ion the file states has nothing cut."""
+    w = cell.weights
+    drawn = {int(a) for q, a in zip(charges, p1_atoms, strict=True) if q}
+    held = sum(cell.charges[a] * w[a] for a in drawn)
+    left = sum(q * w[a] for a, q in enumerate(cell.charges)
+               if q and a not in drawn)
+    if abs(held) < 1e-3 or abs(held + left) > 1e-3:
+        return 0
+    page = round(float(sum(q * w[int(a)] for q, a in zip(
+        charges, p1_atoms, strict=True) if q)), 2)
+    return int(page) if page.is_integer() else page
+
+
+def _disordered(structure, p1_atoms, in_labels=()) -> int:
+    """How many drawn atoms are from partly occupied sites, every
+    alternative of a disorder drawn at once over the others: the
+    written ones, and the hydrogens folded into their labels.  A
+    disordered methyl's six half hydrogens are only ever in its label
+    (ZIF-8's ``CH6``), so counting drawn atoms said nothing of it.  A
+    hydrogen Show Only Selected hid is written in neither, unless a
+    label holds it."""
     from xtal.core import p1
     site = p1.expand(structure).site_idx
-    drawn = {int(site[int(a)]) for a in p1_atoms}
-    return sum(1 for s in drawn
-               if structure.sites[s].occupancy < 1.0 - 1e-6)
+    drawn = {int(a) for a in p1_atoms}
+    return sum(1 for a in drawn | set(in_labels)
+               if structure.sites[int(site[a])].occupancy < 1.0 - 1e-6)
 
 
-def _no_hydrogens(elements) -> bool:
-    """Carbon with no hydrogen anywhere: the file left them out, and
-    every atom that had one is drawn a bond short."""
-    present = set(elements)
-    return "C" in present and not present & {"H", "D"}
+def _partial(structure, p1_atoms) -> int:
+    """How many written atoms have a computed (fractional) charge on
+    their site, which is not written: a hidden or undrawn one is not
+    an omission from this drawing."""
+    from xtal.core import p1
+    site = p1.expand(structure).site_idx
+    return sum(1 for a in p1_atoms
+               if (q := structure.sites[int(site[int(a)])].charge)
+               is not None and abs(q - round(q)) > 1e-6)
 
 
-def _signed(charge: int) -> str:
-    return f"{charge:+d}"
+def _no_hydrogens(elements, cell, graph) -> bool:
+    """No hydrogen anywhere, and carbons a bond short for it: the file
+    left them out.  Diamond, graphite and CO2 have none to leave, and a
+    carbon on a metal -- a carbonyl's -- none it lost: that it is
+    short is said, not blamed on hydrogens."""
+    if set(elements) & {"H", "D"}:
+        return False
+    on_metal = {x for b in graph.bonds for x, y in ((b.i, b.j), (b.j, b.i))
+                if kekule.is_metal(elements[y])}
+    return any(cell.short[a] for a, s in enumerate(elements)
+               if s == "C" and a not in on_metal)
+
+
+def _signed(charge) -> str:
+    return f"{charge:+g}"
 
 
 _ROMAN = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII")

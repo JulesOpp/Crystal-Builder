@@ -81,6 +81,17 @@ class View:
     up: tuple[float, float, float]
     parallel: bool = True
 
+    def __post_init__(self):
+        # Made here as well as by view_of: a View built by hand with a
+        # zero direction was written as "0 0 0", which no reader can
+        # look along.
+        for name in ("direction", "up"):
+            v = np.asarray(getattr(self, name), float).reshape(-1)
+            if v.shape != (3,) or not np.all(np.isfinite(v)) \
+                    or not np.any(v):
+                raise ValueError(f"a camera's {name} is three finite "
+                                 f"numbers, not all zero: {v}")
+
 
 def view_of(lattice, direction, up, parallel: bool = True) -> View:
     """A camera in the structure's own cartesian frame, as the
@@ -97,8 +108,15 @@ def view_of(lattice, direction, up, parallel: bool = True) -> View:
                @ np.asarray(lattice.standard_orientation().matrix, float))
 
     def moved(vector):
-        v = np.asarray(vector, float).reshape(3) @ to_file
-        if not np.linalg.norm(v) > 1e-12:
+        v = np.asarray(vector, float).reshape(3)
+        if not np.all(np.isfinite(v)):
+            raise ValueError("a camera direction is three finite "
+                             f"numbers, not {v}")
+        if v.any():
+            # Scaled first: (1e-200, 0, 0) is the a axis, not zero.
+            v = v / np.abs(v).max()
+        v = v @ to_file
+        if not np.linalg.norm(v) > 0:
             raise ValueError("a camera with no direction is not a view")
         # Rounded off the frame change's last bits, and +0.0, so an
         # axis is written as one and not as "-0.000000".
@@ -267,14 +285,40 @@ def _charge_kinds(charge) -> tuple[int | None, float | None]:
     return None, float(charge)
 
 
+def _unit_text(vector) -> str:
+    """A camera vector written at length one: a :class:`View` built by
+    hand with (1e-13, 0, 0) was written "0.000000 0.000000 0.000000",
+    which no reader can look along.  Scaled by its largest component
+    first, so neither a tiny nor a huge one under- or overflows."""
+    v = np.asarray(vector, float).reshape(3)
+    v = v / np.abs(v).max()
+    v = v / np.linalg.norm(v) + 0.0
+    return " ".join(f"{x:.6f}" for x in v)
+
+
+def _square(up, direction):
+    """``up`` less its part along ``direction``, which a camera does
+    not use: (1000, 0.0001, 0) beside (1, 0, 0) was written as
+    (1, 0, 0) twice, two parallel vectors no reader can look along.
+    Left as it is when what is left is rounding (projection's own
+    1e-12): an up that is parallel stays one, and is refused there."""
+    u = np.asarray(up, float).reshape(3)
+    d = np.asarray(direction, float).reshape(3)
+    u, d = u / np.abs(u).max(), d / np.abs(d).max()
+    d = d / np.linalg.norm(d)
+    rest = u / np.linalg.norm(u)
+    rest = rest - (rest @ d) * d
+    return rest if np.linalg.norm(rest) > 1e-12 else u
+
+
 def _section_lines(atoms, bonds, view) -> list[str]:
     lines = ["", "# The unit cell drawn out, for ChemDraft: every atom",
              "# once and every bond once.  The symmetric part above is",
              "# what Crystal Builder reads back.",
              "", f"{VERSION_TAG} {VERSION}"]
     if view is not None:
-        direction = " ".join(f"{v:.6f}" for v in view.direction)
-        up = " ".join(f"{v:.6f}" for v in view.up)
+        direction, up = (_unit_text(view.direction),
+                         _unit_text(_square(view.up, view.direction)))
         lines += [f"{VIEW_TAGS[0]} '{direction}'",
                   f"{VIEW_TAGS[1]} '{up}'",
                   f"{VIEW_TAGS[2]} "

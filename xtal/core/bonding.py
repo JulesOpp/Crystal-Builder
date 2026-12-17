@@ -1419,6 +1419,80 @@ def _terminal_capacity(i: int, cell, geo, cap: int) -> int:
     return 0
 
 
+def pi_capacity(structure, rules: BondRules | None = None
+                ) -> np.ndarray:
+    """How many pi bonds each P1 atom's shape lets it carry, as
+    :func:`orders` counts them -- for a caller that places them itself
+    (:mod:`xtal.core.kekule`, which writes a drawing's single and
+    double bonds).  The orders themselves say less: a ring's 1.5 hides
+    a quinone's C=O, and a sulfonate's oxygens are all single.
+
+    An atom is judged by its bonds to non-metals only, as a dative
+    bond does not spend its valence: a DMF oxygen on a zinc has two
+    neighbours, and :func:`orders` takes it for an ether's.  A partner
+    that is not there whenever the atom is counts by how much of it
+    is: a ring carbon whose hydrogen is split over two half sites has
+    three neighbours, the hydrogen where it is on average, not four."""
+    geo = geometry(structure, rules)
+    cell = geo.cell
+    metal = [el.element(s).is_metal for s in cell.elements]
+    occupancy = np.asarray(cell.occupancy, float)
+    out = np.zeros(cell.n_atoms, int)
+    for i in range(cell.n_atoms):
+        partners = geo.partners(i)
+        keep = [k for k, j in enumerate(partners) if not metal[j]
+                and occupancy[j] > occupancy[i] - 2e-3]
+        part = [k for k, j in enumerate(partners) if not metal[j]
+                and k not in keep]
+        share = sum(occupancy[partners[k]] for k in part)
+        extra = ()
+        if part and abs(share - occupancy[i]) < 2e-3:
+            mean = sum(occupancy[partners[k]] * geo.vectors(i)[k]
+                       for k in part) / share
+            extra = ((partners[part[0]], mean),)
+        if metal[i] or len(keep) == geo.coordination(i):
+            out[i] = _pi_capacity(i, cell, geo)
+        else:
+            out[i] = _pi_capacity(i, cell, _Covalent(geo, i, keep, extra))
+    return out
+
+
+class _Covalent:
+    """One atom's :class:`Geometry` with its bonds to metals left out,
+    and a disorder's alternatives as one partner each (``extra``,
+    ``(partner, vector)``), for :func:`pi_capacity`."""
+
+    def __init__(self, geo, atom, keep, extra=()):
+        self._partners = ([geo.partners(atom)[k] for k in keep]
+                          + [j for j, _v in extra])
+        self._vectors = np.array(
+            [geo.vectors(atom)[k] for k in keep] + [v for _j, v in extra],
+            float).reshape(-1, 3)
+
+    def partners(self, _i) -> list[int]:
+        return self._partners
+
+    def coordination(self, _i) -> int:
+        return len(self._partners)
+
+    def distances(self, _i) -> np.ndarray:
+        return np.linalg.norm(self._vectors, axis=1)
+
+    def angles(self, _i) -> np.ndarray:
+        unit = self._vectors / np.linalg.norm(self._vectors,
+                                              axis=1)[:, None]
+        return np.array([np.degrees(np.arccos(np.clip(
+            float(unit[a] @ unit[b]), -1.0, 1.0)))
+            for a in range(len(unit)) for b in range(a + 1, len(unit))])
+
+    def max_angle(self, i) -> float:
+        angles = self.angles(i)
+        return float(angles.max()) if len(angles) else 0.0
+
+    def angle_sum(self, i) -> float:
+        return float(self.angles(i).sum())
+
+
 def orders(structure, rules: BondRules | None = None) -> np.ndarray:
     """A bond order for every bond of the graph, in the graph's order.
 

@@ -853,12 +853,14 @@ def test_a_common_oxidation_state_is_decided_over_the_cell_not_the_view(
 def test_a_cell_the_common_states_do_not_balance_has_no_guessed_charge(
         halite):
     """A ligand's charge kept beside a stripped metal is a charge
-    nobody stated.  A cell with no chloride left: neither the sodium
-    nor anything else is charged, and the summary says what it came
-    to."""
+    nobody stated.  Halite with its sodium made magnesium, which is
+    found only as Mg2+: neither the metal nor the chloride is charged,
+    and the summary says what the cell came to.  (A cell of metals
+    alone, which this test once made by turning the chlorides into
+    sodium, is a metal and has no states to guess.)"""
     for site in halite.sites:
-        if site.element == "Cl":
-            site.element = "Na"
+        if site.element == "Na":
+            site.element = "Mg"
     _model, _projection, root, summary = view(
         halite, (1, 0.3, -1), style="ball_stick", boundary="bonded")
     assert all(n.get("Charge") is None for n in nodes(root))
@@ -982,7 +984,228 @@ def test_missing_hydrogens_and_disorder_are_said(mof5):
     assert summary.no_hydrogens and summary.disordered == 1
     assert summary.short > 0
     assert "no hydrogens" in summary.text
-    assert "every alternative at once" in summary.text
+    # Not "every alternative at once": a site partly occupied by one
+    # atom, a water in a pore, has no alternative to be drawn over.
+    assert "1 atom from partly occupied sites" in summary.text
     assert "still a bond short" in summary.text
     *_rest, whole = view(mof5, boundary="bonded")
     assert not whole.no_hydrogens and whole.disordered == 0
+
+
+def test_carbon_with_nothing_missing_is_not_said_to_lack_hydrogens():
+    """Dry ice, diamond and graphite have no hydrogens to leave out,
+    and were said to be missing theirs for having carbon and none."""
+    *_rest, summary = view(dry_ice(), boundary="bonded")
+    assert not summary.no_hydrogens
+    assert "no hydrogens" not in summary.text
+
+
+def test_a_disorder_only_the_folded_hydrogens_carry_is_said(mof5):
+    """A disordered methyl's half hydrogens are only ever in its label
+    (ZIF-8's ``CH6``), and a count of the atoms drawn said nothing of
+    them."""
+    halved = mof5.copy()
+    for site in halved.sites:
+        if site.element == "H":
+            site.occupancy = 0.5
+    halved.touch()
+    *_rest, summary = view(halved, boundary="bonded")
+    assert summary.folded_hydrogens and summary.disordered > 0
+    assert "from partly occupied sites" in summary.text
+
+
+def test_a_metal_state_from_the_cell_s_balance_is_said():
+    """Rutile with titanium at its common +3 is -2 a cell; +4 is the
+    one state it is found in that balances, and the summary says that
+    it came from the balance."""
+    rutile = read_cif(ROOT / "resources" / "samples" / "simple"
+                      / "TiO2.cif")
+    _model, _projection, root, summary = view(rutile, (1, 0.3, -1),
+                                              style="ball_stick",
+                                              boundary="bonded")
+    assert summary.from_balance == ("Ti",)
+    assert "Ti +4 from charge balance" in summary.text
+    assert _charges_by_element(root) == {"22": {"4"}, "8": {"-2"}}
+
+
+def test_a_bond_written_double_is_never_wedged():
+    """Dimethyl sulfone seen down -z with wedges on: an S=O, single on
+    the screen and double on the page, was written Order="2" and
+    hashed, which ChemDraft reads as a hashed double.  A wedge is a
+    single bond both ways."""
+    sulfone = a_box(
+        ["C", "S", "C", "O", "O", "H", "H", "H", "H", "H", "H"],
+        [(1.237, 1.217, -0.055), (0.0, 0.0, -0.433),
+         (-1.440, 0.621, 0.400), (0.386, -1.240, 0.211),
+         (-0.255, 0.054, -1.859), (0.913, 2.183, -0.446),
+         (2.171, 0.914, -0.533), (1.398, 1.262, 1.028),
+         (-2.264, -0.073, 0.221), (-1.677, 1.605, -0.004),
+         (-1.229, 0.683, 1.469)], a=30.0)
+    for direction in ((0, 0, -1), (1, 0, 0), (0.3, 0.2, -1)):
+        root = _written(sulfone, cdxml.DrawOptions(wedges=True),
+                        direction=direction)
+        orders = {b.get("Order") for b in bonds(root)}
+        assert "2" in orders
+        assert not [b for b in bonds(root)
+                    if b.get("Order") == "2" and b.get("Display")]
+
+
+def test_a_view_that_cuts_the_balancing_charges_says_so():
+    """Co-BDP's default view draws four Co2+ and cuts every azolate N
+    that balances them: the drawing carries +8 for a cell that is
+    neutral, and the summary says why in one clause."""
+    co_bdp = read_cif(ROOT / "resources" / "samples" / "prepared"
+                      / "Co-BDP.cif")
+    *_rest, summary = view(co_bdp)
+    assert summary.unbalanced is None and summary.cut_balance == 8
+    assert (f"the drawn charges come to +{summary.cut_balance}: the "
+            "view cuts off the atoms that balance them") in summary.text
+
+
+def test_a_metal_carbonyl_is_not_said_to_lack_hydrogens():
+    """Cr(CO)6 has no hydrogen to leave out.  Its carbons, drawn C=O
+    on a single Cr-C, are a bond short, and that is what is said."""
+    rows = [("Cr", (0.0, 0.0, 0.0))]
+    for d in np.concatenate((np.eye(3), -np.eye(3))):
+        rows += [("C", tuple(d * 1.90)), ("O", tuple(d * 3.04))]
+    carbonyl = a_box([e for e, _x in rows], [x for _e, x in rows])
+    *_rest, summary = view(carbonyl, (1, 2, 3), style="ball_stick",
+                           boundary="bonded")
+    assert not summary.no_hydrogens and summary.short == 6
+    assert "no hydrogens" not in summary.text
+    assert "6 atoms with every bond drawn still a bond short" in (
+        summary.text)
+
+
+def test_a_hidden_hydrogen_is_not_counted_as_drawn():
+    """NH4Cl with one hydrogen half there, hidden by Show Only
+    Selected and drawn with the hydrogens explicit: it is not on the
+    page, and was said to be drawn as though present."""
+    tetra = np.array([[1, 1, 1], [-1, -1, 1], [1, -1, -1],
+                      [-1, 1, -1]]) / np.sqrt(3)
+    salt = a_box(["N", "H", "H", "H", "H", "Cl"],
+                 [(0, 0, 0)] + [tuple(1.02 * d) for d in tetra]
+                 + [(3.5, 3.5, 3.5)])
+    salt.sites[1].occupancy = 0.5
+    salt.touch()
+    hidden = np.array([False, True, False, False, False, False])
+    model = build_scene(salt, ViewSettings(boundary="bonded"),
+                        view_direction=(0, 0, -1), hidden=hidden)
+    lo, hi = model.bounds()
+    projection = projection_from((0, 0, -1), (0, 1, 0), True,
+                                 (800, 800), (lo[0], hi[0], lo[1], hi[1],
+                                              lo[2], hi[2]))
+    summary = cdxml.summarise(
+        model, projection, salt, hidden=hidden,
+        options=cdxml.DrawOptions(fold_hydrogens=False))
+    assert summary.disordered == 0
+    assert "from partly occupied sites" not in summary.text
+    shown = cdxml.summarise(
+        model, projection, salt, options=cdxml.DrawOptions(
+            fold_hydrogens=False),
+        hidden=np.zeros(6, bool))
+    assert shown.disordered == 1
+
+
+def test_a_folded_hidden_hydrogen_is_said_as_its_label_has_it():
+    """The same NH4Cl with the hydrogens folded: the label is NH4, the
+    hidden half hydrogen in it, and the summary said it was left out
+    and drawn from no partly occupied site."""
+    tetra = np.array([[1, 1, 1], [-1, -1, 1], [1, -1, -1],
+                      [-1, 1, -1]]) / np.sqrt(3)
+    salt = a_box(["N", "H", "H", "H", "H", "Cl"],
+                 [(0, 0, 0)] + [tuple(1.02 * d) for d in tetra]
+                 + [(3.5, 3.5, 3.5)])
+    salt.sites[1].occupancy = 0.5
+    salt.touch()
+    hidden = np.array([False, True, False, False, False, False])
+    *_rest, root, summary = view(salt, (1, 2, 3), hidden=hidden,
+                                 boundary="bonded")
+    labels = {n.get("Element"): n.get("NumHydrogens")
+              for n in nodes(root)}
+    assert labels["7"] == "4"
+    assert summary.hidden == 0 and summary.disordered == 1
+    assert "hidden" not in summary.text
+
+
+def test_a_drawn_disorder_or_a_lone_ion_is_not_a_view_s_cut():
+    """A sodium beside two half chlorides, all drawn, comes to -1
+    because both alternatives are drawn, and a zinc stated +2 with
+    nothing else in the cell to +2: neither is a view cutting off what
+    balances it, which was said of both."""
+    salt = a_box(["Na", "Cl", "Cl"], [(0, 0, 0), (2.8, 0, 0),
+                                       (-2.8, 0, 0)])
+    salt.sites[1].occupancy = salt.sites[2].occupancy = 0.5
+    salt.sites[0].charge, salt.sites[1].charge = 1.0, -1.0
+    salt.sites[2].charge = -1.0
+    salt.touch()
+    zinc = a_box(["Zn"], [(0, 0, 0)])
+    zinc.sites[0].charge = 2.0
+    zinc.touch()
+    for structure in (salt, zinc):
+        *_rest, summary = view(structure, (1, 2, 3), boundary="bonded")
+        assert summary.cut_balance == 0
+        assert "cuts off" not in summary.text
+
+
+def test_a_neutral_pair_hidden_beside_a_drawn_disorder_is_no_cut():
+    """The sodium and both half chlorides drawn, and a whole Na+ Cl-
+    pair hidden: the drawn charges come to nothing counted by
+    occupancy, and the pair left out to nothing, so the view has cut
+    nothing that balances them -- the -1 was said to be its cut."""
+    salt = a_box(["Na", "Cl", "Cl", "Na", "Cl"],
+                 [(0, 0, 0), (2.8, 0, 0), (-2.8, 0, 0), (0, 5, 5),
+                  (2.8, 5, 5)])
+    salt.sites[1].occupancy = salt.sites[2].occupancy = 0.5
+    salt.touch()
+    hidden = np.array([False, False, False, True, True])
+    *_rest, summary = view(salt, (1, 2, 3), boundary="bonded",
+                           hidden=hidden)
+    assert summary.cut_balance == 0 and summary.charges == 3
+    hidden = np.array([False, False, True, True, True])
+    *_rest, summary = view(salt, (1, 2, 3), boundary="bonded",
+                           hidden=hidden)
+    assert summary.cut_balance == 0.5
+
+
+def test_a_carbene_is_written_dative_to_its_copper():
+    """The NHC-CuCl model through the writer: the carbon's bond to
+    copper is written dative, from the carbon, and the copper +1, as
+    the cell decided.  The writer's own rule makes a carbon's bond to a
+    metal the metal's own: written single, the copper lost its +1 and
+    the carbon its lone pair."""
+    ring_ = [(1.15 * np.cos(t), 1.15 * np.sin(t), 0.0)
+             for t in np.arange(5) * 2 * np.pi / 5]
+    elements = ["C", "N", "C", "C", "N"]
+    cart = list(ring_)
+    for j, r in [(1, 2.16), (4, 2.16), (2, 2.20), (3, 2.20)]:
+        elements.append("H")
+        cart.append(tuple(np.array(ring_[j]) * r / 1.15))
+    elements += ["Cu", "Cl"]
+    cart += [(3.00, 0.0, 0.0), (5.13, 0.0, 0.0)]
+    nhc = a_box(elements, cart, a=20.0)
+    *_rest, root, summary = view(nhc, (1, 2, 3), style="ball_stick",
+                                 boundary="bonded")
+    by_id = {n.get("id"): n for n in nodes(root)}
+    dative = [(by_id[b.get("B")].get("Element", "6"),
+               by_id[b.get("E")].get("Element", "6"))
+              for b in bonds(root) if b.get("Order") == "dative"]
+    assert ("6", "29") in dative
+    charges = _charges_by_element(root)
+    assert charges["29"] == {"1"} and charges["17"] == {"-1"}
+    assert charges[None] == {None} and charges["7"] == {None}
+    assert sorted(b.get("Order") for b in bonds(root)
+                  if b.get("Order") == "2") == ["2"]
+
+
+def test_a_metal_state_the_balance_cannot_settle_is_said():
+    """A vanadyl's oxygen at 1.95 A could be a hydroxide missing its
+    hydrogen; it is a bond short, so no state for the vanadium is
+    taken from the balance, and the summary says what held it back."""
+    from tests.test_kekule import _vanadyl
+    *_rest, summary = view(_vanadyl(1.95), (1, 2, 3), style="ball_stick",
+                           boundary="bonded")
+    assert summary.withheld == ("short", 1)
+    assert summary.from_balance == ()
+    assert ("no metal state taken from the balance while 1 atom is a "
+            "bond short") in summary.text

@@ -789,8 +789,10 @@ class DocumentSet:
             return
         from xtal.io import exchange
         from xtalapp.chemdraft import view_of
-        view = view_of(self.window, document)
         try:
+            # Inside the guard: a zero or NaN camera is refused by
+            # view_of, and said like any other reason not to write.
+            view = view_of(self.window, document)
             target.parent.mkdir(parents=True, exist_ok=True)
             written = exchange.write_for_chemdraft(document.structure,
                                                    target, view=view)
