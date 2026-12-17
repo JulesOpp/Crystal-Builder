@@ -494,6 +494,36 @@ class AppSettings:
         else:
             self._q.setValue("bonds/default_rules", json.dumps(rules))
 
+    # -- exports -------------------------------------------------------
+
+    @property
+    def chemdraw_options(self):
+        """How Export to ChemDraw last drew, as ``cdxml.DrawOptions``.
+
+        Send to ChemDraft and Export Image's CDXML draw the same way
+        without asking, so the one place the choice is made is the
+        dialog.  Read leniently (``cdxml.options_from_dict``): a value
+        a later version wrote, or a hand-edited one, is the default
+        rather than an export that will not start.  The default --
+        before the dialog has ever been answered -- is the file as it
+        always was.
+        """
+        from xtal.io import cdxml
+        stored = self._q.value("export/chemdraw_options", "")
+        if not stored:
+            return cdxml.DrawOptions()
+        try:
+            data = json.loads(str(stored))
+        except (json.JSONDecodeError, TypeError, ValueError):
+            return cdxml.DrawOptions()
+        return cdxml.options_from_dict(data)
+
+    @chemdraw_options.setter
+    def chemdraw_options(self, options) -> None:
+        from xtal.io import cdxml
+        self._q.setValue("export/chemdraw_options",
+                         json.dumps(cdxml.options_to_dict(options)))
+
     # -- view defaults -------------------------------------------------
 
     def default_view(self) -> dict:

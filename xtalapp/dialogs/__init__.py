@@ -59,6 +59,8 @@ _BY_NAME = {
     "scan": ("xtalapp.dialogs.scan", "ScanDialog"),
     "thermo": ("xtalapp.dialogs.thermo", "ThermoDialog"),
     "orca-input": ("xtalapp.dialogs.orca_input", "OrcaInputDialog"),
+    "chemdraw-export": ("xtalapp.dialogs.chemdraw_export",
+                        "ChemDrawExportDialog"),
 }
 
 

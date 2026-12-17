@@ -207,6 +207,9 @@ class ExportDialog(QDialog):
         options = {
             "selection_only": self.selection_only.isChecked()
             and self.selection_only.isEnabled(),
+            # By name: two formats write .cif, and the extension
+            # alone always chooses the first.
+            "fmt": self.current_format().name,
         }
         if self.current_format().name == "cif":
             options["expand_to_p1"] = self.as_p1.isChecked()

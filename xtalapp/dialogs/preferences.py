@@ -501,7 +501,7 @@ class _Command(QWidget):
 #: and its parameters sit under it, indented, because none of them
 #: means anything without it.
 _PROGRAM_ROWS = ("tools/zeopp", "tools/dftb", "tools/tblite",
-                 "tools/xtb", "tools/blender")
+                 "tools/xtb", "tools/blender", "tools/chemdraft")
 _UNDER = {"tools/dftb": ("tools/waveplot", "tools/modes",
                          external.SLATER_KOSTER)}
 #: Not engines: data a program reads.  Their own group, last.

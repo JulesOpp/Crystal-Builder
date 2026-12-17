@@ -282,6 +282,12 @@ def _from_small_structure(small, block, path: Path) -> Structure:
             f"so that bonds can name their atoms")
     read_bonds(block, structure)
     read_perception(block, structure)
+    from xtal.io import exchange
+    disagreement = exchange.check(block, structure)
+    if disagreement:
+        structure.meta.setdefault("warnings", []).append(
+            f"{disagreement}; it was ignored, and the structure is "
+            f"what the file's sites and symmetry say")
     return structure
 
 
@@ -371,17 +377,20 @@ def read_perception(block, structure) -> None:
     from xtal.core.bonding import BondRules
     from xtal.io.cif_writer import PERCEIVED_COUNT, PERCEIVED_TAGS
 
-    ones = _column(block, PERCEIVED_TAGS[0])
-    if not ones:
+    ones, twos, images, lengths = columns = [
+        _column(block, tag) for tag in PERCEIVED_TAGS]
+    count = block.find_value(PERCEIVED_COUNT)
+    if not any(columns) and count is None:
+        return
+    if any(columns) and len({len(c) for c in columns}) != 1:
+        # A table with a column missing is not the empty graph only
+        # the count alone stands for; read as one, it unbonded every
+        # atom.  It is ignored, and the cell perceived as before.
         return
     cell = p1.expand(structure)
     try:
-        if int(gemmi.cif.as_string(
-                block.find_value(PERCEIVED_COUNT) or "")) \
-                != cell.n_atoms:
+        if int(gemmi.cif.as_string(count or "")) != cell.n_atoms:
             return
-        twos, images, lengths = (_column(block, tag)
-                                 for tag in PERCEIVED_TAGS[1:])
         matrix = structure.lattice.matrix
         bonds = []
         for n, one in enumerate(ones):

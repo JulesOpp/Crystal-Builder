@@ -439,37 +439,78 @@ class WindowSession(Session):
     def render(self, path: PathName, view: View = "diagonal",
                size: tuple[int, int] = (800, 600),
                style: str | None = None, highlight: Sequence[int] = (),
-               show_cell: bool | None = None) -> VerbResult:
-        """The tab's viewport, drawn to a PNG: the person's view, in
+               show_cell: bool | None = None,
+               draw_style: str | None = None,
+               depth_cue: bool | list[float] = False,
+               color_by_element: bool = False,
+               wedges: bool | None = None, cell: bool = True,
+               explicit_hydrogens: bool = False,
+               oxidation_states: bool = False) -> VerbResult:
+        """The tab's viewport, drawn to a PNG -- or written as CDXML
+        for ChemDraw, through the same camera: the person's view, in
         the tab's style and size.  ``view`` other than ``"diagonal"``
         -- an axis, ``[u, v, w]`` or ``{"hkl": [h, k, l]}`` -- turns
-        the camera for the picture and back after it."""
-        from xtal.agent.render import as_view
+        the camera for the picture and back after it.  A ``.cdxml``
+        is drawn with the options asked for, as Export to ChemDraw's
+        dialog would draw it; asked for nothing, it is the file the
+        export always wrote, not the person's last choice in the
+        dialog, so an assistant's file does not change with it."""
+        from xtal.agent.render import (
+            SUFFIXES,
+            as_view,
+            drawing_chosen,
+            drawing_options,
+        )
 
         path = Path(path)
-        if path.suffix.lower() != ".png":
-            raise ValueError(f"render writes a .png, not {path.name}")
+        if path.suffix.lower() not in SUFFIXES:
+            raise ValueError(f"render writes a .png or a .cdxml, not "
+                             f"{path.name}")
         view = as_view(view)
+        drawing = drawing_chosen(
+            path, draw_style=draw_style, depth_cue=depth_cue,
+            color_by_element=color_by_element, wedges=wedges, cell=cell,
+            explicit_hydrogens=explicit_hydrogens,
+            oxidation_states=oxidation_states)
         args = {"path": str(path), "view": view}
         viewport = self.window.tabs.widget(
             self.window.documents.index(self.document))
         if not hasattr(viewport, "save_image"):
             return self._answer_refused("render", args, Diagnostic(
                 "RENDER_UNAVAILABLE", "this tab has no viewport to draw"))
+        if drawing and not hasattr(viewport, "save_cdxml"):
+            return self._answer_refused("render", args, Diagnostic(
+                "RENDER_UNAVAILABLE",
+                "this tab's viewport cannot write a drawing for ChemDraw"))
         # Gone first, so a picture left by an earlier call is not taken
         # for this one's.
         path.unlink(missing_ok=True)
+        options = drawing_options(drawing, self.document.view,
+                                  self.structure)
         with _turned(viewport, self.structure.lattice, view):
-            viewport.save_image(path, magnification=1)
+            if options is not None:
+                # save_image writes a .cdxml with no options: the
+                # drawing asked for would be dropped on the way.
+                viewport.save_cdxml(path, options=options)
+            else:
+                viewport.save_image(path, magnification=1)
         if not path.exists():
             return self._answer_refused("render", args, Diagnostic(
                 "RENDER_UNAVAILABLE", "the viewport wrote no picture"))
         n = self.n_atoms
         # The size, style and highlight asked for are the tab's own
         # here; said in the answer rather than left to be guessed.
-        answer = VerbResult("render", True, f"wrote {path}",
-                            atoms_before=n, atoms_after=n,
-                            data={**args, "honoured": ["path", "view"]})
+        data = {**args, "honoured": ["path", "view", *drawing]}
+        if options is not None:
+            from xtal.io import cdxml
+            data["drawing"] = cdxml.options_to_dict(options)
+        said = f"wrote {path}"
+        summary = getattr(viewport, "last_summary", None)
+        if path.suffix.lower() == ".cdxml" and summary is not None:
+            said += f": {summary.text}"
+            data["summary"] = summary.text
+        answer = VerbResult("render", True, said,
+                            atoms_before=n, atoms_after=n, data=data)
         self._record("render", {"path": str(path), "view": view},
                      answer)
         return answer

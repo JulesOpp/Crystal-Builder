@@ -197,7 +197,8 @@ def _picture(answer: VerbResult):
 
     content = [TextContent(type="text", text=to_json(answer.to_dict(),
                                                      compact=True))]
-    if answer.ok:
+    # A .cdxml is chemistry for ChemDraw, not a picture to look at.
+    if answer.ok and answer.data["path"].lower().endswith(".png"):
         png = Path(answer.data["path"]).read_bytes()
         content.append(ImageContent(
             type="image", data=base64.b64encode(png).decode("ascii"),
