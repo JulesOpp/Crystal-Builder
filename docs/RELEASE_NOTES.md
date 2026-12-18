@@ -4,6 +4,54 @@ Build, manipulate, analyse and export crystal structures. Read and
 write CIF, edit symmetry and bonding, run a force field, DFTB+ or
 Zeo++ on the result.
 
+## Crystal Builder 1.2.0
+
+Everything since 1.1.1. Install it over 1.1; your workspaces and
+preferences carry over.
+
+### New
+
+- **Cell ▸ Reciprocal space…** draws the crystal's Brillouin zone
+  and its high-symmetry path, which can be turned, clicked into a
+  path of your own or typed. The coordinates export for Quantum
+  ESPRESSO, VASP, DFTB+, phonopy, CASTEP, CP2K and CSV, and every
+  file says which cell they belong to. A layer with vacuum beside it
+  gets a flat zone and a path in its plane. `xtal kpath` does the
+  same from the command line.
+- **Single-metal nodes in the MOF builder**, so ZIF-8-type
+  frameworks build from the picker, the command line and an agent.
+  PORMAKE2 is vendored beside PORMAKE for them, with its 1092
+  blocks. A metal's shape is held (`Zn_T4`, the default) or left to
+  the net, and the charge is screened with a warning. `xtal run
+  mof.random` builds random frameworks.
+- **File ▸ Export as STL… in 1 to 16 colors**: at 2 or more it
+  writes a 3MF that Bambu Studio, Orca and PrusaSlicer open as one
+  object with a part per color, each on its own filament, and an STL
+  of each color beside it. This needs no Blender.
+- **PDB files open.** Bonds are the file's `CONECT` records and
+  nothing else, a file with no cell opens as a molecule in a box, and
+  alternate locations become atom groups.
+- **File ▸ Export to Draw**: a ChemDraw (CDXML) export of the view
+  with its own dialog (ACS or Skeletal, depth cue, colour by
+  element, wedges, the cell box), and the ChemDraft round trip.
+
+### Changed
+
+- **DFTB+ band structures follow the crystal's path**, from the
+  symmetry of its atoms. A centred crystal in its conventional cell
+  (halite, MOF-5, HKUST-1) used to get the simple-cubic path; the
+  dialog now says its bands are folded and offers the primitive
+  cell.
+
+### Fixed
+
+- On Windows, a save waits out a file that Windows will not yet let
+  be replaced, rather than failing.
+- A short Rietveld fit shows its atoms moving in the preview.
+- A powder fit's `fit.xy` states its encoding.
+- The Brillouin zone of a strongly skewed cell is drawn at its own
+  size, not several times too large.
+
 ## Crystal Builder 1.1.1
 
 Fixes and a better Pawley step, over 1.1.0. Install it over 1.1;
@@ -306,6 +354,8 @@ Bundled and working, with nothing to install:
 - **The MOF builder.** PORMAKE is vendored into the application — its
   867 building blocks and the RCSR topologies included — so a
   framework from a net, a node and a linker needs nothing else.
+  PORMAKE2 and its 1092 blocks come with it, for single-metal nodes.
+- **seekpath**, for the Brillouin zone and its k-path.
 - **RDKit and the 2D sketcher**, so *Build a molecule with the 2D
   sketcher…* and every window that draws a molecule work.
 - **matplotlib**, for the PXRD pattern window: zooming, overlaying a
