@@ -460,7 +460,8 @@ metals a synthesis votes for. Decided with Julius:
 - both PORMAKE2's `M1`-`M88` (the net decides) and shape-held
   templates, shape held by default;
 - the copied block files stay byte for byte, and the metal makes up
-  the M-donor distance with PORMAKE2's `_target_distance`;
+  the M-donor distance with PORMAKE2's `_target_distance`, or for a
+  pyridine with the crystals' (`metal_nodes.PYRIDYL_N`);
 - symmetric rotation by energy is an option, not the default;
 - random generation is CLI only.
 

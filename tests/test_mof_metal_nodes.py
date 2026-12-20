@@ -22,7 +22,14 @@ from xtal.mof.catalog import (
     has_ase,
     pormake2_blocks,
 )
-from xtal.mof.metal_nodes import CODES, ELEMENTS, named, templates
+from xtal.mof.metal_nodes import (
+    CODES,
+    ELEMENTS,
+    PYRIDYL_N,
+    measured_pyridyl_lengths,
+    named,
+    templates,
+)
 
 pytestmark = [
     pytest.mark.skipif(
@@ -383,6 +390,62 @@ def test_an_assistant_is_told_the_charge_by_its_code(tmp_path):
 
     assert session.built.ok
     assert len(found) == 1 and "allows +2" in found[0].message
+
+
+# ----------------------------------------- a pyridine, from crystals
+
+@pytest.mark.slow
+def test_the_pyridine_table_is_what_pormakes_crystal_nodes_measure(
+        catalog):
+    """``PYRIDYL_N`` is read off PORMAKE's 867 blocks, which were cut
+    from crystals; a block or a rounding changed shows here, not as a
+    bond length nobody checked."""
+    root = str(database_root())
+    blocks = [b for b in catalog.building_blocks()
+              if b.path is not None and str(b.path).startswith(root)]
+
+    assert len(blocks) == 867
+    assert measured_pyridyl_lengths(blocks) == PYRIDYL_N
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("net, node, length", [
+    ("sql", "Cu_SP4", 2.04), ("pcu", "Cu_OC6", 2.06),
+    ("dia", "Zn_T4", 2.15)])
+def test_a_pyridine_on_a_lone_metal_is_as_long_as_in_its_crystals(
+        catalog, tmp_path, net, node, length):
+    """4,4'-bipyridine.  PORMAKE2's radii made Cu-N 2.13 and Zn-N 2.03;
+    copper's pyridines are 2.04 in the crystals and zinc's 2.15."""
+    outcome, _lines = _built(catalog, tmp_path, net, node, "P2E207")
+    (metal,) = outcome.metals
+
+    assert metal.lengths == pytest.approx((length, length), abs=0.005)
+
+
+@pytest.mark.parametrize("metal, block, length", [
+    ("Zn", "P2E207", 2.15),
+    ("Zn", "P2E27", None),
+    ("Mg", "P2E207", None),
+])
+def test_only_a_pyridine_on_a_metal_its_crystals_have_is_resized(
+        metal, block, length):
+    """An imidazolate stays PORMAKE2's, which builds ZIF-8 nearer its
+    cell than the crystals' 1.99 does, and a metal no crystal here has
+    a pyridine on keeps PORMAKE2's radii."""
+    import xtal.mof.pormake2 as pm
+    from xtal.mof.pormake2._framework_assembler import (
+        _reach,
+        _target_distance,
+    )
+
+    bb = pm.BuildingBlock(str(pormake2_blocks() / f"{block}.xyz"))
+    x = int(bb.connection_point_indices[0])
+    role = bb.atoms.info["x_role_map"][x]
+    gap = 0.9
+    expected = length or _target_distance(metal, "N", role)
+
+    assert _reach(metal, bb, x, 4) == pytest.approx(expected - gap,
+                                                    abs=0.01)
 
 
 # --------------------------------------------- our changes to PORMAKE2

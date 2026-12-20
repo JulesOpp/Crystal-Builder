@@ -54,8 +54,16 @@ ONE_METAL = frozenset({PYRIDYL, IMIDAZOLATE})
 #: What a point of such a linker is, in the words of PORMAKE2's own
 #: block files, and the charge it brings the metal.  Written after the
 #: bonds, it is what makes the block's ends ``donor`` ones
-#: (:attr:`xtal.mof.catalog.BuildingBlock.ends`).
+#: (:attr:`xtal.mof.catalog.BuildingBlock.ends`).  A neutral nitrogen
+#: says which it is, because a pyridine's bond to its metal is sized
+#: from crystals of pyridines (:data:`xtal.mof.metal_nodes.PYRIDYL_N`)
+#: and an amine's or an imidazole's is not.
 _STATED = {PYRIDYL: ("pyridine_N", 0.0), IMIDAZOLATE: ("azolate", -0.5)}
+
+#: The other neutral nitrogens, named as no v2 file names them so that
+#: PORMAKE2 sizes them as it did before: its table's ``chain_N`` is
+#: 0.05 A shorter than what a DABCO was built with.
+_NEUTRAL_ROLES = ("pyridine_N", "imidazole_N", "amine_N")
 
 #: Each kind in the report's sentence about the block.
 WHOSE = {
@@ -81,6 +89,9 @@ class LinkerBlock:
     topicity: int
     name: str               # the block's file name, without .xyz
     donor: str = CARBOXYLATE
+    #: What each point is in a v2 file's words; ``""`` where the block
+    #: states nothing (a carboxylate's points are the node's).
+    role: str = ""
 
     @property
     def is_edge(self) -> bool:
@@ -125,6 +136,7 @@ class _Donor:
     kind: str
     at: tuple[int, ...]
     gone: tuple[int, ...] = ()
+    role: str = ""
 
 
 def _donors(molecule) -> list[_Donor]:
@@ -139,8 +151,9 @@ def _donors(molecule) -> list[_Donor]:
     for ring in molecule.GetRingInfo().AtomRings():
         if precedent.is_azole(molecule, ring):
             found.append(_azolate(molecule, ring))
-    for smarts in _NEUTRAL:
-        found += [_Donor(PYRIDYL, (n,)) for (n,) in matches(smarts)]
+    for smarts, role in zip(_NEUTRAL, _NEUTRAL_ROLES, strict=True):
+        found += [_Donor(PYRIDYL, (n,), role=role)
+                  for (n,) in matches(smarts)]
     return sorted(found, key=lambda d: d.at)
 
 
@@ -233,10 +246,22 @@ def linker_block(text: str) -> LinkerBlock:
     # What the file states is in its name, because a block that exists
     # is kept: one written before its ends were stated would go on
     # being read as carbon-ended, and refused by every lone metal.
-    role, _ = _STATED.get(kind, ("", 0.0))
+    role = _role(kind, donors)
     said = f"{smiles} {role}" if role else smiles
     digest = hashlib.sha1(said.encode("utf-8")).hexdigest()[:8]
-    return LinkerBlock(smiles, star, topicity, f"SYN-{digest}", kind)
+    return LinkerBlock(smiles, star, topicity, f"SYN-{digest}", kind,
+                       role)
+
+
+def _role(kind: str, donors) -> str:
+    """What the block's file says its points are: one word for all of
+    them, ``n_donor`` where its neutral nitrogens are of two kinds."""
+    if kind not in ONE_METAL:
+        return ""
+    if kind == IMIDAZOLATE:
+        return _STATED[kind][0]
+    roles = sorted({d.role for d in donors})
+    return roles[0] if len(roles) == 1 else "n_donor"
 
 
 def _cut(molecule, donors) -> tuple[str, int]:
@@ -318,7 +343,8 @@ def write_linker(linker: LinkerBlock, folder) -> Path | None:
 def _stating(text: str, linker: LinkerBlock) -> str:
     """A block's text with what its points are, as a v2 file says it:
     one role, oxidation state and donor count each, then the charge."""
-    role, state = _STATED[linker.donor]
+    state = _STATED[linker.donor][1]
+    role = linker.role or _STATED[linker.donor][0]
     n = linker.topicity
     return text.rstrip("\n") + "\n" + "\n".join((
         f"# x_roles = {','.join([role] * n)}",

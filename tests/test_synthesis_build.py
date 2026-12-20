@@ -315,6 +315,26 @@ def test_a_typed_linker_states_the_ends_a_joint_is_allowed_by(
     assert block.stated_charge == charge
 
 
+@needs_rdkit
+@pytest.mark.parametrize("smiles, role", [
+    ("c1cnccn1", "pyridine_N"),
+    ("C1CN2CCN1CC2", "amine_N"),
+    ("c1cn(cn1)-c1ccc(cc1)-n1ccnc1", "imidazole_N"),
+    ("Cc1ncc[nH]1", "azolate"),
+])
+def test_a_neutral_nitrogen_says_which_kind_it_is(smiles, role,
+                                                  tmp_path):
+    """Only a pyridine's bond to its metal is sized from crystals of
+    pyridines; a DABCO stated as one would be built 0.1 A long on
+    zinc."""
+    from xtal.mof.catalog import read_building_block
+
+    block = read_building_block(typed_linker.write_linker(
+        typed_linker.linker_block(smiles), tmp_path))
+
+    assert set(block.endpoint_metadata["x_roles"]) == {role}
+
+
 def test_a_lone_metal_is_the_one_typed_not_the_precedents(catalog):
     """ZIF-67 from a cobalt salt: its nearest precedents are ZIF-8's,
     and came out as zinc."""
@@ -661,7 +681,7 @@ def test_a_linker_that_cannot_be_built_with_fails_before_any_vote():
     ("cobalt nitrate", "2-methylimidazole", "sod", "Co_T4",
      ("Co", "N"), 2.0),
     ("copper nitrate", "pyrazine", "sql", "Cu_SP4",
-     ("Cu", "N"), 2.03),
+     ("Cu", "N"), 2.04),
     ("nickel acetate", BDP, "fcu", "N439", ("C", "C"), 1.5),
     ("zinc chloride", BTDD, "pcu", "MFU4l_Kuratowski", ("N", "Zn"),
      2.1),
@@ -672,7 +692,9 @@ def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
     and node each is known for, with every metal bonded at the length
     it should be and nothing overlapping.  Within 0.15 A: an
     imidazolate is bent and a net's edge is straight, so ZIF-8 comes
-    out at 1.89 to 1.94 and its cell 2 % short."""
+    out at 1.89 to 1.94 and its cell 2 % short.  Copper's pyrazine is
+    the crystals' 2.04 (``metal_nodes.PYRIDYL_N``), not the radii's
+    2.13, to the hundredth."""
     from xtal.core import bonding, p1
 
     action = synthesis.SYNTHESIS.action("build")
@@ -691,6 +713,9 @@ def test_a_framework_of_nitrogen_donors_is_built_from_its_synthesis(
     assert min(abs(x - length) for x in lengths) < 0.15
     if node in ("Zn_T4", "Co_T4", "Cu_SP4"):
         assert max(abs(x - length) for x in lengths) < 0.15
+    if node == "Cu_SP4":
+        assert lengths == pytest.approx([length] * len(lengths),
+                                        abs=0.01)
 
 
 @needs_rdkit

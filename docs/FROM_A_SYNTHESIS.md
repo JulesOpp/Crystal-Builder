@@ -162,7 +162,12 @@ cluster drawn twice). Three steps:
   `blocks/`, where the MOF builder reads the blocks a person draws.
 - **A lone metal as a node.** The catalogue's shape-held single metal
   (`Zn_T4`, `xtal/mof/metal_nodes.py`) of the coordination shape nearest
-  the slot's own angles, built by PORMAKE2, which sets the M-N length.
+  the slot's own angles, built by PORMAKE2, which sets the M-N length
+  from covalent radii -- except a pyridine's on a metal PORMAKE's
+  crystal-cut nodes have one on, which is their median
+  (`metal_nodes.PYRIDYL_N`: Cu-N 2.04 where the radii gave 2.13, Zn-N
+  2.15 where they gave 2.03). An imidazolate keeps PORMAKE2's: the
+  crystals' 1.99 built ZIF-8 2.6 % short, the radii 1.6 %.
   The linker's file states its ends as a v2 block's does (`# x_roles =
   azolate,azolate`, with the charge), which is what lets it meet a metal
   and not a cluster (`xtal/mof/ends.py`). The slot decides the shape,

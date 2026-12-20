@@ -64,6 +64,14 @@ paths:
   what the linker brings, set before the cell is scaled (`_reach` in
   the vendored assembler, off under `as_published`). So a one-metal
   block's X radius is a placeholder, and what it meets decides it.
+  A pyridine (`pyridine`, `pyridine_N`, `pyrimidine_N`) on a metal
+  PORMAKE's crystal-cut nodes have one on takes their median instead,
+  by donor count (`metal_nodes.PYRIDYL_N`, re-measured by a test):
+  the radii built Cu-N at 2.13 for the crystals' 2.04, and Zn-N at
+  2.03 for 2.15. An azolate is left to the radii, which build ZIF-8
+  nearer its cell than its own 1.99 does. A synthesis's linker says
+  which neutral nitrogen it has (`pyridine_N`, `imidazole_N`,
+  `amine_N`), so a DABCO is not sized as a pyridine.
 - **Which end of an edge comes first is the geometry's, in a
   PORMAKE2 build** (`build._ends_in_order`). Both ends are the same
   distance from the middle, and sorted by that distance the last bit

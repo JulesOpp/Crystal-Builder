@@ -575,7 +575,9 @@ def matches_search(block: BuildingBlock, query: str) -> bool:
 #: ``metadata.infer_endpoint_metadata`` says ``azole`` and ``pyridine``.
 ROLE_NAMES = {"azole": "azolate", "pyridine_N": "pyridine",
               "pyrimidine_N": "pyrimidine",
-              "chain_N": "chain nitrogen", "chain_n": "chain nitrogen"}
+              "chain_N": "chain nitrogen", "chain_n": "chain nitrogen",
+              "imidazole_N": "imidazole", "amine_N": "amine",
+              "n_donor": "nitrogen"}
 
 
 def role_names(block: BuildingBlock) -> tuple[str, ...]:
