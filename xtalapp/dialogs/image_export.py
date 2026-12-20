@@ -23,6 +23,13 @@ under its picker for the same reason.  The line matters most for the
 two ends of the list: JPEG throws away the sharp edges that a
 ball-and-stick picture is almost entirely made of, and SVG has no
 resolution to set because it is shapes rather than pixels.
+
+**CDXML is not a picture at all**, but it is the view: ChemDraw gets
+the atoms and bonds on screen, placed as the camera has them
+(:meth:`xtalapp.viewport.widget.ViewportWidget.save_cdxml`), so it
+belongs beside SVG rather than in the Export dialog, which writes the
+structure whatever way it is turned.  It has neither size nor
+background, and both boxes grey out for it.
 """
 
 from __future__ import annotations
@@ -49,9 +56,9 @@ from xtalapp.widgets.tone import HINT, set_tone
 #: ``(label, suffix, filter, note)`` for each format the viewport can
 #: write.  The note is the counterpart of ``ExportDialog``'s
 #: ``keeps_text``: what this format costs, said before the file is
-#: written rather than found afterwards.  SVG is last because it is
-#: the odd one -- the two options above it are both meaningless for
-#: it, and its note is the longest, which is what sizes the row.
+#: written rather than found afterwards.  SVG and CDXML are last
+#: because they are the odd ones -- the options below the picker are
+#: meaningless for them.
 FORMATS = (
     ("PNG image", ".png", "PNG image (*.png)",
      "Lossless, and the only raster format here that keeps a "
@@ -65,6 +72,10 @@ FORMATS = (
     ("SVG (vector)", ".svg", "SVG image (*.svg)",
      "One named, separately editable shape per atom, bond and cell "
      "edge.  Resolution-independent, so there is no size to set."),
+    ("ChemDraw (CDXML)", ".cdxml", "ChemDraw document (*.cdxml)",
+     "The atoms and bonds on screen as chemistry, laid out as the "
+     "camera sees them, at ChemDraw's own bond length.  What is not "
+     "chemistry -- pores, planes, the net -- is left out."),
 )
 
 #: What each format can carry, which is what greys the boxes out.
@@ -179,6 +190,9 @@ class ImageExportDialog(QDialog):
 
     def _on_scale(self) -> None:
         width, height = self.output_size()
+        if self.suffix() == ".cdxml":
+            self.pixels.setText("ChemDraw's 14.4 pt bonds, no pixels")
+            return
         if self.suffix() not in SUPPORTS_SCALE:
             self.pixels.setText(
                 f"{width} x {height} canvas, scales to any size")

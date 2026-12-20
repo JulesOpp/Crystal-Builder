@@ -49,7 +49,10 @@ Every rule below is here because one of those happened.
    they are fractions of: pass on both. A layer with vacuum gets the
    path in its plane.
 11. `render` and look when the task is geometric; numbers first,
-    pixels second.
+    pixels second. A `.cdxml` path writes the view for ChemDraw
+    instead of a picture, drawn as the tool's ChemDraw keywords ask
+    (a style, a depth cue, element colours, wedges, the cell,
+    hydrogens), which are the Export to ChemDraw dialog's.
 12. `save`, and give the person the path.
 
 ## Never

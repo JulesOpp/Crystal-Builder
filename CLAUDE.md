@@ -227,6 +227,8 @@ What must not be got wrong:
 **Files** (`io.md`)
 - The CIF carries the bonds; Export cleans. A foreign `_geom_bond` loop
   is not read as bonding.
+- A ChemDraw drawing's double bonds and charges are the cell's,
+  decided once over it, never over the view.
 
 **The assistant** (`agent.md`)
 - An agent edits through the same commands as a person. A refusal is a

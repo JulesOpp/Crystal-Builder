@@ -219,6 +219,34 @@ def test_the_camera_projects_the_crystal_onto_the_canvas(rutile):
     assert ((xy[:, 1] >= 0) & (xy[:, 1] <= SIZE[1])).all()
 
 
+def test_a_described_camera_projects_as_the_reset_vtk_camera_does():
+    """``projection_from`` is what the CLI draws through, and it has to
+    frame a structure as the window does after Reset View -- or a
+    CDXML written headless is not the picture the window would export.
+    Depth is left out: VTK's clipping range is the bounding box's and
+    ours the sphere's, which only orders the painting."""
+    import vtk
+
+    from xtal.view.projection import projection_from
+
+    d = np.array([1.0, -2.0, 0.5]) / np.linalg.norm([1.0, -2.0, 0.5])
+    bounds = (-3.0, 5.0, -1.0, 2.0, 0.0, 4.0)
+    points = np.random.default_rng(0).uniform(
+        [-3, -1, 0], [5, 2, 4], (20, 3))
+    for parallel in (True, False):
+        renderer = vtk.vtkRenderer()
+        camera = renderer.GetActiveCamera()
+        camera.SetFocalPoint(0, 0, 0)
+        camera.SetPosition(*(-d))
+        camera.SetViewUp(0, 0, 1)
+        camera.SetParallelProjection(parallel)
+        renderer.ResetCamera(*bounds)
+        live = vtk_scene.projection_for(renderer, SIZE)
+        described = projection_from(d, (0, 0, 1), parallel, SIZE, bounds)
+        assert np.allclose(described.to_display(points)[0],
+                           live.to_display(points)[0], atol=1e-6)
+
+
 def test_an_svg_written_from_the_scene_carries_no_raster(rutile,
                                                          tmp_path):
     """What ``Export Image`` writes for ``.svg``.

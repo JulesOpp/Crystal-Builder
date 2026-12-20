@@ -17,7 +17,7 @@ paths:
 
 | Package | What it is |
 |---|---|
-| `xtal/view/` | How a structure is drawn, with no Qt or VTK: the `ViewSettings` record and its checks (`settings.py`), the named styles and the colour scales, moved from `xtalapp/viewport/` (whose old names are aliases of these) so the agent's headless `view`/`set_view` can use them. |
+| `xtal/view/` | How a structure is drawn, with no Qt or VTK: the `ViewSettings` record and its checks (`settings.py`), the named styles and the colour scales; the scene builder (`builder.py`, Structure + ViewSettings -> `SceneModel`), the scene model (`scene.py`, flat arrays of what to draw), the Skeletal style's folding and its cut, wedged and hashed bonds (`sketch.py`), and `Projection` (`projection.py`, world to picture as plain arrays; `projection_from` builds one for a described camera, as VTK frames it after Reset View, and refuses a zero direction; `vtk_scene.projection_for` reads the live one). All moved from `xtalapp/viewport/` (whose old names are aliases of these) so the agent's headless `view`/`set_view` and a headless export can use them. |
 
 ## Invariants
 
