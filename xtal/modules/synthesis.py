@@ -248,6 +248,13 @@ def build_likely(job) -> JobResult:
                     f"alone ({answer.query.salt.metal}) to build it in "
                     f"any state. {_said(answer)}",
             report=result)
+    if not chosen and not tried.attempts:
+        metal = answer.query.salt.metal
+        return JobResult(
+            message=f"Nothing to build: the catalogue has no {metal} "
+                    f"node that fits a net the vote names. "
+                    f"{_said(answer)}",
+            report=result)
     if not chosen:
         return JobResult(
             message=f"Nothing the vote names built as asked. "

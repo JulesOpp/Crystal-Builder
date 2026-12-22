@@ -293,13 +293,22 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
     *skipped* with the reason -- said, because a voted net that cannot
     be tried is something the person should know was not.
 
+    Only nodes that hold the typed metal are tried.  The precedents of
+    a metal seldom met with a linker are another metal's, and TiCl4
+    with BDC opened a zinc framework.
+
     A candidate whose node cannot hold the oxidation state the salt
     states goes after every one that can, and is not left out:
     metals change state in the pot, and MIL-101's chromium(III) is
     made from CrO3.
     """
     have = {t.name for t in catalog.topologies()}
-    voted = _voted_nodes(forecast, linker.donor)
+    metal = forecast.query.salt.metal
+    every = _voted_nodes(forecast, linker.donor)
+    # Before the cut to ``nodes``, so that a precedent's zinc does not
+    # take the place of a titanium cluster further down the vote.
+    voted = [(f, s) for f, s in every if metal in node_metals(f)]
+    others = [f for f, _ in every[:nodes] if metal not in node_metals(f)]
     out, skipped = [], []
     # One row per node, not per net and node: "Zr" missing from five
     # nets is one fact, and five rows of it buried the builds.
@@ -357,6 +366,10 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
                     mismatch=other))
     for node, where in unfit.items():
         skipped.append(Skipped(node, _unfit(node, linker.donor, where)))
+    if others:
+        skipped.append(Skipped(
+            ", ".join(others),
+            f"no {metal} in it: voted by precedents of another metal"))
     out.sort(key=lambda c: (bool(c.mismatch), -c.score, c.net, c.nodes))
     return out, skipped
 

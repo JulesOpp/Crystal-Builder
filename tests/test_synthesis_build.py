@@ -238,7 +238,7 @@ def test_what_cannot_be_tried_is_said_once_each(catalog):
     assert "no 3-connected node" in why["pcu"]
 
     _, skipped = candidates.plan(
-        forecast([("pcu", 0.5), ("fcu", 0.5)], [("Pu9", 1.0)]),
+        forecast([("pcu", 0.5), ("fcu", 0.5)], [("Pu9", 1.0)], "Pu"),
         DITOPIC, catalog)
 
     assert [s.what for s in skipped] == ["Pu9"]
@@ -877,6 +877,44 @@ def test_hkust_1_is_built_with_btc_as_the_three_connected_node():
     assert result.ok, result.message
     assert result.structure.meta["title"].startswith("tbo-SYN-")
     assert "N17" in result.structure.meta["title"]
+
+
+def test_only_nodes_of_the_typed_metal_are_tried(catalog):
+    """TiCl4 with BDC opened a zinc framework and HfCl4 a zirconium
+    one: a metal seldom met with a linker is voted for by the
+    precedents of others.  And those no longer crowd its own cluster
+    out of the first five."""
+    found, skipped = candidates.plan(
+        forecast([("bcu", 1.0)],
+                 [("Zr6", 0.3), ("U", 0.2), ("Ce", 0.2), ("Th", 0.1),
+                  ("Th6", 0.1), ("Hf6", 0.1)], "Hf"),
+        DITOPIC, catalog)
+
+    assert found and {c.node for c in found} == {"Hf6"}
+    assert [(s.what, s.why) for s in skipped] == [
+        ("Zr6, U, Ce, Th, Th6",
+         "no Hf in it: voted by precedents of another metal")]
+
+
+def test_a_cluster_of_two_metals_is_one_of_either(catalog):
+    """Zn2Cd is a node a zinc salt goes into."""
+    found, _ = candidates.plan(
+        forecast([("pcu", 1.0)], [("CdZn2", 1.0)], "Zn"),
+        DITOPIC, catalog)
+
+    assert [c.nodes for c in found] == [((0, "N453"),)]
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_a_metal_with_no_node_to_build_says_so():
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(params=action.coerce({
+        "metal": "titanium", "linkers": "BDC"})))
+
+    assert result.structure is None
+    assert "the catalogue has no Ti node" in result.message
 
 
 def _iron(text):

@@ -188,8 +188,12 @@ cluster drawn twice). Three steps:
 - **The plan.** Each of the first five voted nets the builder has,
   with each of the first five voted nodes, filled with **plain**
   clusters of the linker's donor -- for a carboxylate metals, oxygens
-  and one carbon per connection, no nitrogen -- of exactly the voted metals and the
-  slot's connection count, two per slot at most. Plain only: falling
+  and one carbon per connection, no nitrogen -- of exactly the voted
+  metals and the slot's connection count, two per slot at most. Only
+  nodes holding the typed metal count: a metal seldom met with a linker
+  is voted for by other metals' precedents, and TiCl4 with BDC opened a
+  zinc framework. Those are said in one row, and when the metal has no
+  node on a voted net nothing is built. Plain only: falling
   back on any cluster with the right metal put a zinc porphyrin on the
   first row of Zn + BDC. Ranked by net share times node share. What
   cannot be tried is said once each: a net the builder lacks, a net

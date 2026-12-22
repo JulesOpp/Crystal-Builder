@@ -805,11 +805,6 @@ builds the top n of what the vote names (`synthesis.build`)
 - **Rod nodes**: MIL-53, MOF-74 and Co(BDP) are rod frameworks, built
   by `xtal/mof/rodbuild.py` and not by PORMAKE, so a vote for them has
   nothing to try. MOFid gives no rod token to vote on either.
-- **A carboxylate's node can be another metal's**: the vote names the
-  precedents' metals, so TiCl4 or titanium with BDC, whose nearest
-  precedents are zinc's, opens `sql` on a zinc node. A lone metal under
-  a nitrogen donor is already read as the typed one
-  (`candidates._voted_nodes`); a cluster is not.
 - **Analogue clusters**: a node whose metals no catalogue cluster
   has exactly (Hf6 on fcu) is skipped; the Zr6 cluster with the metal
   swapped, labelled hypothetical, would be the obvious try.
