@@ -165,7 +165,8 @@ What must not be got wrong:
   the detector says whether it worked.
 - A block drawn in the builder goes to `<workspace>/blocks/`.
 - From a synthesis is a vote of precedents, not a prediction, and a
-  build with atoms overlapping is listed, never opened.
+  build with atoms overlapping is listed, never opened. Nor is a node
+  that cannot hold the oxidation state the salt states.
 
 **Molecules** (`molecules.md`)
 - A drawn metal is built with its shape; a molecule with no metal

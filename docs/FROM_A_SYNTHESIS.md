@@ -196,8 +196,8 @@ cluster drawn twice). Three steps:
   with no slot for the linker, a node with no cluster.
 - **The trial.** Built in rank order until *n* have come out as asked
   or 30 s (a parameter) are spent, checked between builds; at least
-  one is always built, and the rest are listed untried with the
-  reason. Anything PORMAKE raises fails that row and the next is
+  one is always built, unless no node can hold the salt's oxidation
+  state (below), and the rest are listed untried with the reason. Anything PORMAKE raises fails that row and the next is
   tried. A build counts when the builder reads back the net it asked
   for. The *n* opened are the highest-ranked such builds, **one per
   net and voted node** -- the catalogue draws Zr6(CO2)6 twice (N14,
@@ -217,6 +217,32 @@ cluster drawn twice). Three steps:
 Unticked, the form is the vote alone, never imports the builder, and
 still answers in a second; the entry needs RDKit only, and a build
 without ase is a failed run saying so rather than a greyed entry.
+
+### The oxidation state
+
+`TiCl4`, `titanium tetrachloride` and `titanium(IV)` state +4 and
+`titanium` states nothing, nor does `iron chloride`
+(`xtal/mof/oxidation.py`). Where the source states one, a candidate
+whose node cannot hold it goes after every one that can, is not built
+or opened, and says so in its row: "not tried: the node holds Fe at +2
+at most, and FeCl3 is +3". It is listed because metals do change state
+in the pot (MIL-101's chromium(III) from CrO3), and the row's
+parameters build it. When no node can hold it nothing opens, and the
+message says to give the metal alone.
+
+What a node holds is the charge of its linkers, oxides, hydroxides and
+halides. The clusters are cut from crystals, often without hydrogens,
+so it is a bound: an oxygen with none counts as an oxide, and one
+counter-ion is allowed for that is not drawn (the one MIL-101's
+Cr3O(CO2)6 carries). A node short of the salt's charge even so must be
+short by one on every metal. Neutral linkers are not judged, since
+their counter-ions are never drawn.
+
+It is not read the other way, so `TiCl3` is not kept from a
+titanium(IV) node. Of the 174 plain clusters of metals with a single
+state (Zn, Cd, Zr, In, the lanthanides...), 21 seem to ask for more
+than that state, being anions with cations in the pores, and none
+holds less.
 
 ## How well it does
 
@@ -269,6 +295,10 @@ PubChem, not what the molecule forms with a metal.
   whether it was DMF); every spelling of DMF; case, spaces and hyphens
   ignored in a solvent's or linker's name, with no two names meeting
   under that; a linker the same as acid or anion.
+- **Oxidation states** (`tests/test_oxidation.py`): what a formula or
+  a name states and what it leaves open; and, over every plain cluster
+  of a metal with one state to be in, that none is said to hold too
+  little.
 - **Similarity and vote** on a small table written in the test,
   through the `Source` seam, so no RDKit and exact expectations:
   unknown conditions rank between agreeing and not, shares sum to

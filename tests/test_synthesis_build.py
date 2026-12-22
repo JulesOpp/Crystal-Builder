@@ -10,6 +10,8 @@ linker needs RDKit; a build needs the MOF builder.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from xtal import install
@@ -875,6 +877,65 @@ def test_hkust_1_is_built_with_btc_as_the_three_connected_node():
     assert result.ok, result.message
     assert result.structure.meta["title"].startswith("tbo-SYN-")
     assert "N17" in result.structure.meta["title"]
+
+
+def _iron(text):
+    """A vote for Fe3 on acs, where the catalogue has an iron(II)
+    node (N334) and an oxo one that iron(III) fits (N481)."""
+    voted = forecast([("acs", 0.5)], [("Fe3", 1.0)], "Fe")
+    return replace(voted, query=replace(
+        voted.query, salt=precedent.read_salt(text)))
+
+
+def test_a_node_that_cannot_hold_the_salts_state_goes_last(catalog):
+    """FeCl3 opened the iron(II) node, which sorts first by name."""
+    def order(text):
+        found, _ = candidates.plan(_iron(text), DITOPIC, catalog)
+        return [(c.nodes[0][1], c.mismatch) for c in found]
+
+    assert order("iron") == [("N334", ""), ("N481", "")]
+    assert order("FeCl2") == [("N334", ""), ("N481", "")]
+    assert order("FeCl3") == [
+        ("N481", ""),
+        ("N334", "holds Fe at +2 at most, and FeCl3 is +3")]
+
+
+def test_a_node_that_cannot_hold_the_state_is_listed_and_not_built(
+        monkeypatch, catalog):
+    """Even first in line, and even with time to spare."""
+    import importlib
+
+    # Not ``from xtal.mof import build``, which is the function.
+    builder = importlib.import_module("xtal.mof.build")
+    monkeypatch.setattr(builder, "build", lambda *a, **k: pytest.fail(
+        "built a node the salt's metal cannot be in"))
+    held = Candidate("acs", ((0, "N334"),), "E14", "Fe3", 0.5,
+                     mismatch="holds Fe at +2 at most, and FeCl3 is +3")
+    attempts, untried = candidates.attempt([held], catalog)
+    trial = Trial(attempts, untried, [])
+
+    assert attempts == [] and untried == [held]
+    assert trial.why_untried(held) == (
+        "not tried: the node holds Fe at +2 at most, and FeCl3 is +3")
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_a_salt_no_voted_node_can_hold_opens_nothing_and_says_why():
+    """Titanium(IV) and 2-methylimidazole: every node the vote names
+    is a bare metal its linkers leave at +2 or less.  The metal alone
+    still builds."""
+    action = synthesis.SYNTHESIS.action("build")
+
+    def run(metal):
+        return action.run(Job(params=action.coerce({
+            "metal": metal, "linkers": "2-methylimidazole"})))
+
+    refused = run("TiCl4")
+    assert refused.structure is None
+    assert "can hold the salt's Ti (+4)" in refused.message
+    assert run("titanium").structure is not None
 
 
 def test_a_query_that_only_reads_never_reaches_the_builder(monkeypatch):

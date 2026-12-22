@@ -61,6 +61,7 @@ from pathlib import Path
 from typing import Protocol
 
 from xtal.core import elements
+from xtal.mof import oxidation as oxidation_states
 
 #: The precedent table, written by ``scripts/synthesis_precedents.py``.
 TABLE = Path(__file__).with_name("data") / "precedents.json.gz"
@@ -236,10 +237,11 @@ class Salt:
     text: str
     metal: str
     anions: tuple[str, ...] = ()
+    #: The metal's state where the source fixes it (TiCl4, iron(III)
+    #: nitrate), or ``None`` for one that leaves it open (titanium).
     oxidation: int | None = None
 
 
-_ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6}
 _HYDRATE = re.compile(
     r"\s*(?:[·.*•]\s*(?:x|n|\d+(?:\.\d+)?)?\s*H2O"
     r"|\b(?:mono|di|tri|tetra|penta|hexa|hepta|octa|nona|deca)?"
@@ -253,7 +255,8 @@ def _metal_names() -> dict[str, str]:
             names[name.lower()] = symbol
     names["aluminum"] = "Al"
     names["sulphur"] = "S"
-    names["zirconyl"] = "Zr"
+    names.update((name, metal) for name, (metal, _)
+                 in oxidation_states.OLD_NAMES.items())
     return names
 
 
@@ -274,16 +277,16 @@ def read_salt(text: str) -> Salt:
     names = _metal_names()
     metal = next((names[w] for w in words if w in names), None)
     if metal is not None:
-        oxidation = None
-        roman = re.search(r"\(\s*([ivx]+)\s*\)", cleaned.lower())
-        if roman and roman.group(1) in _ROMAN:
-            oxidation = _ROMAN[roman.group(1)]
+        oxidation = oxidation_states.of_name(cleaned, [
+            (word, oxidation_states.CHARGES[key])
+            for key, _, spoken in ANIONS for word in spoken])
         anions = []
         for key, _, spoken in ANIONS:
             if any(re.search(rf"{word}", cleaned.lower())
                    for word in spoken) and key not in anions:
                 anions.append(key)
-        if "zirconyl" in words and "O" not in anions:
+        if {"zirconyl", "vanadyl", "titanyl", "uranyl"} & set(words) \
+                and "O" not in anions:
             anions.append("O")
         # "oxychloride" names chloride as well as oxide, and the loop
         # finds both; "hydroxide" contains "oxide" and must not.
@@ -296,6 +299,12 @@ def read_salt(text: str) -> Salt:
 
 def _read_formula(raw: str, text: str) -> Salt:
     compact = re.sub(r"\s+", "", text)
+    # Taken off first: the (III) of Fe(III) was read as iodide.
+    mark = oxidation_states.marked(compact)
+    if mark is not None:
+        oxidation, compact = mark
+    else:
+        oxidation = oxidation_states.of_formula(compact, _spellings())
     match = re.match(r"([A-Z][a-z]?)", compact)
     if not match or elements.canonical_symbol(match.group(1)) is None \
             or match.group(1) in NONMETALS:
@@ -321,7 +330,16 @@ def _read_formula(raw: str, text: str) -> Salt:
                 break
         else:
             rest = rest[1:]
-    return Salt(raw, metal, tuple(anions), None)
+    return Salt(raw, metal, tuple(anions), oxidation)
+
+
+def _spellings() -> list[tuple[str, int]]:
+    """Every way a formula writes something of known charge, longest
+    first so that ClO4 is not Cl and O4."""
+    found = [(s, oxidation_states.CHARGES[key])
+             for key, spellings, _ in ANIONS for s in spellings]
+    found += oxidation_states.ALSO.items()
+    return sorted(found, key=lambda pair: -len(pair[0]))
 
 
 def read_solvents(texts) -> tuple[tuple[int, ...], tuple[str, ...]]:

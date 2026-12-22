@@ -21,8 +21,10 @@ each a function a test can call alone:
   exactly the node's (``Zr6``), whose connections are the slot's and
   whose every donor is the linker's -- or, for a donor that meets one
   metal at a time, with that metal alone in the slot's own shape, a
-  tetrahedron on sod and a square on sql.  Ranked by the product of the two
-  shares, which is the vote's own estimate of the pair;
+  tetrahedron on sod and a square on sql.  Ranked by the product of the
+  two shares, which is the vote's own estimate of the pair, with a node
+  that cannot hold the salt's oxidation state after every one that can
+  (:mod:`xtal.mof.oxidation`);
 * **the trial** (:func:`attempt`): each built in rank order until the
   time runs out, and kept only if the builder reads back the net it
   was asked for.
@@ -39,7 +41,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from xtal.mof import precedent
+from xtal.mof import oxidation, precedent
 from xtal.mof import typed_linker as tl
 from xtal.mof.typed_linker import LinkerBlock, linker_block, write_linker
 
@@ -72,6 +74,9 @@ class Candidate:
     edge: str                               # "" for nodes joined
     node: str                               # the voted node, "Zr6"
     score: float                            # net share x node share
+    #: Why the metal source cannot be this node's metal as it stands,
+    #: ``holds Fe at +2 at most, and FeCl3 is +3``, or ``""``.
+    mismatch: str = ""
 
     def request(self):
         from xtal.mof.build import BuildRequest
@@ -260,6 +265,22 @@ def _unfit(node: str, donor: str, where) -> str:
             f"for {nets}")
 
 
+def _mismatch(catalog, names, donor: str, salt) -> str:
+    """The clause for the first of a candidate's metal blocks whose
+    metal cannot be in as high a state as the salt states."""
+    if salt.oxidation is None:
+        return ""
+    for name in names:
+        holds = oxidation.held(catalog.building_block(name), donor)
+        if holds is None or holds.metal != salt.metal:
+            continue
+        most = oxidation.too_high(salt.oxidation, holds)
+        if most is not None:
+            return oxidation.clause(salt.metal, most, salt.text,
+                                    salt.oxidation)
+    return ""
+
+
 def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
          nets: int = NETS, nodes: int = NODES,
          blocks: int = BLOCKS) -> tuple[list[Candidate], list[Skipped]]:
@@ -271,6 +292,11 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
     net with no slot for the linker, or a node with no block, is
     *skipped* with the reason -- said, because a voted net that cannot
     be tried is something the person should know was not.
+
+    A candidate whose node cannot hold the oxidation state the salt
+    states goes after every one that can, and is not left out:
+    metals change state in the pot, and MIL-101's chromium(III) is
+    made from CrO3.
     """
     have = {t.name for t in catalog.topologies()}
     voted = _voted_nodes(forecast, linker.donor)
@@ -318,6 +344,8 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
             for choice in _choices(options):
                 assigned = dict(choice)
                 made_of = _made_of(catalog, assigned.values(), formula)
+                other = _mismatch(catalog, assigned.values(),
+                                  linker.donor, forecast.query.salt)
                 for slot in organic:
                     assigned[slot.key] = linker.name
                 out.append(Candidate(
@@ -325,10 +353,11 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
                     nodes=tuple(sorted(assigned.items())),
                     edge=linker.edge,
                     node=made_of,
-                    score=round(net_share.share * share, 4)))
+                    score=round(net_share.share * share, 4),
+                    mismatch=other))
     for node, where in unfit.items():
         skipped.append(Skipped(node, _unfit(node, linker.donor, where)))
-    out.sort(key=lambda c: (-c.score, c.net, c.nodes))
+    out.sort(key=lambda c: (bool(c.mismatch), -c.score, c.net, c.nodes))
     return out, skipped
 
 
@@ -419,6 +448,8 @@ class Trial:
         return out[:max(int(n), 0)]
 
     def why_untried(self, candidate: Candidate) -> str:
+        if candidate.mismatch:
+            return f"not tried: the node {candidate.mismatch}"
         built = _clean(self.attempts)
         if _key(candidate) in built:
             return (f"not tried: {candidate.net} with {candidate.node} "
@@ -471,6 +502,10 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
     is the one that would have been opened anyway.  With ``wanted``
     a second drawing of a net and node already built clean is passed
     over, since it would only be opened as the same framework.
+
+    A candidate that cannot hold the salt's oxidation state is never
+    built: it would not be opened, and its row has the line that
+    builds it for a person who knows the metal changes state.
     """
     from xtal.mof.build import build
 
@@ -483,6 +518,9 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
     try:
         for candidate in candidates:
             built = _clean(attempts)
+            if candidate.mismatch:
+                untried.append(candidate)
+                continue
             if attempts and ((wanted is not None
                               and (len(built) >= wanted
                                    or _key(candidate) in built))

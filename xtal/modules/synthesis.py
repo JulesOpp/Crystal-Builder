@@ -49,7 +49,10 @@ PARAMS = (
           help="The metal salt by name ('zinc nitrate hexahydrate', "
                "'copper(II) acetate'), by formula ('Zn(NO3)2·6H2O', "
                "'ZrOCl2') or the metal alone ('Zr').  The counter-ion "
-               "is compared where the precedent recorded one."),
+               "is compared where the precedent recorded one.  A "
+               "source that fixes the oxidation state (TiCl4, "
+               "iron(III) nitrate) is not built into a node that "
+               "cannot hold it; the metal alone may be in any."),
     Param("linkers", "Linkers", kind="text", default="BDC",
           help="One to three, separated by commas or semicolons: a "
                "SMILES, or a common name (BDC, BTC, NH2-BDC, BPDC, "
@@ -236,6 +239,15 @@ def build_likely(job) -> JobResult:
     result = Report(title="Build the likely frameworks",
                     blocks=_tried(tried, chosen) + voted.blocks,
                     note=voted.note)
+    if not chosen and not tried.attempts and tried.untried:
+        # Only a mismatch leaves candidates and builds none of them.
+        return JobResult(
+            message=f"Nothing opened: no node the vote names can hold "
+                    f"the salt's {answer.query.salt.metal} "
+                    f"({answer.query.salt.oxidation:+d}). Give the metal "
+                    f"alone ({answer.query.salt.metal}) to build it in "
+                    f"any state. {_said(answer)}",
+            report=result)
     if not chosen:
         return JobResult(
             message=f"Nothing the vote names built as asked. "
@@ -342,7 +354,8 @@ def report(answer: precedent.Forecast) -> Report:
     query, novelty = answer.query, answer.novelty
     salt = query.salt
     read = Table(title="What was read", rows=(
-        Row("Metal", salt.metal, "",
+        Row("Metal", salt.metal + (
+                f" ({salt.oxidation:+d})" if salt.oxidation else ""), "",
             ", ".join(salt.anions) if salt.anions
             else "no counter-ion read"),
         Row("Linkers", "; ".join(s for s, _ in query.linkers)),
