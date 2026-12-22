@@ -802,9 +802,15 @@ builds the top n of what the vote names (`synthesis.build`)
 - **The other ligands of a lone metal**: Cu(bipy)2 on `sql` is drawn
   without the two anions over and under its copper, and the run only
   says so.
-- **Rod nodes**: MIL-53, MOF-74 and Co(BDP) are rod frameworks, built
-  by `xtal/mof/rodbuild.py` and not by PORMAKE, so a vote for them has
-  nothing to try. MOFid gives no rod token to vote on either.
+- **Rod nodes beyond the pyrazolates'**: Zn(BDP) and Co(BDP) are
+  tried from a two-ended pyrazolate; MIL-53, MOF-74 and MOF-303 have
+  shipped rods too, and nothing says when to try them: MOFid gives no
+  rod token to vote on.
+- **MIL-125's cell**: Ti8 on `fcu` comes out 12.9 A along the ring
+  axis for the crystal's 18.1, 18 % small by volume, because the
+  scaler points every linker straight out from the cluster's middle
+  and a ring's leave it to one side. Scaling to where the linkers
+  really go would fix any large ring.
 - **Analogue clusters beyond hafnium's**: Hf stands in Zr's clusters
   as they are (`xtal/mof/analogue.py`). Any other pair (Ce6, Th6 or
   the rare earths' M6 from Zr6, 0.15 A and more longer to oxygen)
@@ -812,7 +818,7 @@ builds the top n of what the vote names (`synthesis.build`)
 - **Only the first linker is built**: a mixed-linker synthesis (BDC
   and DABCO, pillared layers) votes on both and builds with the first.
 - **A Build button per tried framework**: each row of the table
-  carries a line to copy into `xtal run mof.build`; a button that
+  carries a line to copy into `xtal run`; a button that
   opens the MOF builder on it would be better.
 - **More precedents**: only 323 of the 7870 have conditions, because
   SynMOF-ME is 840 syntheses. A larger extraction (the CSD's own

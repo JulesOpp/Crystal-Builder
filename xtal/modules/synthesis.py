@@ -262,9 +262,7 @@ def build_likely(job) -> JobResult:
             report=result)
     for each in chosen:
         each.structure.meta.setdefault("warnings", []).append(
-            "A starting geometry on a net the nearest precedents "
-            "formed, not a prediction that this is the phase that "
-            "forms.")
+            _starting(each.candidate))
         if each.candidate.swapped:
             each.structure.meta["warnings"].append(
                 f"A {each.candidate.swapped}: the catalogue has no "
@@ -286,6 +284,24 @@ def build_likely(job) -> JobResult:
         structure=best.structure,
         more=tuple(a.structure for a in chosen[1:]),
         report=result)
+
+
+def _starting(candidate) -> str:
+    """What a tab says of a build that is nobody's prediction."""
+    if not candidate.basis:
+        return ("A starting geometry on a net the nearest precedents "
+                "formed, not a prediction that this is the phase that "
+                "forms.")
+    said = (f"A starting geometry, {candidate.basis}; not a prediction "
+            f"that this is the phase that forms.")
+    if not candidate.rod:
+        # The scaler points every linker straight out from the
+        # cluster's middle, and a ring's leave it to one side: Ti8's
+        # are 12.9 A apart along the ring axis for the crystal's 18.1.
+        said += ("  The cell can be well off the crystal's (MIL-125's "
+                 "comes out about 18% too small): relax it, cell "
+                 "included, before using it.")
+    return said
 
 
 def _names(attempts) -> str:
@@ -311,33 +327,44 @@ def _as_block(linker) -> str:
 def _result(attempt, opened: bool) -> str:
     said = f"{attempt.status}, opened" if opened else attempt.status
     return "; ".join(x for x in (said, attempt.candidate.swapped,
+                                 attempt.candidate.basis,
                                  attempt.charge) if x)
+
+
+def _score(candidate) -> str:
+    return "--" if candidate.score is None else f"{candidate.score:.3f}"
+
+
+def _again(candidate) -> str:
+    return f"{candidate.action} {candidate.spelled}"
 
 
 def _tried(tried, chosen=()) -> tuple[Table, ...]:
     opened = {id(a) for a in chosen}
     rows = [Row.of(
         a.candidate.net,
-        ", ".join(f"{k}={n}" for k, n in a.candidate.nodes),
+        a.candidate.filled,
         a.candidate.edge or "none",
-        f"{a.candidate.score:.3f}",
+        _score(a.candidate),
         _result(a, id(a) in opened),
-        a.atoms or "--", a.candidate.spelled,
+        a.atoms or "--", _again(a.candidate),
         note=a.verdict)
         for a in tried.attempts]
-    rows += [Row.of(c.net, ", ".join(f"{k}={n}" for k, n in c.nodes),
-                    c.edge or "none", f"{c.score:.3f}",
-                    tried.why_untried(c), "--", c.spelled)
+    rows += [Row.of(c.net, c.filled, c.edge or "none", _score(c),
+                    "; ".join(x for x in (tried.why_untried(c),
+                                          c.basis) if x),
+                    "--", _again(c))
              for c in tried.untried]
     linker = tried.linker
     built = Table(
         title="Frameworks tried",
         columns=("Net", "Nodes", "Edges", "Score", "Result", "Atoms",
-                 "Rebuild with xtal run mof.build"),
+                 "Rebuild with xtal run"),
         rows=tuple(rows),
         note=(f"{_as_block(linker)}  Score is the net's share "
-              f"times the node's.  A build is a starting geometry on a "
-              f"net the precedents formed, not the phase that forms."))
+              f"times the node's, and -- where the net is not the "
+              f"vote's.  A build is a starting geometry, not the phase "
+              f"that forms."))
     if not tried.skipped:
         return (built,)
     # A table of its own: a reason is a sentence, and in the column

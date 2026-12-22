@@ -197,11 +197,27 @@ cluster drawn twice). Three steps:
   clusters where it has none of its own (`xtal/mof/analogue.py`):
   Hf6 for `fcu` is `Hf-N419`, N419 with the metal changed and nothing
   moved, since the two are 0.03 A apart to oxygen, so HfCl4 with BDC
-  is UiO-66(Hf). Its row and its tab call the node hypothetical. Plain only: falling
+  is UiO-66(Hf). Its row and its tab call the node hypothetical.
+  Plain only: falling
   back on any cluster with the right metal put a zinc porphyrin on the
   first row of Zn + BDC. Ranked by net share times node share. What
   cannot be tried is said once each: a net the builder lacks, a net
   with no slot for the linker, a node with no cluster.
+- **Two things tried that no net vote names**, each with `--` for a
+  score and a clause in its row and its tab saying the net is not the
+  vote's:
+  - *A chain of one metal.* Zn(BDP) is tetrahedral zincs bridged into
+    chains, and MOFid writes it as lone zincs on `dmd`, so zinc nitrate
+    with H2BDP built nothing. A two-ended pyrazolate whose likeliest
+    node is a lone metal is tried first on the shipped rod of that
+    metal (`MBDP_Zn`, `MBDP_Co`; `xtal/mof/rodbuild.py`), confirmed by
+    the net its points of extension read back as, `snp`. Its rebuild
+    line is `mof.rod`'s.
+  - *A 12-connected cluster that fits no voted net*, on `fcu`, after
+    everything the vote names. MIL-125 is Ti8 on `fcu` and is not in
+    the table, so TiCl4 with BDC, its own recipe, built nothing. The
+    connections are right and the cell is not (18 % small), so the tab
+    says to relax it.
 - **The trial.** Built in rank order until *n* have come out as asked
   or 30 s (a parameter) are spent, checked between builds; at least
   one is always built, unless no node can hold the salt's oxidation
@@ -217,8 +233,8 @@ cluster drawn twice). Three steps:
   front) with a warning that it is a starting geometry, not the phase
   that forms; `JobResult.more` carries all but the first, and `xtal run
   --workspace` and the agent file them as the window does. Fewer than
-  asked for is said, never padded. Every row carries the `xtal run
-  mof.build` parameters that build it again, and the opened rows say
+  asked for is said, never padded. Every row carries the `xtal run`
+  action and parameters that build it again, and the opened rows say
   so. Stopping at *n* is also what made one build cost one build: it
   was the whole 30 s before.
 

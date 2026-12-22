@@ -24,7 +24,10 @@ each a function a test can call alone:
   tetrahedron on sod and a square on sql.  Ranked by the product of the
   two shares, which is the vote's own estimate of the pair, with a node
   that cannot hold the salt's oxidation state after every one that can
-  (:mod:`xtal.mof.oxidation`);
+  (:mod:`xtal.mof.oxidation`).  Two are tried that no vote for a net
+  names, each saying so: a chain of one metal (:func:`_rod`), which
+  MOFid takes apart, and a 12-connected cluster on fcu
+  (:func:`_on_fcu`);
 * **the trial** (:func:`attempt`): each built in rank order until the
   time runs out, and kept only if the builder reads back the net it
   was asked for.
@@ -60,6 +63,16 @@ BLOCKS = 2
 #: the slow half on an unusual net.
 BUDGET = 30.0
 
+#: The shipped rod family of M(pz)2 chains, the pattern its rods go on
+#: and the net its points of extension are read back as.
+PYRAZOLATE_ROD = "MBDP"
+ROD_PATTERN = "sql"
+ROD_NET = "snp"
+
+#: Where a 12-connected cluster goes that fits no voted net: UiO-66's
+#: net and MIL-125's.
+CLOSE_PACKED = "fcu"
+
 
 # ======================================================================
 #  THE CANDIDATES
@@ -73,14 +86,24 @@ class Candidate:
     nodes: tuple[tuple[int, str], ...]      # (node type, block)
     edge: str                               # "" for nodes joined
     node: str                               # the voted node, "Zr6"
-    score: float                            # net share x node share
+    #: Net share x node share; ``None`` where the net is not the
+    #: vote's, which has no share to multiply.
+    score: float | None
     #: Why the metal source cannot be this node's metal as it stands,
     #: ``holds Fe at +2 at most, and FeCl3 is +3``, or ``""``.
     mismatch: str = ""
+    #: Where the net came from when it was not the vote, as a clause.
+    basis: str = ""
+    #: The shipped rod to build instead of nodes on a net, or ``""``.
+    rod: str = ""
 
     def request(self):
         from xtal.mof.build import BuildRequest
 
+        if self.rod:
+            from xtal.mof.rodbuild import RodRequest
+
+            return RodRequest(self.rod, self.net, self.edge)
         nodes = ",".join(f"{k}={name}" for k, name in self.nodes)
         return BuildRequest.parse(self.net, nodes, self.edge)
 
@@ -92,8 +115,23 @@ class Candidate:
             if (said := analogue.said(name))))
 
     @property
+    def filled(self) -> str:
+        """What its slots hold, for a row: ``0=N17``, ``rod=MBDP_Zn``."""
+        if self.rod:
+            return f"rod={self.rod}"
+        return ", ".join(f"{k}={n}" for k, n in self.nodes)
+
+    @property
+    def action(self) -> str:
+        """The ``xtal run`` action that builds it again."""
+        return "mof.rod" if self.rod else "mof.build"
+
+    @property
     def spelled(self) -> str:
-        """The ``xtal run mof.build`` parameters that build it again."""
+        """The parameters :attr:`action` builds it again from."""
+        if self.rod:
+            return (f"-p rod={self.rod} -p pattern={self.net} "
+                    f"-p linker={self.edge}")
         nodes = ",".join(f"{k}={name}" for k, name in self.nodes)
         parts = [f"topology={self.net}", f"nodes={nodes}"]
         if self.edge:
@@ -288,6 +326,64 @@ def _mismatch(catalog, names, donor: str, salt) -> str:
     return ""
 
 
+def _rod(forecast: precedent.Forecast, linker: LinkerBlock,
+         voted) -> Candidate | None:
+    """The chain a two-ended pyrazolate makes with a metal there is a
+    shipped rod of, when a lone metal is the likeliest node.
+
+    Zn(BDP) is tetrahedral zincs bridged into a chain, and MOFid,
+    which has no word for one, writes it as single metals on dmd: no
+    voted net builds it, and no cluster in the catalogue is it.
+    """
+    from xtal.mof.rod import shipped
+
+    salt = forecast.query.salt
+    name = f"{PYRAZOLATE_ROD}_{salt.metal}"
+    if linker.donor != tl.PYRAZOLATE or not linker.edge \
+            or not voted or not _is_lone(voted[0][0]) \
+            or name not in shipped():
+        return None
+    # Two pyrazolates to a metal, so it is +2 and nothing else.
+    other = oxidation.clause(salt.metal, 2, salt.text, salt.oxidation) \
+        if (salt.oxidation or 0) > 2 else ""
+    return Candidate(
+        net=ROD_PATTERN, nodes=((0, name),), edge=linker.edge,
+        node=f"{salt.metal} chain", score=None, mismatch=other, rod=name,
+        basis="a rod, on the net of Zn(BDP) and Co(BDP) and not a "
+              "voted one")
+
+
+def _on_fcu(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
+            formulas, blocks: int) -> list[Candidate]:
+    """Voted clusters that fit no voted net, on fcu where they have
+    its twelve connections.
+
+    MIL-125 is Ti8 on fcu and is not among the precedents, whose two
+    Ti8 frameworks are sql: TiCl4 with BDC, its own recipe, built
+    nothing.
+    """
+    if not linker.is_edge or linker.donor in tl.ONE_METAL \
+            or CLOSE_PACKED not in {t.name for t in catalog.topologies()}:
+        return []
+    topology = catalog.topology(CLOSE_PACKED)
+    slot = next(s for s in topology.slots() if not s.is_edge)
+    out = []
+    for formula in formulas:
+        if _is_lone(formula):
+            continue
+        for name in _fillings(catalog, topology, slot, formula,
+                              linker.donor, blocks):
+            out.append(Candidate(
+                net=CLOSE_PACKED, nodes=((slot.key, name),),
+                edge=linker.edge, node=formula, score=None,
+                mismatch=_mismatch(catalog, (name,), linker.donor,
+                                   forecast.query.salt),
+                basis=f"on fcu for {formula}'s "
+                      f"{slot.coordination} connections and not by "
+                      f"the vote"))
+    return out
+
+
 def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
          nets: int = NETS, nodes: int = NODES,
          blocks: int = BLOCKS) -> tuple[list[Candidate], list[Skipped]]:
@@ -308,6 +404,9 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
     states goes after every one that can, and is not left out:
     metals change state in the pot, and MIL-101's chromium(III) is
     made from CrO3.
+
+    A rod (:func:`_rod`) goes before what the vote names and a cluster
+    put on fcu for its connections (:func:`_on_fcu`) after it.
     """
     have = {t.name for t in catalog.topologies()}
     metal = forecast.query.salt.metal
@@ -377,7 +476,15 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
         skipped.append(Skipped(
             ", ".join(others),
             f"no {metal} in it: voted by precedents of another metal"))
-    out.sort(key=lambda c: (bool(c.mismatch), -c.score, c.net, c.nodes))
+    out.sort(key=lambda c: (-c.score, c.net, c.nodes))
+    fitted = {c.node for c in out}
+    out += _on_fcu(forecast, linker, catalog,
+                   [f for f, _ in voted[:nodes] if f not in fitted],
+                   blocks)
+    chain = _rod(forecast, linker, voted)
+    if chain is not None:
+        out.insert(0, chain)
+    out.sort(key=lambda c: bool(c.mismatch))
     return out, skipped
 
 
@@ -587,7 +694,9 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
             folder = Path(directory) / f"{len(attempts) + 1:02d}"
             folder.mkdir(parents=True, exist_ok=True)
             try:
-                outcome = build(candidate.request(), folder, catalog)
+                outcome = _chained(candidate, folder, catalog) \
+                    if candidate.rod \
+                    else build(candidate.request(), folder, catalog)
             except Exception as exc:                # noqa: BLE001
                 # PORMAKE's locator raises what it raises -- an
                 # assertion, an index error -- on a block that cannot
@@ -596,11 +705,13 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
                 tried.verdict = str(exc) or type(exc).__name__
             else:
                 tried.built = True
-                tried.confirmed = outcome.net_agrees
+                tried.confirmed = outcome.net_name == ROD_NET \
+                    if candidate.rod else outcome.net_agrees
                 tried.verdict = outcome.verdict()
                 tried.atoms = outcome.n_atoms
                 tried.overlaps = len(outcome.overlaps)
-                tried.charge = _charge(outcome.charges)
+                tried.charge = "" if candidate.rod \
+                    else _charge(outcome.charges)
                 if outcome.overlaps:
                     tried.closest = tuple(outcome.overlaps[0])
                 if tried.confirmed:
@@ -615,6 +726,15 @@ def attempt(candidates, catalog, directory=None, budget: float = BUDGET,
         if holder is not None:
             holder.cleanup()
     return attempts, untried
+
+
+def _chained(candidate: Candidate, folder, catalog):
+    """A rod candidate, built with the linker block where the
+    catalogue read it from."""
+    from xtal.mof import rodbuild
+
+    where = catalog.building_block(candidate.edge).path.parent
+    return rodbuild.build(candidate.request(), folder, folders=(where,))
 
 
 def trial(forecast: precedent.Forecast, catalog_for, folder=None,

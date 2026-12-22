@@ -799,8 +799,10 @@ def test_a_row_of_a_lone_metal_rebuilds_from_its_parameters(tmp_path):
                               "linkers": "2-methylimidazole"}),
         folder=entry.next_run("synthesis", "build")))
     row = result.report.tables[0].rows[0].texts
-    params = dict(p.split("=", 1)
-                  for p in row[6].replace("-p ", "").split())
+    again, *given = row[6].replace("-p ", "").split()
+    params = dict(p.split("=", 1) for p in given)
+
+    assert again == "mof.build"
     again = build(
         BuildRequest.parse(params["topology"], params["nodes"],
                            params["edges"]), tmp_path,
@@ -977,10 +979,145 @@ def test_a_cluster_of_two_metals_is_one_of_either(catalog):
 def test_a_metal_with_no_node_to_build_says_so():
     action = synthesis.SYNTHESIS.action("build")
     result = action.run(Job(params=action.coerce({
-        "metal": "titanium", "linkers": "BDC"})))
+        "metal": "titanium", "linkers": "BTC"})))
 
     assert result.structure is None
     assert "the catalogue has no Ti node" in result.message
+
+
+def test_a_twelve_connected_cluster_no_net_fits_goes_on_fcu(catalog):
+    """TiCl4 with BDC is MIL-125's recipe, Ti8 on fcu, and built
+    nothing: it is not among the precedents, so no fcu was voted.
+    After whatever the vote does name, and with no score, since there
+    is no net share to multiply."""
+    found, _ = candidates.plan(
+        forecast([("pcu", 0.6), ("sql", 0.4)],
+                 [("Ti", 0.5), ("Ti8", 0.3)], "Ti"),
+        DITOPIC, catalog)
+
+    assert [(c.net, c.nodes, c.score) for c in found] == [
+        ("fcu", ((0, "N95"),), None)]
+    assert found[0].basis == \
+        "on fcu for Ti8's 12 connections and not by the vote"
+
+    found, _ = candidates.plan(
+        forecast([("bcu", 1.0)], [("Zr6", 0.6), ("Zr12", 0.4)]),
+        DITOPIC, catalog)
+    voted = [c.score is not None for c in found]
+    assert voted == sorted(voted, reverse=True) and voted[0]
+
+
+def test_a_cluster_that_fits_a_voted_net_is_not_put_on_fcu(catalog):
+    """Zr6 on bcu is what the vote said; fcu is for what it left with
+    nowhere to go."""
+    found, _ = candidates.plan(
+        forecast([("bcu", 1.0)], [("Zr6", 1.0)]), DITOPIC, catalog)
+
+    assert {c.net for c in found} == {"bcu"}
+
+
+PYRAZOLATE = LinkerBlock("bdp", "*c1ccc(*)cc1", 2, "E14",
+                         typed_linker.PYRAZOLATE)
+
+
+@pytest.mark.parametrize("metal, nodes, linker, rods", [
+    ("Zn", [("Zn", 0.6), ("Ni8", 0.4)], PYRAZOLATE, ["MBDP_Zn"]),
+    # ZIF-style, the lone metal is the typed one.
+    ("Co", [("Zn", 0.6), ("Ni8", 0.4)], PYRAZOLATE, ["MBDP_Co"]),
+    ("Ni", [("Ni", 1.0)], PYRAZOLATE, []),          # no such rod
+    ("Zn", [("Zn4", 0.6), ("Zn", 0.4)], PYRAZOLATE, []),
+    ("Zn", [("Zn", 1.0)], DITOPIC, []),             # a carboxylate
+    ("Zn", [("Zn", 1.0)],                           # rings alone
+     LinkerBlock("bipz", "**", 2, "NONE", typed_linker.PYRAZOLATE), []),
+])
+def test_a_pyrazolate_and_a_lone_metal_make_a_rod(
+        catalog, metal, nodes, linker, rods):
+    """Zn(BDP) is a chain, which MOFid writes as single zincs on dmd:
+    no voted net builds it.  First, where a rod is shipped and a lone
+    metal is the likeliest node, and nowhere else."""
+    found, _ = candidates.plan(
+        forecast([("dmd", 0.6), ("pcu", 0.4)], nodes, metal),
+        linker, catalog)
+
+    assert [c.rod for c in found if c.rod] == rods
+    assert not rods or found[0].rod == rods[0]
+
+
+def test_a_salt_over_plus_two_is_not_put_in_a_pyrazolate_rod(catalog):
+    """M(pz)2 is a metal at +2, so CoF3's row says why it was left."""
+    voted = forecast([("dmd", 1.0)], [("Co", 1.0)], "Co")
+    voted = replace(voted, query=replace(
+        voted.query, salt=Salt("CoF3", "Co", ("F",), 3)))
+    found, _ = candidates.plan(voted, PYRAZOLATE, catalog)
+
+    assert found[0].mismatch == \
+        "holds Co at +2 at most, and CoF3 is +3"
+
+
+def _tried_first(metal, linkers):
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(params=action.coerce({
+        "metal": metal, "linkers": linkers})))
+    table = next(b for b in result.report.blocks
+                 if b.title == "Frameworks tried")
+    return result, table.rows[0].cells
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_zinc_and_h2bdp_open_the_chain_structure():
+    """Jules's case, which opened a nickel cluster on fcu and then
+    nothing: Zn(BDP), in the cell
+    the shipped rod and linker build."""
+    result, row = _tried_first(
+        "zinc nitrate", "c1cc(-c2cn[nH]c2)ccc1-c1cn[nH]c1")
+
+    assert result.structure.meta["title"].startswith("MBDP_Zn-sql")
+    assert result.structure.lattice.parameters[:3] == pytest.approx(
+        (13.27, 13.27, 14.35), abs=0.03)
+    assert row[1] == "rod=MBDP_Zn" and row[3] == "--"
+    assert "a rod" in row[4] and "a rod" in \
+        result.structure.meta["warnings"][0]
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_a_rods_row_rebuilds_it_from_the_workspace(tmp_path):
+    """The rebuild line names another action than a net's, and the
+    linker block it needs is in the workspace's ``blocks/``."""
+    from xtal.modules import MODULES
+    from xtal.mof import rodbuild
+
+    linker = typed_linker.linker_block(
+        "c1cc(-c2cn[nH]c2)ccc1-c1cn[nH]c1")
+    typed_linker.write_linker(linker, tmp_path)
+    found, _ = candidates.plan(
+        forecast([("dmd", 1.0)], [("Zn", 1.0)], "Zn"), linker,
+        Catalog.default(also_blocks=(tmp_path,)))
+    _, action = MODULES.find(found[0].action)
+    given = dict(part.split("=", 1) for part in
+                 found[0].spelled.replace("-p ", "").split())
+
+    assert set(given) <= {p.name for p in action.params}
+    request = rodbuild.RodRequest.parse(**given)
+    assert request == found[0].request()
+    assert rodbuild.build(request, folders=(tmp_path,)).net_name \
+        == candidates.ROD_NET
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_titanium_chloride_and_bdc_open_mil_125s_net():
+    """And the tab says the cell needs relaxing: the builder draws the
+    Ti8 rings 12.9 A apart along their axis, for the crystal's 18.1."""
+    result, row = _tried_first("TiCl4", "BDC")
+
+    assert result.structure.meta["title"].startswith("fcu-N95")
+    assert "not by the vote" in row[4]
+    assert "relax it" in result.structure.meta["warnings"][0]
 
 
 def _iron(text):
