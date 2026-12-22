@@ -265,6 +265,10 @@ def build_likely(job) -> JobResult:
             "A starting geometry on a net the nearest precedents "
             "formed, not a prediction that this is the phase that "
             "forms.")
+        if each.candidate.swapped:
+            each.structure.meta["warnings"].append(
+                f"A {each.candidate.swapped}: the catalogue has no "
+                f"such cluster of its own.")
     best = chosen[0]
     candidate = best.candidate
     built = sum(a.confirmed for a in tried.attempts)
@@ -306,7 +310,8 @@ def _as_block(linker) -> str:
 
 def _result(attempt, opened: bool) -> str:
     said = f"{attempt.status}, opened" if opened else attempt.status
-    return f"{said}; {attempt.charge}" if attempt.charge else said
+    return "; ".join(x for x in (said, attempt.candidate.swapped,
+                                 attempt.charge) if x)
 
 
 def _tried(tried, chosen=()) -> tuple[Table, ...]:

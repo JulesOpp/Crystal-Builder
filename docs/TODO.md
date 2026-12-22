@@ -805,9 +805,10 @@ builds the top n of what the vote names (`synthesis.build`)
 - **Rod nodes**: MIL-53, MOF-74 and Co(BDP) are rod frameworks, built
   by `xtal/mof/rodbuild.py` and not by PORMAKE, so a vote for them has
   nothing to try. MOFid gives no rod token to vote on either.
-- **Analogue clusters**: a node whose metals no catalogue cluster
-  has exactly (Hf6 on fcu) is skipped; the Zr6 cluster with the metal
-  swapped, labelled hypothetical, would be the obvious try.
+- **Analogue clusters beyond hafnium's**: Hf stands in Zr's clusters
+  as they are (`xtal/mof/analogue.py`). Any other pair (Ce6, Th6 or
+  the rare earths' M6 from Zr6, 0.15 A and more longer to oxygen)
+  needs the cluster rescaled, and its charge looked at.
 - **Only the first linker is built**: a mixed-linker synthesis (BDC
   and DABCO, pillared layers) votes on both and builds with the first.
 - **A Build button per tried framework**: each row of the table

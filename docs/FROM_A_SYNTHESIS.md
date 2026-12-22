@@ -193,7 +193,11 @@ cluster drawn twice). Three steps:
   nodes holding the typed metal count: a metal seldom met with a linker
   is voted for by other metals' precedents, and TiCl4 with BDC opened a
   zinc framework. Those are said in one row, and when the metal has no
-  node on a voted net nothing is built. Plain only: falling
+  node on a voted net nothing is built. Hafnium stands in zirconium's
+  clusters where it has none of its own (`xtal/mof/analogue.py`):
+  Hf6 for `fcu` is `Hf-N419`, N419 with the metal changed and nothing
+  moved, since the two are 0.03 A apart to oxygen, so HfCl4 with BDC
+  is UiO-66(Hf). Its row and its tab call the node hypothetical. Plain only: falling
   back on any cluster with the right metal put a zinc porphyrin on the
   first row of Zn + BDC. Ranked by net share times node share. What
   cannot be tried is said once each: a net the builder lacks, a net

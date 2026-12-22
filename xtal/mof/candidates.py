@@ -41,7 +41,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from xtal.mof import oxidation, precedent
+from xtal.mof import analogue, oxidation, precedent
 from xtal.mof import typed_linker as tl
 from xtal.mof.typed_linker import LinkerBlock, linker_block, write_linker
 
@@ -83,6 +83,13 @@ class Candidate:
 
         nodes = ",".join(f"{k}={name}" for k, name in self.nodes)
         return BuildRequest.parse(self.net, nodes, self.edge)
+
+    @property
+    def swapped(self) -> str:
+        """Which of its nodes is another metal's cluster, or ``""``."""
+        return "; ".join(dict.fromkeys(
+            said for _, name in self.nodes
+            if (said := analogue.said(name))))
 
     @property
     def spelled(self) -> str:
@@ -374,6 +381,40 @@ def plan(forecast: precedent.Forecast, linker: LinkerBlock, catalog,
     return out, skipped
 
 
+def write_analogues(forecast: precedent.Forecast, linker: LinkerBlock,
+                    catalog, folder, nets: int = NETS,
+                    nodes: int = NODES, blocks: int = BLOCKS) -> list:
+    """The swapped clusters :func:`plan` would want, written to
+    ``folder``: one for each voted node of the typed metal and slot of
+    a voted net that no cluster of its own fits, and nothing where one
+    does.  Returns the paths, empty for nearly every metal."""
+    metal = forecast.query.salt.metal
+    other = analogue.STAND_IN.get(metal)
+    if other is None or linker.donor in tl.ONE_METAL:
+        return []
+    have = {t.name for t in catalog.topologies()}
+    slots = {s.coordination for net in forecast.nets[:nets]
+             if net.value in have
+             for s in catalog.topology(net.value).slots()
+             if not s.is_edge}
+    voted = [node_metals(f)
+             for f, _ in _voted_nodes(forecast, linker.donor)
+             if metal in node_metals(f)][:nodes]
+    written = []
+    for metals in voted:
+        # A lone metal is not a cluster to swap one into.
+        if set(metals) != {metal} or metals[metal] < 2:
+            continue
+        for n in sorted(slots):
+            if node_blocks(catalog, metals, n, linker.donor):
+                continue
+            stand_in = node_blocks(catalog, {other: metals[metal]}, n,
+                                   linker.donor)
+            written += [analogue.write_swapped(b, metal, folder)
+                        for b in stand_in[:blocks]]
+    return written
+
+
 def _choices(options: dict):
     """One block per slot, every combination, first blocks first."""
     import itertools
@@ -597,6 +638,8 @@ def trial(forecast: precedent.Forecast, catalog_for, folder=None,
     try:
         write_linker(linker, folder)
         catalog = catalog_for(Path(folder))
+        if write_analogues(forecast, linker, catalog, folder):
+            catalog = catalog_for(Path(folder))
         candidates, skipped = plan(forecast, linker, catalog)
         attempts, untried = attempt(candidates, catalog, budget=budget,
                                     log=log, cancelled=cancelled,

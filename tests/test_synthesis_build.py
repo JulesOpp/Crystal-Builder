@@ -896,6 +896,72 @@ def test_only_nodes_of_the_typed_metal_are_tried(catalog):
          "no Hf in it: voted by precedents of another metal")]
 
 
+def _hafnium(nets):
+    return forecast([(n, 1 / len(nets)) for n in nets],
+                    [("Hf6", 0.6), ("Hf", 0.4)], "Hf")
+
+
+def test_hafnium_stands_in_zirconiums_cluster_where_it_has_none(
+        catalog, tmp_path):
+    """The catalogue's Hf6 clusters are 8- and 10-connected, so
+    UiO-66(Hf) had no node.  Where hafnium has its own, that is the
+    one used and nothing is written."""
+    voted = _hafnium(["fcu", "bcu"])
+    written = candidates.write_analogues(voted, DITOPIC, catalog,
+                                         tmp_path)
+
+    assert [p.stem for p in written] == ["Hf-N419"]
+    found, _ = candidates.plan(
+        voted, DITOPIC, Catalog.default(also_blocks=(tmp_path,)))
+    assert [(c.net, c.nodes[0][1], c.swapped) for c in found] == [
+        ("bcu", "N625", ""),
+        ("fcu", "Hf-N419",
+         "hypothetical node, Hf in place of N419's Zr")]
+
+
+def test_a_swapped_cluster_is_the_same_but_for_its_metal(
+        catalog, tmp_path):
+    from xtal.mof.analogue import write_swapped
+    from xtal.mof.catalog import read_building_block
+
+    source = catalog.building_block("N419")
+    made = read_building_block(write_swapped(source, "Hf", tmp_path))
+
+    assert [s.replace("Hf", "Zr") for s in made.symbols] \
+        == list(source.symbols)
+    assert made.composition["Hf"] == 6 and "Zr" not in made.composition
+    assert made.positions == pytest.approx(source.positions)
+    assert made.bond_pairs() == source.bond_pairs()
+    assert made.n_connections == source.n_connections
+
+
+def test_no_other_metal_borrows_a_cluster(catalog, tmp_path):
+    """Cerium is 0.3 A longer to oxygen than zirconium: its Ce6 on
+    zirconium's coordinates would be a wrong structure, not a
+    hypothetical one."""
+    voted = forecast([("fcu", 1.0)], [("Ce6", 1.0)], "Ce")
+
+    assert candidates.write_analogues(voted, DITOPIC, catalog,
+                                      tmp_path) == []
+    assert list(tmp_path.iterdir()) == []
+
+
+@needs_rdkit
+@needs_builder
+@pytest.mark.slow
+def test_uio_66_of_hafnium_is_built_and_called_hypothetical():
+    action = synthesis.SYNTHESIS.action("build")
+    result = action.run(Job(params=action.coerce({
+        "metal": "HfCl4", "linkers": "BDC"})))
+
+    assert result.structure.meta["title"].startswith("fcu-Hf-N419")
+    assert any("hypothetical" in w
+               for w in result.structure.meta["warnings"])
+    tried = next(b for b in result.report.blocks
+                 if b.title == "Frameworks tried")
+    assert "hypothetical node" in tried.rows[0].cells[4]
+
+
 def test_a_cluster_of_two_metals_is_one_of_either(catalog):
     """Zn2Cd is a node a zinc salt goes into."""
     found, _ = candidates.plan(
