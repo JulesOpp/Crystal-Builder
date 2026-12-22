@@ -2,6 +2,8 @@
 paths:
   - "xtal/mof/**"
   - "xtal/modules/mof*.py"
+  - "xtal/modules/synthesis.py"
+  - "scripts/synthesis_precedents.py"
   - "xtal/analysis/interpenetrate.py"
   - "xtal/analysis/topology.py"
   - "xtal/analysis/rcsr.py"
@@ -20,6 +22,9 @@ paths:
 | Package | What it is |
 |---|---|
 | `xtal/mof/`, `xtal/build/` | PORMAKE frameworks (`orient.py` is which way round a node goes, `rotation.py` the linkers turned by symmetry and ranked by energy), and SMILES to a molecule: `sketch.py` is a molecule as drawn (no Qt, no RDKit; `chem.py` turns it into CXSMILES and back), `coordination.py` the shapes a metal is built with. **PORMAKE is vendored** at `xtal/mof/pormake/` — MIT, trimmed of `jax`, `pymatgen` and `networkx`; see its `PROVENANCE.md`, and do not reformat it. **PORMAKE2 is vendored beside it** at `xtal/mof/pormake2/` (MIT, commit `6e1ca05f`), trimmed the same way, its unchanged `topology`/`local_structure`/`neighbor_list` re-exported from PORMAKE's; it is not PORMAKE's successor here, since it places free linker turns elsewhere and drops the mirrored re-fit, so **no build of PORMAKE's blocks goes through it** (`test_an_ordinary_build_never_loads_pormake2`). Its 1092 v2 blocks are in `xtal/mof/pormake2/database/bbs/`, copied byte for byte by `scripts/pormake2_blocks.py` and renamed `P2N<n>`/`P2E<n>` (PORMAKE uses `N`/`E` for other blocks; `M<n>` kept), with `aliases.json` for the paper's names (`v2:E40`); a build with one of them or a single metal, and no other, goes through it (`build.needs_pormake2`). Its random sampler (`random_mof_generation/`, names in upstream's spelling, read onto our `P2` blocks by `V2Database`) is `xtal run mof.random` (`xtal/modules/mof_random.py`, `listed=False`: the command line only): each name goes through `mof.build.build` into one run folder, written as it finishes; a seed names the same frameworks everywhere, so a failed one is a row and is never replaced. `metal_nodes.py` is the single metals with their shape held (`Zn_T4`, `Cu_SP4`), listed without a file and written into the run folder; the catalogue reads each block's roles and stated charge with PORMAKE2's own `metadata.py`, loaded by file so the builder is not imported. The MOF builder needs the `ase` extra, the molecule builder the `build` one; the check is `find_spec` and never an import, and the entries grey out naming the extra. |
+| `precedent.py`, `candidates.py`, `typed_linker.py` | `precedent.py` is **From a synthesis** (Modules ▸ MOF builder ▸ From a synthesis…, one form; `xtal run synthesis.forecast` is the vote alone): the nearest published syntheses vote on node and net, over `data/precedents.json.gz` (CoRE MOF 2024 joined with SynMOF-ME by refcode family, written by `scripts/synthesis_precedents.py`, which also prints the held-out accuracy quoted in `BASIS`); a share is not a probability, and another table is another `Source`. `precedent.linker_key` puts back the protons MOFid writes as radicals, so a typed azole matches; change it and run the script with `--rekey`. `candidates.py` builds what it names (`synthesis.build`): the typed linker as a block by its donor (`typed_linker.py`: a carboxylate, pyrazolate or tetrazolate is the node's, and a carboxyl's carbon becomes the point, so a double bond keeps its E/Z; a pyridyl or imidazolate is whole, a point on each N, its ends stated `donor` in its file, its node the typed element's shape-held metal nearest the slot's shape, `Zn_T4`), plain clusters of exactly the voted metals, the typed one among them (TiCl4 + BDC opened a zinc framework) -- or, for a bridging azolate, of a voted lone metal, since MOFid takes those clusters apart; and two the vote has no net for, scored `--` and saying so: the shipped `MBDP` rod of the typed metal for a two-ended pyrazolate voted a lone metal (Zn(BDP)), first, and a 12-connected cluster no voted net fits on `fcu` (MIL-125), last -- test builds best-ranked first until *Frameworks to open* (`top`) distinct net-and-node builds come out clean or the time budget is spent, each opened in a tab -- **a build with atoms overlapping is never opened**, only listed (`JobResult.more` carries all but the first, and the CLI and the agent file them too). |
+| `analogue.py` | Hf put in a Zr cluster where the catalogue has no Hf one (`Hf-N419`, written beside the linker block), called hypothetical in the row and the tab. One pair, coordinates untouched, because Zr-O and Hf-O agree to 0.03 A over the catalogue; **do not add a pair without rescaling it**. |
+| `oxidation.py` | The state a metal source states (`TiCl4` +4, `ferric chloride` +3; `titanium` and `iron chloride` are open) and the most a node holds, for From a synthesis. A candidate that cannot hold the salt's goes last with the reason in its row and is **never built or opened**, and never hidden: CrO3 does make MIL-101(Cr). **Read one way only**: an oxygen drawn with no hydrogen counts as oxide and one undrawn counter-ion is allowed for, so "holds too little" is wrong for 0 of the 174 clusters of single-state metals (a test counts them), where "asks too much" was wrong for 21, being anions with cations in the pores. So TiCl3 is not kept from a Ti(IV) node. |
 
 ## Invariants
 
@@ -61,6 +66,14 @@ paths:
   what the linker brings, set before the cell is scaled (`_reach` in
   the vendored assembler, off under `as_published`). So a one-metal
   block's X radius is a placeholder, and what it meets decides it.
+  A pyridine (`pyridine`, `pyridine_N`, `pyrimidine_N`) on a metal
+  PORMAKE's crystal-cut nodes have one on takes their median instead,
+  by donor count (`metal_nodes.PYRIDYL_N`, re-measured by a test):
+  the radii built Cu-N at 2.13 for the crystals' 2.04, and Zn-N at
+  2.03 for 2.15. An azolate is left to the radii, which build ZIF-8
+  nearer its cell than its own 1.99 does. A synthesis's linker says
+  which neutral nitrogen it has (`pyridine_N`, `imidazole_N`,
+  `amine_N`), so a DABCO is not sized as a pyridine.
 - **Which end of an edge comes first is the geometry's, in a
   PORMAKE2 build** (`build._ends_in_order`). Both ends are the same
   distance from the middle, and sorted by that distance the last bit
@@ -197,9 +210,11 @@ paths:
   told the opposite, and re-derived the same way.
 - **A joint pairs carbon with carbon, or donor atoms with a single
   metal, and nothing else.** `BuildingBlock.ends` is `metal` for a
-  one-metal block, `donor` for a PORMAKE2 v2 block and `carbon` for
-  every other -- PORMAKE's, ours, the user's -- decided by where the
-  block came from and never by its roles, because PORMAKE ships
+  one-metal block, `donor` for a PORMAKE2 v2 block or one whose file
+  states its points' roles as a v2 file does (a pyridyl or imidazolate
+  typed into From a synthesis), and `carbon` for every other --
+  PORMAKE's, ours, the user's -- decided by where the block came from
+  and what it states, never by roles worked out, because PORMAKE ships
   pyridyl linkers that build against paddlewheels today.
   `build._check_ends` refuses any other pair by name before anything
   is built: a donor-ended linker on a carboxylate cluster builds, and
@@ -211,7 +226,10 @@ paths:
 - **A built framework's bonds are its blocks' own and its joints',
   never perceived.** `build.state_bonds` stores the blocks' bond
   lists as the graph (`set_perceived`, against the structure's own
-  rules) and the joints stay `bond_joints`' explicit bonds;
+  rules), **each bond to the copy of its partner the block placed,
+  never the nearest copy** -- a paddlewheel's 2.9 A Zn-Zn in sheets
+  stacked 3.4 A apart has the next sheet's Zn 0.53 A away, and stored
+  as the bond that collision went unreported -- and the joints stay `bond_joints`' explicit bonds;
   `Workspace.adopt_build` writes the CIF with `perception=True` so
   reopening it does not perceive either. Reading PORMAKE's CIF back
   and perceiving it bonded whatever overlapped -- 2-phenyl-BDC on

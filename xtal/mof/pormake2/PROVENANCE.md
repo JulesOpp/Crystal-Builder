@@ -100,6 +100,21 @@ their mean, nearer by their spread, with the arithmetic upstream's
 the node across an empty edge. It applies to PORMAKE2's `M` nodes and
 to any other one-metal node (`xtal/mof/metal_nodes.py`).
 
+**A pyridine's bond to a lone metal is the crystals'.** `_reach`
+takes the node's donor count, and for a role in `_PYRIDINE_ROLES`
+on a nitrogen asks `xtal.mof.metal_nodes.pyridyl_length` first: the
+median metal-pyridine N over PORMAKE's 867 crystal-cut blocks, by
+metal and donor count. `_target_distance` is kept for every other
+role, every metal those blocks have no pyridine on, and the block
+checks (their tolerances are 0.35 below and 0.50 above, which the
+crystals' lengths are well within). As published nothing changes.
+
+| 4,4'-bipyridine (`P2E207`) | radii | crystals |
+|---|---|---|
+| `sql`, `Cu_SP4` | 2.13 | 2.04 |
+| `pcu`, `Cu_OC6` | 2.13 | 2.06 |
+| `dia`, `Zn_T4` | 2.03 | 2.15 |
+
 `_target_distance` was lifted out of `build` to module level for this,
 its code unchanged. **Its table does not have the roles the v2 linkers
 state**: they say `azolate` and `pyridine_N`, it has `azole` and

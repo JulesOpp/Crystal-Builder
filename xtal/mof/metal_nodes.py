@@ -70,6 +70,91 @@ RADIUS = 0.9
 _NAME = re.compile(r"^([A-Z][a-z]?)_([A-Z]+\d)$")
 
 
+#: Metal to pyridine nitrogen, A, by metal and donor count, with
+#: ``None`` for the metal over every count: the median over the nodes
+#: PORMAKE cut from crystals (:func:`measured_pyridyl_lengths`), where
+#: at least :data:`SEEN` bonds were measured.  PORMAKE2 sizes every bond
+#: to a lone metal as the covalent radii plus 0.10, which is Cu-N 2.13
+#: where those crystals have 2.04 and Zn-N 2.03 where they have 2.15.
+#: An azolate is left to PORMAKE2: on ``sod`` its scaler shortens every
+#: edge by 3 %, and its longer target is what keeps ZIF-8 near its
+#: cell (``pormake2/PROVENANCE.md``); the crystals' 1.99 built it 2.6 %
+#: short.
+PYRIDYL_N = {
+    ("Ag", None): 2.23, ("Ag", 2): 2.19, ("Ag", 3): 2.21, ("Ag", 4): 2.32,
+    ("Cd", None): 2.33, ("Cd", 4): 2.35, ("Cd", 6): 2.34, ("Cd", 7): 2.32,
+    ("Co", None): 2.14, ("Co", 4): 2.14, ("Co", 5): 2.13, ("Co", 6): 2.14,
+    ("Cu", None): 2.04, ("Cu", 3): 1.99, ("Cu", 4): 2.04, ("Cu", 5): 2.12,
+    ("Cu", 6): 2.06, ("Fe", None): 2.14, ("Fe", 6): 2.14, ("Mn", None): 2.31,
+    ("Mn", 6): 2.31, ("Ni", None): 2.11, ("Ni", 4): 2.10, ("Ni", 6): 2.11,
+    ("Pd", None): 2.02, ("Pd", 4): 2.02, ("Zn", None): 2.15, ("Zn", 4): 2.15,
+    ("Zn", 5): 2.14, ("Zn", 6): 2.16,
+}
+
+#: The fewest bonds a median in :data:`PYRIDYL_N` is taken over.
+SEEN = 6
+
+
+def pyridyl_length(metal: str, n_donors: int | None) -> float | None:
+    """The crystals' metal to pyridine nitrogen for this many donors,
+    the metal's over every count, or ``None`` for a metal not seen."""
+    return PYRIDYL_N.get((metal, n_donors)) or PYRIDYL_N.get(
+        (metal, None))
+
+
+def measured_pyridyl_lengths(blocks) -> dict:
+    """:data:`PYRIDYL_N` measured afresh over ``blocks``: each metal's
+    bonds to a nitrogen of a six-membered ring of carbons and that
+    nitrogen, by how many atoms the metal is bonded to."""
+    from collections import defaultdict, deque
+
+    found: dict = defaultdict(list)
+    for block in blocks:
+        symbols = block.symbols
+        near: dict = defaultdict(set)
+        for i, j in block.bond_pairs():
+            near[i].add(j)
+            near[j].add(i)
+
+        def real(i, symbols=symbols):
+            return symbols[i] != CONNECTION
+
+        def metal(i, symbols=symbols):
+            return real(i) and el.element(symbols[i]).is_metal
+
+        positions = np.asarray(block.positions, dtype=float)
+        for m in (i for i in range(len(symbols)) if metal(i)):
+            donors = [i for i in near[m] if real(i) and not metal(i)]
+            for n in donors:
+                carbons = [k for k in near[n] if symbols[k] == "C"]
+                if symbols[n] != "N" or len(near[n] - {m}) != 2 \
+                        or len(carbons) != 2:
+                    continue
+                # The ring the two carbons close without the nitrogen.
+                steps, queue = {carbons[0]: 0}, deque([carbons[0]])
+                while queue:
+                    u = queue.popleft()
+                    for v in near[u]:
+                        if v not in steps and v not in (n, m) \
+                                and real(v) and not metal(v):
+                            steps[v] = steps[u] + 1
+                            queue.append(v)
+                if steps.get(carbons[1], -9) + 2 == 6:
+                    found[symbols[m], len(donors)].append(
+                        float(np.linalg.norm(positions[m]
+                                             - positions[n])))
+    out = {}
+    for metal_ in sorted({s for s, _ in found}):
+        every = [x for (s, _), xs in found.items() if s == metal_
+                 for x in xs]
+        if len(every) >= SEEN:
+            out[metal_, None] = round(float(np.median(every)), 2)
+        for (s, n), xs in sorted(found.items()):
+            if s == metal_ and len(xs) >= SEEN:
+                out[s, n] = round(float(np.median(xs)), 2)
+    return out
+
+
 @lru_cache(maxsize=1)
 def donor_limits() -> dict[str, int]:
     """PORMAKE2's most donors a metal takes, by element."""
@@ -160,6 +245,7 @@ def is_held(block: BuildingBlock) -> bool:
     return not label(block).endswith("the net decides")
 
 
-__all__ = ["CODES", "ELEMENTS", "SINGLE_METALS", "allowed",
-           "donor_limits", "is_held", "label", "named", "shape_of",
-           "template", "templates"]
+__all__ = ["CODES", "ELEMENTS", "PYRIDYL_N", "SINGLE_METALS", "allowed",
+           "donor_limits", "is_held", "label",
+           "measured_pyridyl_lengths", "named", "pyridyl_length",
+           "shape_of", "template", "templates"]

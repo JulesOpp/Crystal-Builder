@@ -3,6 +3,7 @@ paths:
   - "xtal/build/**"
   - "xtalapp/widgets/sketcher/**"
   - "xtalapp/dialogs/sketch.py"
+  - "xtalapp/dialogs/draw_smiles.py"
   - "xtalapp/dialogs/build_molecule.py"
   - "xtalapp/dialogs/substitute.py"
   - "xtalapp/dialogs/draw_group.py"
@@ -14,7 +15,7 @@ paths:
 
 | Package | What it is |
 |---|---|
-| `xtalapp/widgets/sketcher/` | The 2D sketcher every window that draws a molecule embeds, through `build_molecule.sketch_for` and `dialogs/sketch.SketchEditor` (`set_smiles` in, `smilesChanged` out). Our own painted canvas over `xtal.build.sketch.Sketch`, replacing rdeditor: any element, Ctrl+A over atoms and bonds, a tool chosen with a selection applied to all of it, the gestures (bonds, rings and the five-ring templates -- `sketch.TEMPLATES` -- charges) as pictures in a palette left of the page and the elements and commands above it, an element typed over the hovered atom (two letters typed fast are one element, one undo step; its own element again is one hydrogen fewer, round from none to full), 1-3 typed over a bond its order and 4-8 a fused ring, a page that zooms and pans, a metal's shape and a point's head/tail on right-click (raised through `menus.popup`). Needs `build` only; `sketch` is now an alias for it. |
+| `xtalapp/widgets/sketcher/` | The 2D sketcher every window that draws a molecule embeds, through `build_molecule.sketch_for` and `dialogs/sketch.SketchEditor` (a generated form's *Draw...*, for a text `Param` declared with `sketch`, opens it in `dialogs/draw_smiles.py`) (`set_smiles` in, `smilesChanged` out). Our own painted canvas over `xtal.build.sketch.Sketch`, replacing rdeditor: any element, Ctrl+A over atoms and bonds, a tool chosen with a selection applied to all of it, the gestures (bonds, rings and the five-ring templates -- `sketch.TEMPLATES` -- charges) as pictures in a palette left of the page and the elements and commands above it, an element typed over the hovered atom (two letters typed fast are one element, one undo step; its own element again is one hydrogen fewer, round from none to full), 1-3 typed over a bond its order and 4-8 a fused ring, a page that zooms and pans, a metal's shape and a point's head/tail on right-click (raised through `menus.popup`). Needs `build` only; `sketch` is now an alias for it. |
 
 ## Invariants
 

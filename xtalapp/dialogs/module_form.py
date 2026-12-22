@@ -73,6 +73,12 @@ class ParamForm(QWidget):
     def __init__(self, params, parent=None, notes: bool = False):
         super().__init__(parent)
         self.params = tuple(params)
+        boxes = {p.name for p in self.params if p.kind == "bool"}
+        for param in self.params:
+            if param.when and param.when not in boxes:
+                raise ValueError(
+                    f"{param.name} waits on {param.when!r}, which is "
+                    f"not a checkbox in this form")
         self.widgets: dict = {}
         #: With ``notes``, a label to the right of each row for what a
         #: run made of it -- a refinement writes the refined number
@@ -109,6 +115,17 @@ class ParamForm(QWidget):
                     row.addWidget(widget)
                     row.addWidget(note, 1)
                     layout.addRow(label, row)
+        self.changed.connect(self._enable)
+        self._enable()
+
+    def _enable(self) -> None:
+        """Grey each field whose checkbox is unticked.  Greyed, not
+        hidden: the form keeps its shape, and the value is kept for
+        when the box is ticked again."""
+        for param in self.params:
+            if param.when:
+                ticked = self.widgets[param.when].isChecked()
+                self.widgets[param.name].setEnabled(ticked)
 
     def set_note(self, name: str, text: str) -> None:
         """What a run made of this row, to its right; ``""`` clears."""
@@ -166,6 +183,8 @@ class ParamForm(QWidget):
             return widget
         if param.kind == "path":
             return _PathEdit(param)
+        if param.sketch:
+            return _SketchEdit(param)
         widget = QLineEdit(str(param.default_value()))
         return widget
 
@@ -241,6 +260,34 @@ class _PathEdit(QWidget):
     def setToolTip(self, text: str) -> None:        # noqa: N802
         super().setToolTip(text)
         self.edit.setToolTip(text)
+
+
+class _SketchEdit(_PathEdit):
+    """A box holding a molecule, and *Draw...* beside it: a SMILES
+    typed blind is a SMILES got wrong.  The sketcher is the MOF
+    builder's own (:class:`~xtalapp.dialogs.draw_smiles.
+    DrawSmilesDialog`)."""
+
+    def __init__(self, param, parent=None):
+        super().__init__(param, parent)
+        self.draw = self.findChild(QPushButton)
+        self.draw.setText("Draw...")
+        self.draw.clicked.disconnect()
+        self.draw.clicked.connect(self._draw)
+        if callable(getattr(param.sketch, "__getitem__", None)):
+            self._read, self._write = param.sketch
+        else:
+            self._read = lambda text: text.strip()
+            self._write = lambda text, smiles: smiles
+
+    def _draw(self) -> None:
+        from xtalapp.dialogs.draw_smiles import DrawSmilesDialog
+
+        text = self.edit.text()
+        drawn = DrawSmilesDialog.ask(self.param.title, self._read(text),
+                                     self)
+        if drawn:
+            self.edit.setText(self._write(text, drawn))
 
 
 def _on_change(widget, slot) -> None:

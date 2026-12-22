@@ -69,7 +69,14 @@ def _target_distance(metal_symbol, donor_symbol, donor_role='unknown'):
     return 2.0 if donor_symbol in ('N', 'O') else 2.1
 
 
-def _reach(metal_symbol, bb, x_local):
+#: Roles whose bond to a lone metal is sized from crystals of pyridines
+#: rather than from covalent radii (``xtal.mof.metal_nodes.PYRIDYL_N``).
+#: Not upstream's: see PROVENANCE.md.
+_PYRIDINE_ROLES = frozenset({'pyridine', 'pyridine_N', 'pyridine_N_ring6',
+                             'pyrimidine_N'})
+
+
+def _reach(metal_symbol, bb, x_local, n_donors=None):
     """How far from a single metal the connection point meeting ``bb``'s
     point ``x_local`` goes, so the M-donor distance is _target_distance.
 
@@ -95,9 +102,14 @@ def _reach(metal_symbol, bb, x_local):
     role = bb.atoms.info.get('x_role_map', {}).get(x_local, 'unknown')
     # The role as the file states it.  A v2 linker says 'azolate' or
     # 'pyridine_N', which the table does not have, so those get the 0.10
-    # offset and not the 0.05 of 'azole' and 'pyridine'.  See PROVENANCE.md.
+    # offset and not the 0.05 of 'azole' and 'pyridine'.  A pyridine on
+    # a metal the crystals have one on takes their length instead.  See
+    # PROVENANCE.md.
     target = _target_distance(
         metal_symbol, bb.atoms[donors[0]].symbol, role)
+    if role in _PYRIDINE_ROLES and bb.atoms[donors[0]].symbol == 'N':
+        from xtal.mof.metal_nodes import pyridyl_length
+        target = pyridyl_length(metal_symbol, n_donors) or target
     if len(donors) > 1:
         spread = float(np.mean(np.linalg.norm(pos - anchor, axis=1)))
         target = max(0.8 * target,
@@ -421,7 +433,8 @@ class FrameworkAssembler:
                     if metal is None:
                         continue
                     radius = _reach(
-                        located_bbs[i].atoms[metal].symbol, other, other_x)
+                        located_bbs[i].atoms[metal].symbol, other, other_x,
+                        len(located_bbs[i].connection_point_indices))
                     if radius is None:
                         continue
                     pos = located_bbs[i].atoms.positions.copy()
